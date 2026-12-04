@@ -193,6 +193,9 @@ importers:
       '@pubcommand/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@pubcommand/market':
+        specifier: workspace:*
+        version: link:../packages/market
       fflate:
         specifier: ^0.8.3
         version: 0.8.3

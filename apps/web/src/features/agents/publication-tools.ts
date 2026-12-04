@@ -8,6 +8,8 @@ import { imageFromInput } from "./remote-image";
 import { ToolError, requireEffect, UUID, str, type Tool } from "./tool-kit";
 import { typeLabel } from "../publication-types/core";
 import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/store";
+import { savePublicationSchedule } from "../pubsetup/schedule";
+import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, hasSlots, parseSchedule, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** Pub type: a name or key from Console → Admin Settings → Publication types. Saved to the publication's Publications record. */
 const pubTypeArg = { pub_type: { type: "string", description: "Its Pub type: a publication type name (Front-end, Back-end, Pro, Free…). Saved to its Publications record; an empty string clears it." } };
@@ -74,11 +76,14 @@ function values(defs: readonly FieldDef[], row: Record<string, unknown>) {
   return Object.fromEntries(defs.map((def) => [def.key, row[def.key] instanceof Date ? (row[def.key] as Date).toISOString().slice(0, 10) : (row[def.key] ?? null)]));
 }
 
+/** Keys no longer in the field list that agents may still send (frequency now follows the publishing schedule). */
+const LEGACY_KEYS = new Set(["frequency"]);
+
 function sentFields(args: Record<string, unknown>, defs: readonly FieldDef[]): Record<string, unknown> {
   const fields = args.fields;
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) throw new ToolError("fields must be an object of field keys and values (see publication_fields).");
   const known = new Set(defs.map((d) => d.key));
-  const unknown = Object.keys(fields).filter((key) => !known.has(key));
+  const unknown = Object.keys(fields).filter((key) => !known.has(key) && !LEGACY_KEYS.has(key));
   if (unknown.length) throw new ToolError(`Unknown fields: ${unknown.join(", ")}. Call publication_fields.`);
   return fields as Record<string, unknown>;
 }
@@ -91,6 +96,30 @@ async function findPublication(t: Target, value: unknown) {
   const pub = rows.find((p) => p.id === lower || p.code.toLowerCase() === lower || p.slug?.toLowerCase() === lower || p.name.toLowerCase() === lower);
   if (!pub) throw new ToolError(`No publication "${wanted}" in ${t.brandName}. Call list_publications.`);
   return pub;
+}
+
+/**
+ * `frequency` sent to create_/update_publication: frequency follows the publishing schedule now. Without a schedule
+ * that has slots, the text is kept as before (the old note); with one, it is left alone and the reply says so.
+ */
+async function legacyFrequency(t: Target, publicationId: string, args: Record<string, unknown>): Promise<string | null> {
+  const fields = args.fields as Record<string, unknown> | undefined;
+  if (!fields || !("frequency" in fields)) return null;
+  const text = typeof fields.frequency === "string" ? fields.frequency.trim().slice(0, 120) : "";
+  const db = tenantDb(t.scope.organizationId);
+  const row = await db.calendarPublication.findFirst({ where: { id: publicationId }, select: { publishingSchedule: true } });
+  if (hasSlots(parseSchedule(row?.publishingSchedule))) return "frequency was not changed: it follows the publishing schedule. Use set_publishing_schedule.";
+  await db.calendarPublication.updateMany({ where: { id: publicationId }, data: { frequency: text || null, updatedById: t.scope.actorId } });
+  return "frequency saved as a note. Set a publishing schedule (set_publishing_schedule) so the Calendar's Planner shows its issues.";
+}
+
+function scheduleJson(pub: { frequency: string | null; publishingSchedule: unknown; scheduleWriterId: string | null }, writer: string | null) {
+  const s = parseSchedule(pub.publishingSchedule);
+  return {
+    frequency: pub.frequency,
+    schedule: s ? { ...s, summary: scheduleSummary(s), send_time_label: sendTimeLabel(s) || null } : null,
+    usual_writer: writer,
+  };
 }
 
 async function findGuru(t: Target, value: unknown) {
@@ -171,7 +200,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const pub = await findPublication(t, args.publication);
       const links = await tenantDb(t.scope.organizationId).pubPublicationEditor.findMany({ where: { publicationId: pub.id }, include: { editor: { select: { id: true, name: true } } }, orderBy: { sortOrder: "asc" } });
       const [typeKey, types] = await Promise.all([typesOfSetupRecords([pub.id]).then((m) => m.get(pub.id) ?? null), loadPublicationTypes()]);
-      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), pub_type: typeKey ? typeLabel(types, typeKey) : null, gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
+      return { data: { id: pub.id, archived: Boolean(pub.deletedAt), fields: values(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>), frequency: pub.frequency, schedule_summary: scheduleSummary(parseSchedule(pub.publishingSchedule)), pub_type: typeKey ? typeLabel(types, typeKey) : null, gurus: links.map((l) => ({ id: l.editor.id, name: l.editor.name, role: l.role })) }, targetType: "calendar_publication", targetId: pub.id };
     },
   },
   {
@@ -187,7 +216,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const sent = sentFields(args, PUBLICATION_FIELDS);
       const result = await savePublicationRecord(t.scope, withPubType(formFrom(PUBLICATION_FIELDS, { status: "active", color: "#1f2a44" }, sent), args), null);
       if (!result.ok) throw new ToolError(result.error);
-      return { data: { id: result.id, name: result.name, brand: `${t.organizationName} · ${t.brandName}`, message: "Publication created." }, targetType: "calendar_publication", targetId: result.id };
+      const note = await legacyFrequency(t, result.id, args);
+      return { data: { id: result.id, name: result.name, brand: `${t.organizationName} · ${t.brandName}`, message: ["Publication created.", note].filter(Boolean).join(" ") }, targetType: "calendar_publication", targetId: result.id };
     },
   },
   {
@@ -204,7 +234,90 @@ export const PUBLICATION_TOOLS: Tool[] = [
       const sent = args.fields === undefined && typeof args.pub_type === "string" ? {} : sentFields(args, PUBLICATION_FIELDS);
       const result = await savePublicationRecord(t.scope, withPubType(formFrom(PUBLICATION_FIELDS, pub as unknown as Record<string, unknown>, sent), args), pub.id);
       if (!result.ok) throw new ToolError(result.error);
-      return { data: { id: result.id, name: result.name, message: "Publication saved.", ...(result.warnings?.length ? { warnings: result.warnings } : {}) }, targetType: "calendar_publication", targetId: result.id };
+      const note = await legacyFrequency(t, pub.id, args);
+      return { data: { id: result.id, name: result.name, message: ["Publication saved.", note].filter(Boolean).join(" "), ...(result.warnings?.length ? { warnings: result.warnings } : {}) }, targetType: "calendar_publication", targetId: result.id };
+    },
+  },
+  {
+    name: "get_publishing_schedule",
+    title: "Get a publishing schedule",
+    description: "A publication's publishing schedule (how often it sends, holiday rule, send time, plan-ahead weeks, usual writer) and its frequency word. The Calendar's Planner shows issue slots from it.",
+    inputSchema: { type: "object", properties: { ...where, publication: { type: "string", description: "Id, code, URL name or name." } }, required: ["publication"], additionalProperties: false },
+    effect: "read",
+    available,
+    run: async (ctx, args) => {
+      const t = await target(ctx, args, false);
+      const pub = await findPublication(t, args.publication);
+      const writer = pub.scheduleWriterId ? await tenantDb(t.scope.organizationId).pubEditor.findFirst({ where: { id: pub.scheduleWriterId }, select: { name: true } }) : null;
+      return { data: { id: pub.id, name: pub.name, ...scheduleJson(pub, writer?.name ?? null) }, targetType: "calendar_publication", targetId: pub.id };
+    },
+  },
+  {
+    name: "set_publishing_schedule",
+    title: "Set a publishing schedule",
+    description:
+      "Set how often a publication sends. kind: weekdays (Mon–Fri), weekly (days), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). Its frequency word follows. Replaces the whole schedule.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ...where,
+        publication: { type: "string", description: "Id, code, URL name or name." },
+        kind: { type: "string", enum: [...SCHEDULE_KINDS] },
+        days: { type: "array", items: { type: "string" }, description: "Weekly: weekday names (Monday…) or numbers 0 (Sunday)–6." },
+        monthly: { type: "object", description: "Monthly: { nth: 1-4 or -1, weekday: name or 0-6 } or { day: 1-31 }." },
+        dates: { type: "array", items: { type: "string" }, description: "Custom: YYYY-MM-DD dates." },
+        holidays: { type: "string", enum: [...HOLIDAY_RULES] },
+        send_time: { type: "string", description: "HH:MM, 24-hour." },
+        time_zone: { type: "string", description: "IANA name, e.g. America/New_York (default)." },
+        ahead_weeks: { type: "number", description: "How far ahead the planner shows open slots (1-26, default 2)." },
+        starts_on: { type: "string" },
+        ends_on: { type: "string" },
+        note: { type: "string" },
+        writer: { type: "string", description: "Usual writer: a guru (editor) of this brand, by id or name. Empty: nobody." },
+      },
+      required: ["publication", "kind"],
+      additionalProperties: false,
+    },
+    effect: "admin",
+    permission: "pubsetup.manage",
+    available: availableToChange,
+    run: async (ctx, args) => {
+      const t = await target(ctx, args, true);
+      const pub = await findPublication(t, args.publication);
+      const form = new FormData();
+      const set = (key: string, value: unknown) => {
+        if (value !== undefined && value !== null) form.set(key, String(value));
+      };
+      set("kind", args.kind);
+      const dayNumber = (value: unknown) => {
+        const named = WEEKDAY_LONG.findIndex((d) => d.toLowerCase().startsWith(String(value).trim().toLowerCase().slice(0, 3)));
+        return typeof value === "number" ? value : /^\d$/.test(String(value)) ? Number(value) : named;
+      };
+      if (Array.isArray(args.days)) for (const d of args.days) form.append("days", String(dayNumber(d)));
+      if (args.monthly && typeof args.monthly === "object") {
+        const m = args.monthly as Record<string, unknown>;
+        if (m.day !== undefined) {
+          set("monthlyMode", "day");
+          set("monthDay", m.day);
+        } else {
+          set("monthlyMode", "nth");
+          set("nth", m.nth);
+          set("monthWeekday", dayNumber(m.weekday));
+        }
+      }
+      if (Array.isArray(args.dates)) set("dates", args.dates.join("\n"));
+      set("holidays", args.holidays);
+      set("sendTime", args.send_time);
+      set("timeZone", args.time_zone);
+      set("aheadWeeks", args.ahead_weeks ?? (args.kind === "none" ? undefined : 2));
+      set("startsOn", args.starts_on);
+      set("endsOn", args.ends_on);
+      set("note", args.note);
+      if (typeof args.writer === "string" && args.writer.trim()) set("writerId", (await findGuru(t, args.writer)).id);
+      else if (args.writer === undefined && pub.scheduleWriterId) set("writerId", pub.scheduleWriterId);
+      const result = await savePublicationSchedule(t.scope, pub.id, form);
+      if (!result.ok) throw new ToolError(result.error);
+      return { data: { publication: pub.name, schedule: result.summary, message: "Publishing schedule saved." }, targetType: "calendar_publication", targetId: pub.id };
     },
   },
   {

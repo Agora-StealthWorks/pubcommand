@@ -2,6 +2,7 @@ import { tenantDb, type Prisma } from "@pubcommand/db";
 import { matchPublication, publicationPromptContext } from "../../../../../modules/pubsetup/brain";
 import { resolveBranding, type ResolvedBranding } from "../../../../../modules/pubsetup/branding";
 import { asPairs, type Pair } from "../../../../../modules/pubsetup/fields";
+import { parseSchedule, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
 import type { LogoSlots } from "../../../../../modules/pubsetup/logos";
 import { sortLegacyLogos } from "./logo-tone";
 import { typeLabel as typeName } from "../publication-types/core";
@@ -34,7 +35,12 @@ export type Publication = {
   publicationType: string | null;
   /** That type's name (Front-end, Free…). Null: none. */
   typeLabel: string | null;
+  /** The publishing schedule's plain word ("Weekdays", "Weekly"…); the old free text before a schedule is set. */
   frequency: string | null;
+  /** How often it sends (Publishing schedule). Null: none set yet. */
+  publishingSchedule: PublishingSchedule | null;
+  /** The usual writer (a Publication Setup editor), pre-filled in the Editorial planner. */
+  scheduleWriterId: string | null;
   /** "active" | "launching" | "paused" | "retired" */
   status: string;
   /** YYYY-MM-DD */
@@ -118,6 +124,8 @@ const PUB_SELECT = {
   pubType: true,
   tier: true,
   frequency: true,
+  publishingSchedule: true,
+  scheduleWriterId: true,
   status: true,
   launchDate: true,
   description: true,
@@ -189,6 +197,8 @@ type PubRow = {
   pubType: string | null;
   tier: string | null;
   frequency: string | null;
+  publishingSchedule: unknown;
+  scheduleWriterId: string | null;
   status: string;
   launchDate: Date | null;
   description: string | null;
@@ -226,9 +236,10 @@ function pick<K extends string>(rows: Pair[], keys: readonly K[]): Record<K, str
 }
 
 function toPublication(row: PubRow): Omit<Publication, "publicationType" | "typeLabel"> {
-  const { logoMime, logoOnDarkMime, coverMime, deletedAt, editorLinks, launchDate, offers, sampleIssues, faq, slug, ...rest } = row;
+  const { logoMime, logoOnDarkMime, coverMime, deletedAt, editorLinks, launchDate, offers, sampleIssues, faq, slug, publishingSchedule, ...rest } = row;
   return {
     ...rest,
+    publishingSchedule: parseSchedule(publishingSchedule),
     slug: slug ?? row.code.toLowerCase(),
     launchDate: launchDate ? launchDate.toISOString().slice(0, 10) : null,
     offers: pick(asPairs(offers), ["label", "price", "term"] as const),

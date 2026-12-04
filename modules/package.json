@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@pubcommand/core": "workspace:*",
+    "@pubcommand/market": "workspace:*",
     "fflate": "^0.8.3",
     "react": "^19.0.0"
   },

@@ -10,6 +10,7 @@ import { uploadedImageType } from "./image-type";
 import { logoColumns, storedLogos } from "./logo-upload";
 import { notifyBrandSites } from "../websites/api";
 import { refreshAllPublications } from "./teach";
+import { savePublicationSchedule } from "./schedule";
 import { pushRegistryToSetup, registryPublicationIdOf, releaseEditorGuruLinks, warningText } from "../ispy/setup-sync";
 import { linkEditorRecord, linkedEditorIds as editorsOf, linkedPublicationIds as publicationsOf, roleOrLead, saveEditorRecord, savePublicationRecord, scheduleRefresh as refreshLater, unlinkEditorRecord, type PubsetupScope } from "./records";
 
@@ -65,6 +66,16 @@ export async function savePublication(formData: FormData) {
   const result = await savePublicationRecord(scopeOf(ctx), formData, id || null, images);
   if (!result.ok) redirect(withMessage(result.error === "That publication no longer exists." ? "/settings/publication-setup" : back, "error", result.error));
   redirect(withMessage(`/settings/publication-setup/publications/${result.id}`, "notice", withNote([`${result.name} saved.`, ...(result.warnings ?? [])].join(" "), logos.note)));
+}
+
+/** Publishing schedule (the record's Schedule page). Frequency follows it; the Editorial planner reads it. */
+export async function savePublicationScheduleAction(formData: FormData) {
+  const id = idOf(formData, "publicationId");
+  const back = `/settings/publication-setup/publications/${id}/schedule`;
+  const ctx = await pubsetupAction(back);
+  const result = await savePublicationSchedule(scopeOf(ctx), id, formData);
+  if (!result.ok) redirect(withMessage(result.error === "That publication no longer exists." ? "/settings/publication-setup" : back, "error", result.error));
+  redirect(withMessage(`/settings/publication-setup/publications/${id}`, "notice", `Publishing schedule saved: ${result.summary}.`));
 }
 
 export async function setPublicationArchived(formData: FormData) {
