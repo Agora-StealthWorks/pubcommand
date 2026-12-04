@@ -1,181 +1,122 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { tenantDb } from "@pubcommand/db";
 import { TableScroll } from "@/components/table-scroll";
-import { Flash } from "@/components/ui";
-import { importStatsAction } from "@/features/calendar/actions";
-import { calendarPage, UUID } from "@/features/calendar/context";
-import { StatsImportForm } from "@/features/calendar/stats-import-form";
-import { Section } from "@/features/calendar/ui";
-import { fmtDayFull } from "../../../../../../../../../modules/editorial/dates";
-import { unmatchedLabels, type UnmatchedRow } from "../../../../../../../../../modules/editorial/stats";
-import { Button, Input } from "@pubcommand/ui";
+import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
-import { deleteListMappingAction, saveListMappingAction } from "@/features/calendar/settings-actions";
-import { loadListMappings } from "@/features/calendar/stats";
-import { SEND_STATS_ENABLED } from "../../../../../../../../../modules/editorial/features";
+import { matchedRange } from "@/features/calendar/send-stats";
+import { sendStatsAccess } from "@/features/calendar/send-stats-access";
+import { NoSendData, PubChip, Section } from "@/features/calendar/ui";
+import { formatStat } from "../../../../../../../../../modules/editorial/analytics";
+import { addDays, fmtDay, fmtDayFull, isDay, todayIn } from "../../../../../../../../../modules/editorial/dates";
 
-export default async function StatsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ import?: string; error?: string; notice?: string }> }) {
-  if (!SEND_STATS_ENABLED) notFound();
+const PERIODS = [7, 30, 90] as const;
+
+/**
+ * Send stats: the brand's publications' sends from Reporting → Mailings, each with the issue it matched (mail date +
+ * publication, subject line as the tie-breaker). Sends with no issue show "No issue" so a missing issue is easy to spot.
+ */
+export default async function StatsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ days?: string; to?: string }> }) {
   const { slug } = await params;
   const query = await searchParams;
   const ctx = await calendarPage(slug);
   if (!ctx) notFound();
-  const db = tenantDb(ctx.resolved.id);
-  const [imports, matchedCount, mappingRows, mappings, publications] = await Promise.all([
-    db.calendarStatImport.findMany({
-      where: { brandId: ctx.brand.id },
-      orderBy: { createdAt: "desc" },
-      take: 20,
-      select: { id: true, filename: true, rowsParsed: true, matched: true, unmatched: true, createdAt: true },
-    }),
-    db.calendarSendStat.count({ where: { issue: { brandId: ctx.brand.id, deletedAt: null } } }),
-    db.calendarListMapping.findMany({ where: { brandId: ctx.brand.id }, orderBy: { label: "asc" }, take: 500 }),
-    loadListMappings(ctx.resolved.id, ctx.brand.id),
-    listPublications(ctx.resolved.id, ctx.brand.id),
+  const access = await sendStatsAccess(slug);
+  if (!access.ok) return <NoSendData reason={access.reason} />;
+  const days = PERIODS.find((p) => String(p) === query.days) ?? 30;
+  const to = isDay(query.to) ? query.to : todayIn();
+  const from = addDays(to, -(days - 1));
+  const [range, publications] = await Promise.all([
+    matchedRange({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: access.market, from, to }),
+    listPublications(ctx.resolved.id, ctx.brand.id, true),
   ]);
-  const selectedId = query.import && UUID.test(query.import) ? query.import : imports[0]?.id;
-  const selected = selectedId ? await db.calendarStatImport.findFirst({ where: { id: selectedId, brandId: ctx.brand.id } }) : null;
-  const unmatched = (selected?.unmatchedRows as UnmatchedRow[] | null) ?? [];
-  const labels = unmatchedLabels(unmatched, mappings).filter((l) => !l.mapped).slice(0, 20);
-  const back = selected ? `/editorial/stats?import=${selected.id}` : "/editorial/stats";
-  const pubOptions = (
-    <>
-      <option value="">Ignore this list</option>
-      {publications.map((p) => (
-        <option key={p.id} value={p.code}>
-          {p.code} · {p.name}
-        </option>
-      ))}
-    </>
-  );
+  const color = new Map(publications.map((p) => [p.code.toUpperCase(), p.color]));
+  const issues = new Map(range.issues.map((i) => [i.id, i]));
+  const sends = [...range.sends].sort((a, b) => b.day.localeCompare(a.day) || b.mailed - a.mailed);
+  const matched = sends.filter((s) => range.issueOf.has(s.id)).length;
+  const planned = range.issues.filter((i) => i.mailDate && i.mailDate <= todayIn()).length;
 
   return (
-    <div className="max-w-4xl space-y-5">
-      <Flash error={query.error} notice={query.notice} />
-      <Section title="Import send stats">
-        <p className="mb-3 text-sm text-muted">
-          Upload a CSV export from your email platform. Each row is matched to an issue by <strong>mail date + publication code</strong> (the code is read from
-          the list name, e.g. “BRIEF - The Morning Briefing”, or matched to a publication name). When one publication mails twice in a day, the subject line
-          decides. Importing again replaces an issue’s stats. {matchedCount} issues have stats.
+    <div className="max-w-5xl space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-xl font-semibold">Send stats</h2>
+          <p className="text-sm text-muted">
+            {fmtDayFull(from)} to {fmtDayFull(to)} · {sends.length} sends, {matched} matched to an issue · {range.byIssue.size} of {planned} mailed issues have stats
+          </p>
+        </div>
+        <nav className="flex flex-wrap gap-1" aria-label="Period">
+          {PERIODS.map((p) => (
+            <Link
+              key={p}
+              href={`/editorial/stats?days=${p}`}
+              className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium ${p === days ? "bg-accent text-white" : "border border-line bg-white hover:bg-canvas"}`}
+            >
+              Last {p} days
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <Section title="How it works">
+        <p className="text-sm text-muted">
+          Results come from Reporting → Mailings (the daily mailing sheet, read each morning). A send belongs to an issue when it went out on the issue&apos;s mail date
+          for the issue&apos;s publication; when a publication mails twice in a day, the subject line decides. A publication only gets its sends once it is linked
+          in the Publications registry (or carries the same pub code there). Rates are worked out from the totals.
         </p>
-        {ctx.canWrite ? <StatsImportForm action={importStatsAction} /> : <p className="text-sm text-muted">You need editorial.write to import.</p>}
       </Section>
-
-      {imports.length ? (
-        <Section title="Recent imports">
-          <ul className="divide-y divide-line rounded-lg border border-line">
-            {imports.map((imp) => (
-              <li key={imp.id}>
-                <Link href={`/editorial/stats?import=${imp.id}`} className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-canvas ${imp.id === selected?.id ? "bg-[#eef2ff]" : ""}`}>
-                  <span className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">{imp.filename}</span>
-                  <span className="text-muted">
-                    {imp.createdAt.toISOString().slice(0, 10)} · {imp.matched}/{imp.rowsParsed} matched
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-
-      {selected && labels.length && ctx.canWrite ? (
-        <Section title="Remember these lists">
-          <p className="mb-3 text-sm text-muted">
-            These list labels did not match a publication. Say which publication each one is (or ignore it, e.g. a dedicated send), and every future import uses it.
-          </p>
-          <ul className="space-y-2">
-            {labels.map((l) => (
-              <li key={l.label}>
-                <form action={saveListMappingAction} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2">
-                  <input type="hidden" name="back" value={back} />
-                  <input type="hidden" name="label" value={l.label} />
-                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] text-sm font-medium">
-                    {l.label} <span className="text-muted">· {l.count} row{l.count === 1 ? "" : "s"}</span>
-                  </span>
-                  <select name="pubCode" className="pc-control max-w-full" aria-label={`Publication for ${l.label}`} defaultValue={publications[0]?.code ?? ""}>
-                    {pubOptions}
-                  </select>
-                  <Button type="submit" variant="secondary">
-                    Remember
-                  </Button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      ) : null}
-
-      {selected && unmatched.length ? (
-        <Section title={`Rows not matched in ${selected.filename} · ${selected.unmatched}`}>
-          <p className="mb-3 text-sm text-muted">
-            Fix these by adding the missing issue or publication (or correcting its mail date), then import the file again.
-          </p>
-          <TableScroll>
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-2 py-2">Line</th>
-                  <th className="px-2 py-2">Mail date</th>
-                  <th className="px-2 py-2">List</th>
-                  <th className="px-2 py-2">Subject</th>
-                  <th className="px-2 py-2">Why</th>
+      <TableScroll>
+        <table className="w-full min-w-[760px] text-left text-sm">
+          <thead className="text-xs uppercase tracking-wide text-muted">
+            <tr>
+              <th className="px-2 py-2">Send</th>
+              <th className="px-2 py-2">Issue</th>
+              <th className="whitespace-nowrap px-2 py-2 text-right">Mailed</th>
+              <th className="whitespace-nowrap px-2 py-2 text-right">Open</th>
+              <th className="whitespace-nowrap px-2 py-2 text-right">Click</th>
+              <th className="whitespace-nowrap px-2 py-2 text-right">Revenue</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line align-top">
+            {sends.map((s) => {
+              const issueId = range.issueOf.get(s.id);
+              const issue = issueId ? issues.get(issueId) : undefined;
+              return (
+                <tr key={s.id}>
+                  <td className="px-2 py-2">
+                    <Link href={`/reporting/mailings/${s.id}`} className="flex items-center gap-2 font-medium hover:text-accent">
+                      <PubChip code={s.pubCode} color={color.get(s.pubCode)} />
+                      <span className="break-words [overflow-wrap:anywhere]">{s.subject || "(no subject)"}</span>
+                    </Link>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {fmtDay(s.day)} · {s.listCode}
+                      {s.campaignType ? ` · ${s.campaignType}` : ""}
+                    </p>
+                  </td>
+                  <td className="px-2 py-2">
+                    {issue ? (
+                      <Link href={`/editorial/issues/${issue.id}`} className="break-words [overflow-wrap:anywhere] font-medium text-accent">
+                        {issue.title}
+                      </Link>
+                    ) : (
+                      <span className="text-muted">No issue</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed, "count")}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed ? s.opens / s.mailed : null, "pct")}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.mailed ? s.clicks / s.mailed : null, "pct")}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">{formatStat(s.revenueCents / 100, "usd")}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {unmatched.slice(0, 200).map((row) => (
-                  <tr key={row.line}>
-                    <td className="px-2 py-2 tabular-nums">{row.line}</td>
-                    <td className="px-2 py-2 whitespace-nowrap">{row.mailDate ? fmtDayFull(row.mailDate) : "—"}</td>
-                    <td className="px-2 py-2">{row.list}</td>
-                    <td className="px-2 py-2">{row.subject}</td>
-                    <td className="px-2 py-2 text-muted">{row.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </Section>
-      ) : null}
-      <Section title={`Saved list mappings · ${mappingRows.length}`}>
-        <div id="mappings" />
-        <p className="mb-3 text-sm text-muted">How a list label in your export maps to a publication. A saved mapping wins over reading the code from the label.</p>
-        {mappingRows.length ? (
-          <ul className="mb-3 divide-y divide-line rounded-lg border border-line">
-            {mappingRows.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] font-medium">{m.label}</span>
-                <span className="text-muted">→ {m.pubCode || "ignored"}</span>
-                {ctx.canWrite ? (
-                  <form action={deleteListMappingAction}>
-                    <input type="hidden" name="mappingId" value={m.id} />
-                    <button type="submit" className="inline-flex h-11 w-11 items-center justify-center rounded text-muted hover:bg-canvas" aria-label={`Remove mapping for ${m.label}`}>
-                      ×
-                    </button>
-                  </form>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {ctx.canWrite ? (
-          <form action={saveListMappingAction} className="flex flex-wrap items-end gap-2">
-            <input type="hidden" name="back" value="/editorial/stats#mappings" />
-            <div className="min-w-0 flex-1">
-              <label className="text-sm font-medium" htmlFor="map-label">
-                List label
-              </label>
-              <Input id="map-label" name="label" required maxLength={200} placeholder="Exactly as it appears in the export" className="mt-1" />
-            </div>
-            <select name="pubCode" className="pc-control max-w-full" aria-label="Publication" defaultValue={publications[0]?.code ?? ""}>
-              {pubOptions}
-            </select>
-            <Button type="submit" variant="secondary">
-              Save mapping
-            </Button>
-          </form>
-        ) : null}
-      </Section>
+              );
+            })}
+            {sends.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-2 py-6 text-center text-sm text-muted">
+                  No sends for {ctx.brand.name}&apos;s publications in this period. Check that its publications are linked in the Publications registry.
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </TableScroll>
     </div>
   );
 }

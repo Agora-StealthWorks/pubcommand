@@ -31,6 +31,8 @@ switches and role grants); admins change it per role and per person like any app
   Revenue per 1,000 mailed), filters, Group by send / list / publication / sender / offer / day, offer lines, and the
   send page (`/reporting/mailings/<id>`) with ▲/▼ against the list's last 30 days and the iSpy copies that caught it.
   How it is read, linked and matched: `docs/REPORTING.md` (Mailings). Code: `features/mailings`.
+  The Calendar reads the same sends for its issues' send stats, Analytics and What's Working, only for the brand's own
+  publications and with the same access rules (`modules/editorial/README.md`, "Send stats, Analytics and What's Working").
 - **Pub Size: Org only (default) or All.** A toggle above the table: **Org only** shows the pub codes of registry
   publications of a publisher, or a publication, linked to the organization (Console → Publications); **All**
   (`?scope=all`) shows every code. No registry links and no "Not in the registry" list (console only).

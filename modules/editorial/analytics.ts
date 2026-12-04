@@ -3,50 +3,19 @@
  *
  * Every rate is re-derived as a weighted ratio of sums (total opens ÷ total
  * mailed), so a big send outweighs a small one. Stored per-send percentages are
- * never averaged.
+ * never averaged. The sends are the Reporting app's mailing sends (mailing_sends) of the brand's publications.
  */
 import { addDays, weekday } from "./dates";
 
 export type Grain = "week" | "month" | "quarter";
 export const GRAINS: Grain[] = ["week", "month", "quarter"];
 
-export type StatInput = {
-  mailDate: string | null;
-  pubCode: string;
-  delivered: number | null;
-  openRate: number | null;
-  clickRate: number | null;
-  revenue: number | null;
-  totalOpened: number | null;
-  totalClicked: number | null;
-  unsubscribes: number | null;
-};
+/** One send's counts, summed into buckets. Revenue in dollars. */
+export type SendRow = { day: string; pub: string; sends: number; mailed: number; opens: number; clicks: number; revenue: number };
 
-/** One send's counts. Rates become counts (ratio × mailed) so they can be summed. */
-export type SendRow = { day: string; pub: string; sends: number; mailed: number; opens: number; clicks: number; revenue: number; unsubs: number };
-
-/**
- * The count behind a rate. The rate × mailed is preferred; the raw total is a
- * fallback when no rate was given (ESP "total" columns often count repeat
- * opens, which would overstate the rate).
- */
-export function countFrom(rate: number | null, mailed: number | null, total: number | null): number {
-  if (rate != null && mailed != null) return Math.round(rate * mailed);
-  return total ?? 0;
-}
-
-export function toSendRow(s: StatInput): SendRow | null {
-  if (!s.mailDate) return null;
-  return {
-    day: s.mailDate,
-    pub: s.pubCode,
-    sends: 1,
-    mailed: s.delivered ?? 0,
-    opens: countFrom(s.openRate, s.delivered, s.totalOpened),
-    clicks: countFrom(s.clickRate, s.delivered, s.totalClicked),
-    revenue: s.revenue ?? 0,
-    unsubs: s.unsubscribes ?? 0,
-  };
+/** A Reporting mailing send (counts as saved; revenue in cents) → a row to roll up. */
+export function toSendRow(s: { day: string; pubCode: string; mailed: number; opens: number; clicks: number; revenueCents: number }): SendRow {
+  return { day: s.day, pub: s.pubCode, sends: 1, mailed: s.mailed, opens: s.opens, clicks: s.clicks, revenue: s.revenueCents / 100 };
 }
 
 /** The bucket a day falls in: Monday-start week, "YYYY-MM", or "YYYY-Qn". */
@@ -70,12 +39,10 @@ export type Rollup = {
   opens: number;
   clicks: number;
   revenue: number;
-  unsubs: number;
   openRate: number | null;
   clickRate: number | null;
   clickToOpen: number | null;
   revenuePerThousand: number | null;
-  unsubRate: number | null;
 };
 
 export const STATS = [
@@ -86,11 +53,10 @@ export const STATS = [
   { key: "revenue", label: "Revenue", unit: "usd" },
   { key: "mailed", label: "Mailed", unit: "count" },
   { key: "sends", label: "Sends", unit: "count" },
-  { key: "unsubRate", label: "Unsubscribe rate", unit: "pct" },
 ] as const;
 export type StatKey = (typeof STATS)[number]["key"];
 
-function finish(bucket: string, t: Omit<Rollup, "bucket" | "openRate" | "clickRate" | "clickToOpen" | "revenuePerThousand" | "unsubRate">): Rollup {
+function finish(bucket: string, t: Omit<Rollup, "bucket" | "openRate" | "clickRate" | "clickToOpen" | "revenuePerThousand">): Rollup {
   const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
   return {
     bucket,
@@ -99,24 +65,22 @@ function finish(bucket: string, t: Omit<Rollup, "bucket" | "openRate" | "clickRa
     clickRate: ratio(t.clicks, t.mailed),
     clickToOpen: ratio(t.clicks, t.opens),
     revenuePerThousand: t.mailed > 0 ? (t.revenue / t.mailed) * 1000 : null,
-    unsubRate: ratio(t.unsubs, t.mailed),
   };
 }
 
 /** Sum rows into buckets (sorted oldest first) and derive weighted rates. */
 export function rollup(rows: SendRow[], grain: Grain, pubs: string[] = []): Rollup[] {
   const wanted = new Set(pubs);
-  const sums = new Map<string, Omit<Rollup, "bucket" | "openRate" | "clickRate" | "clickToOpen" | "revenuePerThousand" | "unsubRate">>();
+  const sums = new Map<string, Omit<Rollup, "bucket" | "openRate" | "clickRate" | "clickToOpen" | "revenuePerThousand">>();
   for (const row of rows) {
     if (wanted.size && !wanted.has(row.pub)) continue;
     const key = bucketOf(row.day, grain);
-    const t = sums.get(key) ?? { sends: 0, mailed: 0, opens: 0, clicks: 0, revenue: 0, unsubs: 0 };
+    const t = sums.get(key) ?? { sends: 0, mailed: 0, opens: 0, clicks: 0, revenue: 0 };
     t.sends += row.sends;
     t.mailed += row.mailed;
     t.opens += row.opens;
     t.clicks += row.clicks;
     t.revenue += row.revenue;
-    t.unsubs += row.unsubs;
     sums.set(key, t);
   }
   return [...sums.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([bucket, t]) => finish(bucket, t));
@@ -130,7 +94,7 @@ export function lastPeriods<T>(list: T[], n: number): T[] {
 /** Whole-range totals with weighted rates. */
 export function totals(rows: SendRow[], pubs: string[] = []): Rollup {
   const all = rollup(rows.map((r) => ({ ...r, day: "2000-01-01" })), "month", pubs)[0];
-  return all ? { ...all, bucket: "all" } : finish("all", { sends: 0, mailed: 0, opens: 0, clicks: 0, revenue: 0, unsubs: 0 });
+  return all ? { ...all, bucket: "all" } : finish("all", { sends: 0, mailed: 0, opens: 0, clicks: 0, revenue: 0 });
 }
 
 /**

@@ -10,7 +10,7 @@ const FOLDER = "Marketing Calendar";
 export async function teachIssue(input: { organizationId: string; brandId: string; issueId: string; actorId: string | null }): Promise<void> {
   try {
     const db = tenantDb(input.organizationId);
-    const issue = await db.calendarIssue.findFirst({ where: { id: input.issueId, deletedAt: null }, include: { stat: true } });
+    const issue = await db.calendarIssue.findFirst({ where: { id: input.issueId, deletedAt: null } });
     if (!issue) return;
     const pub = await db.calendarPublication.findFirst({ where: { brandId: issue.brandId, code: issue.publicationCode }, select: { name: true } });
     const note = issueBrainNote({
@@ -24,7 +24,8 @@ export async function teachIssue(input: { organizationId: string; brandId: strin
       subjectLines: issue.subjectLines,
       offer: issue.offer,
       notes: issue.notes,
-      stats: issue.stat ? { delivered: issue.stat.delivered, openRate: issue.stat.openRate, clickRate: issue.stat.clickRate, revenue: issue.stat.revenue } : null,
+      // Send results reach the Brain from Reporting → Mailings (mailings-teach), not from the issue note.
+      stats: null,
     });
     await teachBrain({
       organizationId: input.organizationId,
@@ -36,7 +37,7 @@ export async function teachIssue(input: { organizationId: string; brandId: strin
       source: "marketing-calendar",
       actorId: input.actorId,
     });
-    // Not an edit: keep updatedAt so the catch-up job and Airtable push read it correctly.
+    // Not an edit: keep updatedAt so the catch-up job reads it correctly.
     await db.calendarIssue.updateMany({ where: { id: issue.id, updatedAt: issue.updatedAt }, data: { brainTaughtAt: new Date(), updatedAt: issue.updatedAt } });
   } catch (error) {
     console.error("[calendar] could not teach the Brain about an issue", error);
@@ -81,7 +82,7 @@ export async function teachEvent(input: { organizationId: string; brandId: strin
 
 /**
  * Teach every event and issue saved since it was last taught: anything written
- * outside the calendar's own forms (Mini-Blog posts, jobs, Airtable pulls) still
+ * outside the calendar's own forms (Mini-Blog posts, jobs) still
  * reaches the Brain. Idempotent: a taught row is skipped until it changes again.
  */
 export async function teachPending(organizationId: string, limit = 100): Promise<{ issues: number; events: number }> {

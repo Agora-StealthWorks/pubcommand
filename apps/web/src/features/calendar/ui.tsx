@@ -146,6 +146,27 @@ export function PromoLine({ promo, stage = true }: { promo: { id: string; name: 
 }
 
 /** Mini-Blog post stats on a Calendar issue (views and CTR from the Mini-Blog stat engine). */
+/** Analytics, What's Working and Send stats when the person cannot open Reporting (its data is the source). */
+export function NoSendData({ reason }: { reason: string }) {
+  return (
+    <div className="max-w-2xl rounded-xl border border-line bg-white p-5 text-sm">
+      <p className="font-semibold">Send stats come from the Reporting app.</p>
+      <p className="mt-1 text-muted">{reason} Ask an admin for access to Reporting to see send stats here.</p>
+    </div>
+  );
+}
+
+/** The List's chip for an issue with sends from Reporting: weighted open and click rates. */
+export function SendStatsChip({ stats }: { stats: { mailed: number; openRate: number | null; clickRate: number | null } | null | undefined }) {
+  if (!stats || !stats.mailed) return null;
+  const rate = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+  return (
+    <span className="inline-flex shrink-0 items-center rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#067647]" title="Send stats from Reporting: open rate and click rate of this issue's sends">
+      {rate(stats.openRate)} open · {rate(stats.clickRate)} click
+    </span>
+  );
+}
+
 export function PostStatsChip({ stats }: { stats: { views: number; ctr: number | null } | null }) {
   if (!stats) return null;
   const ctr = stats.ctr == null ? "—" : `${(stats.ctr * 100).toFixed(1)}%`;

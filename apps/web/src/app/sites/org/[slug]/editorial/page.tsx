@@ -6,10 +6,11 @@ import { quickAddAction } from "@/features/calendar/actions";
 import { calendarPage } from "@/features/calendar/context";
 import { feedItems, listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { loadOptions } from "@/features/calendar/options";
-import { PostStatsChip, StageDot } from "@/features/calendar/ui";
+import { PostStatsChip, SendStatsChip, StageDot } from "@/features/calendar/ui";
+import { statsForIssues } from "@/features/calendar/send-stats";
+import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
-import { SEND_STATS_ENABLED } from "../../../../../../../../modules/editorial/features";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 
@@ -53,6 +54,15 @@ export default async function RunningListPage({ params, searchParams }: { params
     from: from ?? undefined,
     to: to ?? undefined,
   }).slice(0, 500);
+  // Send stats from Reporting for issues already mailed, when the person can open Reporting.
+  const sendAccess = await sendStatsAccess(slug);
+  const mailed = items.filter((item) => item.kind === "issue" && item.date && item.date <= today).map((item) => ({ id: item.id, mailDate: item.date }));
+  const sendStats = sendAccess.ok && mailed.length
+    ? await statsForIssues({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: sendAccess.market, issues: mailed }).catch((error: unknown) => {
+        console.warn("[calendar] send stats not loaded", error);
+        return new Map();
+      })
+    : new Map();
   const pubColor = new Map(publications.map((p) => [p.code, p.color]));
   const events = new Map(range.events.map((e) => [e.id, e]));
   const issues = new Map(range.issues.map((i) => [i.id, i]));
@@ -225,7 +235,7 @@ export default async function RunningListPage({ params, searchParams }: { params
                     {item.title}
                   </Link>
                   {ctx.canWrite ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
-                  {SEND_STATS_ENABLED && i.hasStats ? <span className="rounded bg-[#ecfdf3] px-1.5 py-0.5 text-[11px] font-semibold text-[#067647]">Stats</span> : null}
+                  <SendStatsChip stats={sendStats.get(i.id)} />
                   <PostStatsChip stats={i.post} />
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-muted">{["Issue", i.issueType, i.writer, i.subjectLines[0]].filter(Boolean).join(" · ")}</span>
