@@ -414,24 +414,29 @@ tool shows up in review.
 
 ### Editorial calendar (Calendar app)
 
-`features/agents/calendar-tools.ts`, for a brand's events, issues and promos:
+`features/agents/calendar-tools.ts`, for a brand's events, issues and promo projects (kind `promo`):
 - `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
-  types, promo stages, publications (pub codes), channels, gurus and repeat choices.
+  types, the brand's promo project stages (Settings → Calendar), its registry publications (pub codes), the gurus
+  linked to them, channels and repeat choices.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
-  overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
-- `calendar_get`: one event (with its series), issue (body, send stats) or promo.
+  overlaps, issues mailed, promo projects launching or targeted; filter by `kinds` and an issue `publication`.
+- `calendar_get`: one event (with its series), issue (body, send stats) or promo project (stage, publication, gurus,
+  copywriters, dates, links, sent copy platform versions). Draft copy is never returned.
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
-  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence.
+  event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence. A new
+  promo project gets a draft promo in the first stage unless `stage` names another; `copywriters` (member names) only
+  on create. Events and issues link to a project with `promo` (its id or title).
 - `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
   launch or targeted date.
-- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a deleted
-  promo cannot be restored here.
+- `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a promo
+  project is taken off the Calendar (its promo stays) and cannot be restored here.
 
 Organization agents work only in their own organization's brands: `editorial.read` to read, `editorial.write` to change.
 Platform agents name the `organization` and change things only at Platform Editor level or above (deletes and restores: Admin). Saves go through the
-calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
-events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
-publication and gurus must match Publication Setup records (never created from text). See `modules/editorial/README.md`.
+calendar's own save functions (`features/calendar/records.ts`, `features/promo-projects/records.ts`), so validation,
+the audit log, project history, launch events and Brain notes are those of a person's save. Stages and statuses must
+be from the brand's lists; a promo project's publication must be one of the brand's registry publications and its
+gurus ones linked to them (never created from text). See `modules/editorial/README.md`.
 
 ### ChartBuilder (charts)
 

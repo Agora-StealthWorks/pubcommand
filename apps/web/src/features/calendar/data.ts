@@ -8,25 +8,33 @@ import { UUID } from "./context";
 export type PublicationView = { id: string; code: string; name: string; color: string; description: string | null; hasLogo: boolean; active: boolean; sortOrder: number };
 export type ChannelView = { id: string; name: string; color: string };
 
-export async function listPublications(organizationId: string, brandId: string, includeInactive = false): Promise<PublicationView[]> {
+/** One brand's id, or several (the Calendar's "All brands in this organization"). */
+export type BrandIds = string | string[];
+const brandWhere = (brandId: BrandIds) => (Array.isArray(brandId) ? { in: brandId } : brandId);
+
+export async function listPublications(organizationId: string, brandId: BrandIds, includeInactive = false): Promise<PublicationView[]> {
   const rows = await tenantDb(organizationId).calendarPublication.findMany({
-    where: { brandId, ...(includeInactive ? {} : { active: true }) },
+    where: { brandId: brandWhere(brandId), ...(includeInactive ? {} : { active: true }) },
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     select: { id: true, code: true, name: true, color: true, description: true, logoMime: true, logoOnDarkMime: true, active: true, sortOrder: true },
   });
   return rows.map(({ logoMime, logoOnDarkMime, ...row }) => ({ ...row, hasLogo: Boolean(logoMime || logoOnDarkMime) }));
 }
 
-export async function listChannels(organizationId: string, brandId: string): Promise<ChannelView[]> {
-  return tenantDb(organizationId).calendarChannel.findMany({
-    where: { brandId },
+export async function listChannels(organizationId: string, brandId: BrandIds): Promise<ChannelView[]> {
+  const rows = await tenantDb(organizationId).calendarChannel.findMany({
+    where: { brandId: brandWhere(brandId) },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: { id: true, name: true, color: true },
   });
+  // Several brands can each have a channel of the same name: list it once.
+  const seen = new Set<string>();
+  return rows.filter((c) => !seen.has(c.name) && seen.add(c.name));
 }
 
 const EVENT_LIST_SELECT = {
   id: true,
+  brandId: true,
   name: true,
   stage: true,
   eventType: true,
@@ -45,6 +53,7 @@ const EVENT_LIST_SELECT = {
 export type EventListRow = ReturnType<typeof toEventListRow>;
 function toEventListRow(row: {
   id: string;
+  brandId: string;
   name: string;
   stage: string;
   eventType: string | null;
@@ -64,6 +73,7 @@ function toEventListRow(row: {
 
 export type IssueListRow = {
   id: string;
+  brandId: string;
   title: string;
   publicationCode: string;
   mailDate: string | null;
@@ -77,7 +87,8 @@ export type IssueListRow = {
 };
 
 /** Events whose window overlaps [from, to], and issues mailed in it. Open-ended when bounds are null. */
-export async function loadRange(organizationId: string, brandId: string, from: string | null, to: string | null) {
+export async function loadRange(organizationId: string, brandIds: BrandIds, from: string | null, to: string | null) {
+  const brandId = brandWhere(brandIds);
   const db = tenantDb(organizationId);
   const f = fromDay(from);
   const t = fromDay(to);
@@ -97,7 +108,7 @@ export async function loadRange(organizationId: string, brandId: string, from: s
     db.calendarEvent.findMany({ where: eventWhere, select: EVENT_LIST_SELECT, orderBy: [{ eventDate: "asc" }, { name: "asc" }], take: 2000 }),
     db.calendarIssue.findMany({
       where: { brandId, deletedAt: null, ...(f || t ? { mailDate: { ...(f ? { gte: f } : {}), ...(t ? { lte: t } : {}) } } : {}) },
-      select: { id: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, stat: { select: { id: true } } },
+      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, stat: { select: { id: true } } },
       orderBy: [{ mailDate: "asc" }, { title: "asc" }],
       take: 3000,
     }),

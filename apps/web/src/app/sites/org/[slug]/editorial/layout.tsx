@@ -5,6 +5,7 @@ import { Denied } from "@/components/ui";
 import { getOrgContext } from "@/lib/org";
 import { TabLink } from "@/components/tab-link";
 import { showsTickers } from "@/features/calendar/tickers";
+import { calendarBrands } from "@/features/calendar/scope";
 import { CUB_COLLECTOR_ENABLED, EDITORIAL_ANALYTICS_ENABLED, SEND_STATS_ENABLED, WHATS_WORKING_ENABLED } from "../../../../../../../../modules/editorial/features";
 
 const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
@@ -14,7 +15,7 @@ const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial/analytics", "Analytics", EDITORIAL_ANALYTICS_ENABLED],
   ["/editorial/whats-working", "What's Working", WHATS_WORKING_ENABLED],
   ["/editorial/stats", "Send stats", SEND_STATS_ENABLED],
-  ["/editorial/promos", "Promos", true],
+  ["/editorial/promos", "Promo projects", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
   ["/editorial/setup", "Setup", true],
@@ -30,6 +31,7 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
   if (!can(ctx.subject, "editorial.read", ctx.scope)) return <Denied />;
   if (!ctx.brand) return <Denied title="Add a brand in Settings → Brands first" />;
   const writable = can(ctx.subject, "editorial.write", ctx.scope);
+  const scope = await calendarBrands({ brand: ctx.brand, brands: ctx.brands, subject: ctx.subject });
   // Tickers is a finance-brand view.
   const brand = ctx.brand;
   const tabs = TABS.filter(([href]) => href !== "/editorial/tickers" || showsTickers(brand));
@@ -41,7 +43,7 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
-          <p className="text-sm text-muted">Events, issues and promos for {ctx.brand.name}.</p>
+          <p className="text-sm text-muted">Events, issues and promos for {scope.all ? `every brand of ${ctx.resolved.name}` : ctx.brand.name}.</p>
         </div>
         {writable ? (
           <div className="flex gap-2">
@@ -54,6 +56,17 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
           </div>
         ) : null}
       </div>
+      {scope.canAll ? (
+        // Plain links (full page loads): the layout is not re-rendered by in-app navigation.
+        <div className="mb-3 inline-flex rounded-lg border border-line bg-white p-1 text-sm" role="group" aria-label="Brands shown">
+          <a href="/editorial/scope?all=0" aria-current={scope.all ? undefined : "true"} className={`inline-flex min-h-9 items-center rounded-md px-3 font-medium ${scope.all ? "text-muted hover:text-ink" : "bg-[#eef4ff] text-accent"}`}>
+            {ctx.brand.name}
+          </a>
+          <a href="/editorial/scope?all=1" aria-current={scope.all ? "true" : undefined} className={`inline-flex min-h-9 items-center rounded-md px-3 font-medium ${scope.all ? "bg-[#eef4ff] text-accent" : "text-muted hover:text-ink"}`}>
+            All brands in this organization
+          </a>
+        </div>
+      ) : null}
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Calendar sections">
         {tabs.map(([href, label]) => (
           <TabLink key={href} href={href} group={group} className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium" activeClassName="border-accent text-accent" inactiveClassName="border-transparent text-muted hover:text-ink">

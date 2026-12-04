@@ -5,9 +5,7 @@ import { redirect } from "next/navigation";
 import { assertAgentMay } from "@/lib/auth";
 import { readIdeaForm } from "../../../../../modules/copy-tools/ideas";
 import {
-  PLATFORM_EMAIL_KIND,
   TITLE_MAX,
-  cleanRecipients,
   readPlatformForm,
   readSections,
 } from "../../../../../modules/copy-tools/platform";
@@ -238,42 +236,4 @@ export async function sendPlatformAction(formData: FormData) {
     ...(result.email === "failed" ? { error: `Platform v${result.versionNo} sent and the promo project ${result.versionNo === 1 ? "created" : "updated"}. ${emailNote}` } : {}),
     ...(result.email !== "failed" ? { notice: `Platform v${result.versionNo} sent${result.versionNo === 1 ? " and the promo project created" : ""}. ${emailNote}` } : {}),
   });
-}
-
-// ---------------------------------------------------------------------------
-// Email settings (per brand)
-// ---------------------------------------------------------------------------
-
-export async function saveEmailSettings(formData: FormData) {
-  const context = await copyToolsContext();
-  if (!context.ok) go("/copy-tools", { error: context.error });
-  const viewer = context.viewer;
-  if (!viewer.canSettings) go("/copy-tools/settings", { error: "Only an admin can change the copy platform email." });
-  const recipients = cleanRecipients(text(formData, "recipients", 4000));
-  if (recipients.invalid.length) go("/copy-tools/settings", { error: `Not an email address: ${recipients.invalid.slice(0, 3).join(", ")}.` });
-  const subject = text(formData, "subject", 300);
-  const body = text(formData, "body", 8000);
-  const db = tenantDb(viewer.organizationId);
-  const existing = await db.calendarEmailTemplate.findFirst({ where: { brandId: viewer.brandId, kind: PLATFORM_EMAIL_KIND }, select: { id: true } });
-  const data = { subject, body, recipients: recipients.valid, enabled: true, updatedById: viewer.actorId };
-  let id = existing?.id;
-  if (existing) await db.calendarEmailTemplate.updateMany({ where: { id: existing.id }, data });
-  else id = (await db.calendarEmailTemplate.create({ data: { organizationId: viewer.organizationId, brandId: viewer.brandId, kind: PLATFORM_EMAIL_KIND, ...data }, select: { id: true } })).id;
-  // Recipient count only: never the addresses.
-  await audit(viewer, "copy_platform.email_settings", "calendar_email_template", id!, { recipients: recipients.valid.length });
-  go("/copy-tools/settings", { notice: "Saved." });
-}
-
-export async function resetEmailTemplate() {
-  const context = await copyToolsContext();
-  if (!context.ok) go("/copy-tools", { error: context.error });
-  const viewer = context.viewer;
-  if (!viewer.canSettings) go("/copy-tools/settings", { error: "Only an admin can change the copy platform email." });
-  const db = tenantDb(viewer.organizationId);
-  const existing = await db.calendarEmailTemplate.findFirst({ where: { brandId: viewer.brandId, kind: PLATFORM_EMAIL_KIND }, select: { id: true } });
-  if (existing) {
-    await db.calendarEmailTemplate.updateMany({ where: { id: existing.id }, data: { subject: "", body: "", updatedById: viewer.actorId } });
-    await audit(viewer, "copy_platform.email_settings", "calendar_email_template", existing.id, { reset: true });
-  }
-  go("/copy-tools/settings", { notice: "The email is back to the default wording. Recipients are kept." });
 }

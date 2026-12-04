@@ -226,6 +226,8 @@ model CalendarCubRound {
   promoId        String?             @map("promo_id") @db.Uuid
   /// The calendar's own promo (calendar_promos.id). Replaces promoId, which is no longer read.
   calendarPromoId String?            @map("calendar_promo_id") @db.Uuid
+  /// The promo project this round is for (promo_projects.id). Set from calendarPromoId at the switch-over.
+  promoProjectId String?             @map("promo_project_id") @db.Uuid
   initiatorEmail String?             @map("initiator_email")
   initiatorName  String?             @map("initiator_name")
   reviewerEmails String[]            @default([]) @map("reviewer_emails")
@@ -271,7 +273,8 @@ model CalendarCubReview {
 model CalendarEmailTemplate {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
-  brandId        String   @map("brand_id") @db.Uuid
+  /// null = the organization default (Settings → Calendar → Organization default).
+  brandId        String?  @map("brand_id") @db.Uuid
   kind           String
   subject        String
   body           String

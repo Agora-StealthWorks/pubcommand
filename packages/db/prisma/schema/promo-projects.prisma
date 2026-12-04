@@ -4,14 +4,18 @@
 // (promo_projects) and its promo (promos, lifecycle 'draft') → draft copy (promo_drafts) → launch: the promo goes
 // 'live'. A project has no name, publication or gurus of its own: it reads them from its promo (one record).
 
-/// An organization's promo project stages (Settings → Calendar). Organization-wide, not per brand.
+/// Promo project stages (Settings → Calendar). brandId null = the organization default list; a brand with rows of
+/// its own uses only those (never mixed with the default). Names are unique and there is at most one launch stage per
+/// list (partial unique indexes in migration 20261206100000).
 model PromoProjectStage {
   id             String         @id @default(uuid()) @db.Uuid
   organizationId String         @map("organization_id") @db.Uuid
+  /// The brand whose own list this stage is in; null = the organization default list.
+  brandId        String?        @map("brand_id") @db.Uuid
   name           String
   color          String         @default("#7f77dd")
   sortOrder      Int            @default(0) @map("sort_order")
-  /// Reaching this stage launches the promo (draft → live). At most one per organization.
+  /// Reaching this stage launches the promo (draft → live). At most one per list.
   isLaunch       Boolean        @default(false) @map("is_launch")
   /// Reaching this stage opens the draft copy to the whole organization (stamps promo_projects.copy_opened_at).
   opensCopy      Boolean        @default(false) @map("opens_copy")
@@ -23,9 +27,8 @@ model PromoProjectStage {
   updatedAt      DateTime       @updatedAt @map("updated_at")
   projects       PromoProject[]
 
-  @@unique([organizationId, name])
   @@unique([id, organizationId])
-  @@index([organizationId, sortOrder])
+  @@index([organizationId, brandId, sortOrder])
   @@map("promo_project_stages")
 }
 
@@ -38,7 +41,7 @@ model PromoProject {
   promoId               String                 @unique @map("promo_id") @db.Uuid
   promo                 Promo                  @relation(fields: [promoId, brandId], references: [id, brandId], onDelete: Cascade, onUpdate: Cascade)
   stageId               String                 @map("stage_id") @db.Uuid
-  stage                 PromoProjectStage      @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  stage                 PromoProjectStage      @relation(fields: [stageId], references: [id], onDelete: NoAction)
   stageChangedAt        DateTime               @default(now()) @map("stage_changed_at")
   /// Set the first time the project reaches a stage that opens the copy; the copy stays open after that.
   copyOpenedAt          DateTime?              @map("copy_opened_at")
@@ -57,7 +60,7 @@ model PromoProject {
   launchEventId         String?                @map("launch_event_id") @db.Uuid
   launchEventCreated    Boolean                @default(false) @map("launch_event_created")
   launchedAt            DateTime?              @map("launched_at")
-  /// The calendar_promos row this project was made from (one-time switch-over; never read by the app).
+  /// The calendar_promos row this project was made from (one-time switch-over; read only to send old links to the project).
   legacyCalendarPromoId String?                @unique @map("legacy_calendar_promo_id") @db.Uuid
   createdById           String?                @map("created_by_id") @db.Uuid
   updatedById           String?                @map("updated_by_id") @db.Uuid

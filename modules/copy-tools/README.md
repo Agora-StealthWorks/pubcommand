@@ -24,9 +24,9 @@ The sidebar shows **Copy tools** with three sub-items: **Big Ideas**, **Copy pla
 - **Download Word document** on a sent platform rebuilds the same document.
 - Nothing from a draft promo goes to the Brain (docs/DATA-MODEL.md "Promo projects, drafts and Copy tools").
 
-## Email settings (per brand)
+## Copy platform email (organization default and per brand)
 
-`/copy-tools/settings`, for people with `copy-tools.settings` (Owner and Admin). The usual recipients, subject and body for the current brand, with merge fields (`{{promoTitle}}`, `{{publication}}`, `{{copywriter}}`, `{{gurus}}`, `{{format}}`, `{{premise}}`, `{{version}}`, `{{senderName}}`, `{{brandName}}`, `{{platformLink}}`). Stored as a `calendar_email_templates` row of kind `copy-platform`. Without one, a built-in default is used. Moves into organization Settings → Calendar (per brand) with the Calendar redo.
+In organization **Settings → Calendar** (section "Copy platform email"), for people who manage Settings or the Calendar's settings, or have `copy-tools.settings` (Owner and Admin). Pick **Organization default** or a brand at the top. The usual recipients, subject and body, with merge fields (`{{promoTitle}}`, `{{publication}}`, `{{copywriter}}`, `{{gurus}}`, `{{format}}`, `{{premise}}`, `{{version}}`, `{{senderName}}`, `{{brandName}}`, `{{platformLink}}`). Stored as `calendar_email_templates` rows of kind `copy-platform`: one per brand, and one organization default (`brand_id` empty). Sending uses the brand's own wording, else the organization default, else a built-in default (`loadPlatformTemplate`). The old `/copy-tools/settings` page redirects there.
 
 ## Roles
 

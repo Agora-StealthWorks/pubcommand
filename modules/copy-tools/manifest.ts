@@ -18,7 +18,7 @@ export const manifest = defineModule({
     { path: "/copy-tools/platforms", title: "Copy platforms" },
     { path: "/copy-tools/platforms/:id", title: "Copy platform" },
     { path: "/copy-tools/platforms/:id/send", title: "Review and send" },
-    { path: "/copy-tools/settings", title: "Copy platform email" },
+    { path: "/copy-tools/settings", title: "Copy platform email (moved to Settings → Calendar)" },
   ],
   permissions: [
     { key: "copy-tools.read", description: "Open Copy tools: your own big ideas and copy platforms, and the copy platforms your organization has sent" },

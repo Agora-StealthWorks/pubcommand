@@ -12,8 +12,8 @@ export const manifest = defineModule({
     { path: "/editorial/timeline", title: "Timeline" },
     { path: "/editorial/events/:id", title: "Event" },
     { path: "/editorial/issues/:id", title: "Issue" },
-    { path: "/editorial/promos", title: "Promo pipeline" },
-    { path: "/editorial/promos/:id", title: "Promo" },
+    { path: "/editorial/promos", title: "Promo projects" },
+    { path: "/editorial/promos/:id", title: "Promo project" },
     { path: "/editorial/tickers", title: "Tickers (finance brands)" },
     { path: "/editorial/setup", title: "Setup: channels, field options, trash" },
   ],
@@ -21,6 +21,11 @@ export const manifest = defineModule({
     { key: "editorial.read", description: "See the calendar, issues, events and promos" },
     { key: "editorial.write", description: "Add and edit events, issues and promos" },
     { key: "editorial.publish", description: "Publish editorial items" },
+    {
+      key: "editorial.settings",
+      description: "Calendar settings: promo project stages and the copy platform email, for the organization and each brand",
+      access: "admin",
+    },
     {
       key: "editorial.drafts.view_all",
       description: "View promo drafts: read every promo project's draft copy before the project reaches the stage that opens it",

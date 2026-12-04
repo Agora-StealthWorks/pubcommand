@@ -1,6 +1,6 @@
 import { tenantDb } from "@pubcommand/db";
 import { resolveOptions, type OptionLists } from "../../../../../modules/editorial/options";
-import { listPromos, type PromoRow } from "./promos";
+import { projectPicks, type ProjectPick } from "../promo-projects/data";
 import { showsTickers } from "./tickers";
 
 /** The brand's dropdown options for every field (built-in defaults where the brand has none). */
@@ -13,10 +13,10 @@ export async function loadOptions(organizationId: string, brandId: string): Prom
   return resolveOptions(rows);
 }
 
-export type FormExtras = { options: OptionLists; promos: PromoRow[]; tickers: boolean };
+export type FormExtras = { options: OptionLists; promos: ProjectPick[]; tickers: boolean };
 
-/** What the event and issue forms need beyond the record: option lists, promos to link, and whether tickers show. */
+/** What the event and issue forms need beyond the record: option lists, promo projects to link, and whether tickers show. */
 export async function loadFormExtras(organizationId: string, brand: { id: string; name: string; niche?: string | null }): Promise<FormExtras> {
-  const [options, promos] = await Promise.all([loadOptions(organizationId, brand.id), listPromos(organizationId, brand.id)]);
+  const [options, promos] = await Promise.all([loadOptions(organizationId, brand.id), projectPicks(organizationId, brand)]);
   return { options, promos, tickers: showsTickers(brand) };
 }

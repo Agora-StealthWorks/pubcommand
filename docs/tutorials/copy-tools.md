@@ -18,7 +18,7 @@ Copy tools is where a promo starts. You jot down an idea, turn it into a copy pl
 > - **Copy platform**: the brief that starts a promo: the promo title, publication, guru, the big idea, the reports and the offer.
 > - **Version**: each time you send a platform again, it goes out as v2, v3 and so on.
 
-Copy tools has these tabs at the top: **Big Ideas**, **Copy platforms**, **Research Extractor** and, for admins, **Email settings**.
+Copy tools has these tabs at the top: **Big Ideas**, **Copy platforms** and **Research Extractor**.
 
 ## Save a big idea
 
@@ -69,10 +69,11 @@ Sending does two things: it emails the platform to the team, and it starts the p
 
 ## Set up the email (admins)
 
-1. Open **Copy tools** → **Email settings**.
-2. Fill in the **Usual recipients** (one email per line), the **Subject** and the **Body**. Merge fields such as the promo title and publication are listed on the page and filled in for each platform.
-3. Click **Save**. Each brand has its own settings.
-4. To start over, click **Back to the default wording**.
+The email is now set in **Settings → Calendar**. See the tutorial "Set up the Calendar for your organization".
+
+1. Open **Settings** → **Calendar**.
+2. Under **Settings for**, pick **Organization default** or a brand and click **Show**.
+3. Fill in the **Usual recipients** (one email per line), the **Subject** and the **Body**, then click **Save email**.
 
 ## Tips
 
@@ -108,6 +109,6 @@ It is now under **Copy tools** in the left menu. Nothing else about it changed.
 | What's happening | What to do |
 | --- | --- |
 | **Send** is greyed out | The page lists what's missing. Fill in those fields and try again. |
-| No one is listed in **To** | Your brand has no usual recipients yet. Add people in **Add someone**, or ask an admin to set them in **Email settings**. |
+| No one is listed in **To** | Your brand has no usual recipients yet. Add people in **Add someone**, or ask an admin to set them in **Settings → Calendar**. |
 | No gurus to pick | No gurus are linked to your brand's publications yet. Ask platform staff. |
 | I can look but not add ideas | Adding needs Copy tools edit access. Ask your admin. |

@@ -1,8 +1,7 @@
-import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
+import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
-import { fromDay, isDay } from "../../../../../modules/editorial/dates";
+import { isDay } from "../../../../../modules/editorial/dates";
 import { acceptOption, type OptionLists } from "../../../../../modules/editorial/options";
-import { nameList, pickPromoLinks, promoChanges, type PromoSnapshot } from "../../../../../modules/editorial/promos";
 import { normalizeScope, type SeriesScope } from "../../../../../modules/editorial/recurrence";
 import { validateEventDates } from "../../../../../modules/editorial/stages";
 import { parseTickers } from "../../../../../modules/editorial/tickers";
@@ -12,16 +11,16 @@ import { pushRecord } from "./airtable-sync";
 import { field, int, list, money, optional, time, url } from "./context";
 import { createEvent, deleteEvent, parseRepeat, updateEvent, type EventInput } from "./events";
 import { loadOptions } from "./options";
-import { findPromo, getPromoPickerOptions, logPromoActivity, setPromoEditors, syncLaunchEvent, teachPromo, type LoadedPromo } from "./promos";
+import { projectTitle } from "../promo-projects/data";
 import { teachEvent, teachIssue } from "./teach";
 import { restoreFromTrash } from "./trash";
 
 /**
- * The calendar's saves, shared by its server actions (features/calendar/actions.ts, promo-actions.ts,
- * settings-actions.ts) and the AI agents' calendar tools (features/agents/calendar-tools.ts). Each takes
- * the brand it works in and the form fields, checks them the same way, writes, logs to the audit log and
- * teaches the Brain after the response. The caller has already checked editorial.write in that brand and
- * that the record it passes belongs to it.
+ * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
+ * settings-actions.ts) and the AI agents' calendar tools (features/agents/calendar-tools.ts). Each takes the brand
+ * it works in and the form fields, checks them the same way, writes, logs to the audit log and teaches the Brain
+ * after the response. The caller has already checked editorial.write in that brand and that the record it passes
+ * belongs to it. Promo projects are saved by features/promo-projects/records.ts.
  */
 
 export type CalendarScope = { organizationId: string; brandId: string; actorId: string };
@@ -92,58 +91,10 @@ export function issueDataFrom(formData: FormData, options: OptionLists, current:
   };
 }
 
-/** The picked calendar promo, if it belongs to this brand. "" clears the link. */
+/** The picked promo project, if it belongs to this brand. "" clears the link. */
 async function promoIdFrom(scope: CalendarScope, formData: FormData): Promise<string | null> {
-  const promo = await findPromo(scope.organizationId, scope.brandId, field(formData, "calendarPromoId", 40));
-  return promo?.id ?? null;
-}
-
-async function promoInputFrom(scope: CalendarScope, formData: FormData, options: OptionLists, current: LoadedPromo | null) {
-  // Publication and editors link to Publication Setup records by id; names are read from them.
-  const picks = await getPromoPickerOptions(scope.organizationId, scope.brandId);
-  const links = pickPromoLinks(
-    {
-      publication: field(formData, "calendarPublicationId", 40),
-      editorIds: formData.getAll("editorIds").map((v) => String(v).trim()),
-      keepLegacyGurus: formData.getAll("legacyGurus").map((v) => String(v).trim()),
-    },
-    picks,
-    current,
-  );
-  return {
-    name: field(formData, "name", 200),
-    promoType: optional(formData, "promoType", 60),
-    stage: acceptOption("promo.stage", field(formData, "stage", 60), options, current?.stage ?? null, options["promo.stage"][0] ?? "Idea"),
-    format: optional(formData, "format", 80),
-    calendarPublicationId: links.calendarPublicationId,
-    product: links.product,
-    // Only names that matched no editor stay as text; linked editors are saved as links.
-    gurus: links.legacyGurus,
-    editorIds: links.editorIds,
-    shownGurus: [...links.editorNames, ...links.legacyGurus],
-    writers: nameList(field(formData, "writers", 600)),
-    notes: optional(formData, "notes", 10_000),
-    targetedDate: day(formData, "targetedDate"),
-    launchDate: day(formData, "launchDate"),
-    launchEstimated: formData.get("launchEstimated") === "1",
-    copyPlatformUrl: url(formData, "copyPlatformUrl"),
-    hotlistPageUrl: url(formData, "hotlistPageUrl"),
-    promoFileUrl: url(formData, "promoFileUrl"),
-  };
-}
-
-type PromoInput = Awaited<ReturnType<typeof promoInputFrom>>;
-
-/** The calendar_promos columns of a form input (editor links are saved separately). */
-function promoRow(data: PromoInput) {
-  const { editorIds: _editorIds, shownGurus: _shown, ...row } = data;
-  return { ...row, targetedDate: fromDay(data.targetedDate), launchDate: fromDay(data.launchDate) };
-}
-
-/** What a person sees: the publication code and editor names read through the links. */
-function snapshot(p: PromoInput | LoadedPromo): PromoSnapshot {
-  const gurus = "shownGurus" in p ? p.shownGurus : p.gurus;
-  return { name: p.name, stage: p.stage, promoType: p.promoType, format: p.format, product: p.product, writers: p.writers, gurus, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate };
+  const project = await projectTitle(scope.organizationId, scope.brandId, field(formData, "promoProjectId", 40));
+  return project?.id ?? null;
 }
 
 // ── after the response: Brain notes and the Airtable write-back ─────────────
@@ -163,10 +114,6 @@ export function issueSavedLater(scope: CalendarScope, issueId: string) {
   });
 }
 
-function promoSavedLater(scope: CalendarScope, promoId: string) {
-  after(() => teachPromo({ organizationId: scope.organizationId, promoId, actorId: scope.actorId }));
-}
-
 // ── events ──────────────────────────────────────────────────────────────────
 
 export async function createEventRecord(scope: CalendarScope, formData: FormData): Promise<{ ok: true; id: string; generated: number } | Fail> {
@@ -177,8 +124,8 @@ export async function createEventRecord(scope: CalendarScope, formData: FormData
   const repeat = parseRepeat(field(formData, "repeat", 20));
   if (repeat && !data.eventDate) return { ok: false, error: "A repeating event needs an event date." };
   const { id, generated } = await createEvent({ organizationId: scope.organizationId, brandId: scope.brandId, actorId: scope.actorId, data, repeat, until: day(formData, "repeatUntil") });
-  const calendarPromoId = await promoIdFrom(scope, formData);
-  if (calendarPromoId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id }, data: { calendarPromoId } });
+  const promoProjectId = await promoIdFrom(scope, formData);
+  if (promoProjectId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id }, data: { promoProjectId } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.event.created", targetType: "calendar_event", targetId: id });
   teachEventsLater(scope, [id]);
   return { ok: true, id, generated };
@@ -204,8 +151,8 @@ export async function updateEventRecord(scope: CalendarScope, before: Row, formD
     until: day(formData, "repeatUntil"),
   });
   // The promo link belongs to this occurrence only.
-  const calendarPromoId = await promoIdFrom(scope, formData);
-  if (calendarPromoId !== before.calendarPromoId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id: before.id }, data: { calendarPromoId } });
+  const promoProjectId = await promoIdFrom(scope, formData);
+  if (promoProjectId !== before.promoProjectId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id: before.id }, data: { promoProjectId } });
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "calendar.event.updated",
@@ -234,7 +181,7 @@ async function publicationExists(scope: CalendarScope, code: string): Promise<bo
 const NO_PUBLICATION = "Pick a publication. Add publications under Setup.";
 
 export async function createIssueRecord(scope: CalendarScope, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
-  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId)), calendarPromoId: await promoIdFrom(scope, formData) };
+  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId)), promoProjectId: await promoIdFrom(scope, formData) };
   if (!data.title) return { ok: false, error: "Give the issue a title." };
   if (!(await publicationExists(scope, data.publicationCode))) return { ok: false, error: NO_PUBLICATION };
   const issue = await tenantDb(scope.organizationId).calendarIssue.create({
@@ -254,7 +201,7 @@ export async function createIssueRecord(scope: CalendarScope, formData: FormData
 }
 
 export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
-  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId), issue.status), calendarPromoId: await promoIdFrom(scope, formData) };
+  const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId), issue.status), promoProjectId: await promoIdFrom(scope, formData) };
   if (!data.title) return { ok: false, error: "Give the issue a title." };
   if (!(await publicationExists(scope, data.publicationCode))) return { ok: false, error: NO_PUBLICATION };
   await tenantDb(scope.organizationId).calendarIssue.updateMany({
@@ -269,73 +216,6 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
 export async function deleteIssueRecord(scope: CalendarScope, issue: IssueRow): Promise<void> {
   await tenantDb(scope.organizationId).calendarIssue.updateMany({ where: { id: issue.id }, data: { deletedAt: new Date() } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.deleted", targetType: "calendar_issue", targetId: issue.id });
-}
-
-// ── promos ──────────────────────────────────────────────────────────────────
-
-export async function createPromoRecord(scope: CalendarScope, formData: FormData): Promise<{ ok: true; id: string; launchEvent: boolean } | Fail> {
-  const options = await loadOptions(scope.organizationId, scope.brandId);
-  const data = await promoInputFrom(scope, formData, options, null);
-  if (!data.name) return { ok: false, error: "Give the promo a name." };
-  const promo = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
-    const made = await tx.calendarPromo.create({
-      data: { organizationId: scope.organizationId, brandId: scope.brandId, ...promoRow(data), createdById: scope.actorId, updatedById: scope.actorId },
-      select: { id: true },
-    });
-    await setPromoEditors(scope.organizationId, made.id, data.editorIds, tx);
-    return made;
-  });
-  await logPromoActivity(scope.organizationId, promo.id, scope.actorId, [{ kind: "created", toValue: data.stage }]);
-  await appendOrgAudit(scope.organizationId, {
-    actorId: scope.actorId,
-    action: "calendar.promo.created",
-    targetType: "calendar_promo",
-    targetId: promo.id,
-    metadata: { calendarPublicationId: data.calendarPublicationId, editorIds: data.editorIds },
-  });
-  const launch = await syncLaunchEvent({ organizationId: scope.organizationId, brandId: scope.brandId, promoId: promo.id, actorId: scope.actorId, defaultEventStage: options["event.stage"][0] ?? "Idea" });
-  promoSavedLater(scope, promo.id);
-  return { ok: true, id: promo.id, launchEvent: Boolean(launch) };
-}
-
-export async function updatePromoRecord(scope: CalendarScope, before: LoadedPromo, formData: FormData): Promise<{ ok: true; id: string; launchEvent: boolean; changed: string[] } | Fail> {
-  const options = await loadOptions(scope.organizationId, scope.brandId);
-  const data = await promoInputFrom(scope, formData, options, before);
-  if (!data.name) return { ok: false, error: "Give the promo a name." };
-  await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
-    await tx.calendarPromo.updateMany({ where: { id: before.id }, data: { ...promoRow(data), updatedById: scope.actorId } });
-    await setPromoEditors(scope.organizationId, before.id, data.editorIds, tx);
-  });
-  const changes = promoChanges(snapshot(before), snapshot(data));
-  await logPromoActivity(scope.organizationId, before.id, scope.actorId, changes);
-  await appendOrgAudit(scope.organizationId, {
-    actorId: scope.actorId,
-    action: "calendar.promo.updated",
-    targetType: "calendar_promo",
-    targetId: before.id,
-    metadata: { changed: changes.map((c) => c.field), calendarPublicationId: data.calendarPublicationId, editorIds: data.editorIds },
-  });
-  const launch = await syncLaunchEvent({ organizationId: scope.organizationId, brandId: scope.brandId, promoId: before.id, actorId: scope.actorId, defaultEventStage: options["event.stage"][0] ?? "Idea" });
-  promoSavedLater(scope, before.id);
-  return { ok: true, id: before.id, launchEvent: Boolean(launch), changed: changes.map((c) => c.field) };
-}
-
-/** Move a promo to another stage (the board's quick control). */
-export async function movePromoStageRecord(scope: CalendarScope, before: LoadedPromo, wanted: string): Promise<{ ok: true; changed: boolean } | Fail> {
-  const options = await loadOptions(scope.organizationId, scope.brandId);
-  if (!options["promo.stage"].includes(wanted) && wanted !== before.stage) return { ok: false, error: "Pick a stage from the list." };
-  if (wanted === before.stage) return { ok: true, changed: false };
-  await tenantDb(scope.organizationId).calendarPromo.updateMany({ where: { id: before.id }, data: { stage: wanted, updatedById: scope.actorId } });
-  await logPromoActivity(scope.organizationId, before.id, scope.actorId, [{ kind: "stage", field: "Stage", fromValue: before.stage, toValue: wanted }]);
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.promo.stage", targetType: "calendar_promo", targetId: before.id, metadata: { from: before.stage, to: wanted } });
-  await syncLaunchEvent({ organizationId: scope.organizationId, brandId: scope.brandId, promoId: before.id, actorId: scope.actorId, defaultEventStage: options["event.stage"][0] ?? "Idea" });
-  promoSavedLater(scope, before.id);
-  return { ok: true, changed: true };
-}
-
-export async function deletePromoRecord(scope: CalendarScope, promo: LoadedPromo): Promise<void> {
-  await tenantDb(scope.organizationId).calendarPromo.updateMany({ where: { id: promo.id }, data: { deletedAt: new Date(), updatedById: scope.actorId } });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.promo.deleted", targetType: "calendar_promo", targetId: promo.id });
 }
 
 // ── trash ───────────────────────────────────────────────────────────────────

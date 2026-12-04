@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { deleteEventAction } from "@/features/calendar/actions";
-import { findPromo } from "@/features/calendar/promos";
+import { projectTitle } from "@/features/promo-projects/data";
 import { trashSeriesAction } from "@/features/calendar/settings-actions";
 import { calendarPage } from "@/features/calendar/context";
 import { listChannels, loadEvent } from "@/features/calendar/data";
@@ -26,7 +26,7 @@ export default async function EventPage({
   const [loaded, channels] = await Promise.all([loadEvent(ctx.resolved.id, ctx.brand.id, eventId), listChannels(ctx.resolved.id, ctx.brand.id)]);
   if (!loaded) notFound();
   const { event: e, dates, series, followingCount } = loaded;
-  const promo = await findPromo(ctx.resolved.id, ctx.brand.id, e.calendarPromoId);
+  const promo = await projectTitle(ctx.resolved.id, ctx.brand.id, e.promoProjectId);
   const spans = stageSpans(dates);
   const channelColor = new Map(channels.map((c) => [c.name, c.color]));
   const metrics = [
@@ -143,7 +143,7 @@ export default async function EventPage({
           <div className="sm:col-span-2">
             <dt className="text-muted">Promo</dt>
             <dd className="mt-1">
-              <PromoLine promo={promo} />
+              <PromoLine promo={promo} stage={false} />
             </dd>
           </div>
           <div className="flex flex-col gap-1 sm:col-span-2">

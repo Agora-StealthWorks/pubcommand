@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TableScroll } from "@/components/table-scroll";
 import { calendarPage } from "@/features/calendar/context";
+import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PubChip, StageLegend } from "@/features/calendar/ui";
 import { addDays, diffDays, fmtDay, isDay, todayIn, weekday } from "../../../../../../../../../modules/editorial/dates";
@@ -20,10 +21,11 @@ export default async function TimelinePage({ params, searchParams }: { params: P
   const start = monday(isDay(query.start) ? query.start : addDays(today, -7));
   const weeks = SPANS.find((n) => String(n) === query.weeks) ?? 8;
   const end = addDays(start, weeks * 7 - 1);
+  const scope = await calendarBrands(ctx);
   const [range, publications, channels] = await Promise.all([
-    loadRange(ctx.resolved.id, ctx.brand.id, start, end),
-    listPublications(ctx.resolved.id, ctx.brand.id, true),
-    listChannels(ctx.resolved.id, ctx.brand.id),
+    loadRange(ctx.resolved.id, scope.brandIds, start, end),
+    listPublications(ctx.resolved.id, scope.brandIds, true),
+    listChannels(ctx.resolved.id, scope.brandIds),
   ]);
   const events = range.events.filter((e) => e.eventDate && (!query.channel || e.channels.includes(query.channel)));
   const pubColor = new Map(publications.map((p) => [p.code, p.color]));
@@ -90,7 +92,8 @@ export default async function TimelinePage({ params, searchParams }: { params: P
             {todayBar ? <div className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-[#f04438]" style={{ left: `calc(200px + (100% - 200px) * ${todayBar.left / 100})` }} aria-hidden /> : null}
             {events.map((e) => (
               <div key={e.id} className="grid grid-cols-[200px_minmax(0,1fr)] border-b border-line last:border-b-0">
-                <Link href={`/editorial/events/${e.id}`} className="truncate px-3 py-2 text-sm font-medium hover:text-accent" title={e.name}>
+                <Link href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="truncate px-3 py-2 text-sm font-medium hover:text-accent" title={e.name}>
+                  {scope.all ? <span className="mr-1 text-xs font-normal text-muted">{scope.nameOf(e.brandId)} ·</span> : null}
                   {e.name}
                 </Link>
                 <div className="relative h-9">
@@ -100,7 +103,7 @@ export default async function TimelinePage({ params, searchParams }: { params: P
                     return (
                       <Link
                         key={span.stage}
-                        href={`/editorial/events/${e.id}`}
+                        href={itemHref("event", e.id, e.brandId, ctx.brand.id)}
                         title={`${STAGE_LABELS[span.stage]}: ${fmtDay(span.start)} – ${fmtDay(span.end)}`}
                         className="absolute top-2 h-5 rounded"
                         style={{ left: `${bar.left}%`, width: `max(${bar.width}%, 4px)`, background: span.stage === "event" && e.seriesId ? "#eab308" : STAGE_COLORS[span.stage] }}
@@ -128,8 +131,8 @@ export default async function TimelinePage({ params, searchParams }: { params: P
                     return (
                       <Link
                         key={i.id}
-                        href={`/editorial/issues/${i.id}`}
-                        title={`${fmtDay(i.mailDate)} · ${i.title}`}
+                        href={itemHref("issue", i.id, i.brandId, ctx.brand.id)}
+                        title={`${scope.all ? `${scope.nameOf(i.brandId)} · ` : ""}${fmtDay(i.mailDate)} · ${i.title}`}
                         className="absolute top-2 h-5 rounded-sm"
                         style={{ left: `${bar.left}%`, width: `max(${bar.width}%, 6px)`, background: pubColor.get(code) ?? STAGE_COLORS.issue }}
                       />

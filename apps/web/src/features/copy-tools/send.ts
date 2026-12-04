@@ -12,6 +12,7 @@ import {
   startStage,
   type PlatformEmailTemplate,
 } from "../../../../../modules/copy-tools/platform";
+import { effectiveStages } from "../../../../../modules/editorial/projects";
 import type { CopyViewer } from "./context";
 import {
   brandPublications,
@@ -28,10 +29,20 @@ import {
 } from "./data";
 import { platformDocx } from "./docx";
 
-/** The copy platform email for a brand: its saved template (Copy tools → Email settings), or the default. */
-export async function loadPlatformTemplate(organizationId: string, brandId: string): Promise<PlatformEmailTemplate & { saved: boolean }> {
-  const row = await tenantDb(organizationId).calendarEmailTemplate.findFirst({ where: { brandId, kind: PLATFORM_EMAIL_KIND } });
-  return { ...effectivePlatformTemplate(row), saved: Boolean(row) };
+/**
+ * The copy platform email (Settings → Calendar): the brand's own template when it has one, else the organization
+ * default (brand null), else the built-in wording. Pass brandId null for the organization default itself.
+ * `source` says which one is in effect; `saved` whether the one asked for (brand or default) has its own row.
+ */
+export async function loadPlatformTemplate(
+  organizationId: string,
+  brandId: string | null,
+): Promise<PlatformEmailTemplate & { saved: boolean; source: "brand" | "organization" | "built-in" }> {
+  const rows = await tenantDb(organizationId).calendarEmailTemplate.findMany({ where: { kind: PLATFORM_EMAIL_KIND, OR: [{ brandId: null }, ...(brandId ? [{ brandId }] : [])] } });
+  const own = brandId ? rows.find((r) => r.brandId === brandId) : undefined;
+  const fallback = rows.find((r) => r.brandId === null);
+  const row = own ?? fallback;
+  return { ...effectivePlatformTemplate(row), saved: Boolean(brandId ? own : fallback), source: own ? "brand" : fallback ? "organization" : "built-in" };
 }
 
 /** Names and merge values for a platform (the review page, the email and the Word document). */
@@ -120,7 +131,7 @@ export async function sendPlatform(
   const template = await loadPlatformTemplate(viewer.organizationId, viewer.brandId);
   const recipients = cleanRecipients([...template.recipients, input.extraRecipients]);
   if (recipients.invalid.length) return { ok: false, error: `Not an email address: ${recipients.invalid.slice(0, 3).join(", ")}.` };
-  if (!recipients.valid.length) return { ok: false, error: "Add at least one recipient. (An admin can set the usual recipients in Copy tools → Email settings.)" };
+  if (!recipients.valid.length) return { ok: false, error: "Add at least one recipient. (An admin can set the usual recipients in Settings → Calendar.)" };
   const subjectTemplate = input.subject.trim() || template.subject;
   const bodyTemplate = input.body.trim() || template.body;
 
@@ -147,8 +158,12 @@ export async function sendPlatform(
         return { projectId: platform.projectId, promoId: null as string | null, versionNo: next, created: false };
       }
 
-      const stages = await tx.promoProjectStage.findMany({ where: { organizationId: viewer.organizationId }, select: { id: true, name: true, sortOrder: true, isClosed: true } });
-      const stage = startStage(stages);
+      // The brand's own stage list when it has one, else the organization default (never mixed).
+      const stageRows = await tx.promoProjectStage.findMany({
+        where: { organizationId: viewer.organizationId },
+        select: { id: true, brandId: true, name: true, sortOrder: true, isClosed: true },
+      });
+      const stage = startStage(effectiveStages(stageRows, viewer.brandId));
       if (!stage) throw new Refused("This organization has no open promo project stages. An admin can add them in Settings → Calendar.");
       const publication = pubs.find((p) => p.id === platform.publicationId)!;
 

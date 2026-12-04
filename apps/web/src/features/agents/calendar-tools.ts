@@ -1,24 +1,21 @@
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { addDays, diffDays, isDay, todayIn } from "../../../../../modules/editorial/dates";
-import { KEEP_LEGACY_PUBLICATION } from "../../../../../modules/editorial/promos";
 import { FREQUENCIES } from "../../../../../modules/editorial/recurrence";
 import { isTrashKind } from "../../../../../modules/editorial/trash";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { listChannels, loadEvent, loadIssue, loadRange } from "../calendar/data";
 import { eventDates } from "../calendar/events";
 import { loadOptions } from "../calendar/options";
-import { findPromo, getPromoPickerOptions, listPromos, type LoadedPromo } from "../calendar/promos";
+import { brandStages, listProjects, loadProject, projectMembers, projectPicks, projectTitle, type LoadedProject } from "../promo-projects/data";
+import { brandGuruOptions, brandPublicationOptions, createProject, moveProjectStage, removeProject, updateProject, type ProjectInput, type ProjectScope } from "../promo-projects/records";
 import {
   createEventRecord,
   createIssueRecord,
-  createPromoRecord,
   deleteEventRecord,
   deleteIssueRecord,
-  deletePromoRecord,
   restoreRecord,
   updateEventRecord,
   updateIssueRecord,
-  updatePromoRecord,
   type CalendarScope,
 } from "../calendar/records";
 import { listTrash } from "../calendar/trash";
@@ -26,12 +23,14 @@ import { agentCan, pickBrand, type AgentContext } from "./context";
 import { ToolError, agentAllows, requireEffect, UUID, oneOf, str, strings, type Tool } from "./tool-kit";
 
 /**
- * The editorial calendar (Calendar app: events, issues and promos) for AI agents.
+ * The editorial calendar (Calendar app: events, issues and promo projects) for AI agents. A "promo" here is a
+ * promo project (promo_projects): its promo's title, publication and gurus plus stage, dates and copywriters. Draft
+ * copy is never exposed.
  * Organization agents work in their own organization's brands with the permissions a person needs:
  * editorial.read to read, editorial.write to add, change, move, trash and restore. Platform agents
  * name the organization and change things only at a level that allows changes (Platform Editor or Admin). Every save goes
  * through the calendar's own save functions (features/calendar/records.ts), so checks, the audit log,
- * promo history, launch events and Brain notes are the same as for a person.
+ * promo project history, launch events and Brain notes are the same as for a person.
  */
 
 type Target = { scope: CalendarScope; organizationName: string; brandName: string };
@@ -78,13 +77,13 @@ const EVENT_FIELDS = [
   "promo", "repeat", "repeatUntil",
 ] as const;
 const ISSUE_FIELDS = ["title", "publicationCode", "mailDate", "subjectLines", "status", "issueType", "writer", "body", "notes", "websiteLink", "ctaLink", "offer", "tickers", "promo"] as const;
-const PROMO_FIELDS = ["name", "promoType", "stage", "format", "publication", "gurus", "writers", "notes", "targetedDate", "launchDate", "launchEstimated", "copyPlatformUrl", "hotlistPageUrl", "promoFileUrl"] as const;
+const PROMO_FIELDS = ["name", "stage", "format", "publication", "gurus", "copywriters", "notes", "targetedDate", "launchDate", "launchEstimated", "hotlistPageUrl", "promoFileUrl"] as const;
 const FIELDS: Record<Kind, readonly string[]> = { event: EVENT_FIELDS, issue: ISSUE_FIELDS, promo: PROMO_FIELDS };
 
 const DATE_FIELDS = new Set(["marketingStart", "eventDate", "eventEnd", "marketingEnd", "repeatUntil", "mailDate", "targetedDate", "launchDate"]);
 const TIME_FIELDS = new Set(["startTime", "endTime"]);
 /** Lists the form takes as one text: subject lines one per line, the rest comma separated. */
-const JOINED: Record<string, string> = { subjectLines: "\n", tickers: ", ", writers: ", " };
+const JOINED: Record<string, string> = { subjectLines: "\n", tickers: ", " };
 
 function sentFields(args: Record<string, unknown>, kind: Kind, required: boolean): Record<string, unknown> {
   const fields = args.fields;
@@ -119,55 +118,96 @@ function formOf(values: Record<string, unknown>): FormData {
 }
 
 /** Strict fields only take a listed value (or the record's current one); say so instead of silently keeping the old one. */
-async function checkChoice(t: Target, field: "event.stage" | "issue.status" | "promo.stage", value: unknown, current: string | null) {
+async function checkChoice(t: Target, field: "event.stage" | "issue.status", value: unknown, current: string | null) {
   if (value === undefined || value === null || value === "") return;
   const options = await loadOptions(t.scope.organizationId, t.scope.brandId);
   const v = String(value).trim();
   if (!options[field].includes(v) && v !== current) throw new ToolError(`${field.replace(".", " ")} must be one of: ${options[field].join(", ")}.`);
 }
 
-/** A calendar promo of the brand by id or exact name; "" clears the link. */
+/** A promo project of the brand by id or exact promo title; "" clears the link. */
 async function promoLink(t: Target, value: unknown): Promise<string> {
   const wanted = typeof value === "string" ? value.trim() : "";
   if (!wanted) return "";
-  const promos = await listPromos(t.scope.organizationId, t.scope.brandId);
+  const picks = await projectPicks(t.scope.organizationId, { id: t.scope.brandId, name: t.brandName });
   const lower = wanted.toLowerCase();
-  const hit = promos.find((p) => p.id === lower) ?? promos.find((p) => p.name.toLowerCase() === lower);
-  if (!hit) throw new ToolError(`No promo "${wanted}" in ${t.brandName}. List them with calendar_list (kinds: ["promo"]).`);
+  const hit = picks.find((p) => p.id === lower) ?? picks.find((p) => p.name.toLowerCase() === lower);
+  if (!hit) throw new ToolError(`No promo project "${wanted}" in ${t.brandName}. List them with calendar_list (kinds: ["promo"]).`);
   return hit.id;
 }
 
-/** The promo form's publication and guru pickers, from names, codes or ids. Unknown names are refused, never made up. */
-async function promoPicks(t: Target, sent: Record<string, unknown>, current: LoadedPromo | null): Promise<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  const picks = await getPromoPickerOptions(t.scope.organizationId, t.scope.brandId);
+const projectScope = (t: Target): ProjectScope => ({ ...t.scope, userId: t.scope.actorId });
+
+/** The stage of the brand's list by name or id (Settings → Calendar). Unknown names are refused. */
+async function stageFor(t: Target, value: unknown): Promise<string | null> {
+  if (value === undefined || value === null || value === "") return null;
+  const stages = await brandStages(t.scope.organizationId, t.scope.brandId);
+  const w = String(value).trim().toLowerCase();
+  const hit = stages.find((s) => s.id === w || s.name.toLowerCase() === w);
+  if (!hit) throw new ToolError(`stage must be one of: ${stages.map((s) => s.name).join(", ")}.`);
+  return hit.id;
+}
+
+/** Publication and gurus from names, codes or ids, as the project form's pickers. Unknown names are refused, never made up. */
+async function projectPicksFrom(t: Target, sent: Record<string, unknown>, current: LoadedProject | null): Promise<Pick<ProjectInput, "publicationId" | "guruIds">> {
+  let publicationId = current?.promo.publicationRefId ?? null;
+  let guruIds = current?.gurus.map((g) => g.id) ?? [];
   if (sent.publication !== undefined) {
     const wanted = typeof sent.publication === "string" ? sent.publication.trim().toLowerCase() : "";
-    if (!wanted) out.calendarPublicationId = "";
+    if (!wanted) publicationId = null;
     else {
-      const pubs = current?.publication ? [...picks.publications, current.publication] : picks.publications;
-      const pub = pubs.find((p) => p.id === wanted || p.code.toLowerCase() === wanted || p.name.toLowerCase() === wanted);
-      if (!pub) throw new ToolError(`No publication "${String(sent.publication)}" in ${t.brandName}. Publications: ${picks.publications.map((p) => `${p.code} (${p.name})`).join(", ") || "none yet (add them in Publication Setup)"}.`);
-      out.calendarPublicationId = pub.id;
+      const pubs = await brandPublicationOptions(t.scope.organizationId, t.scope.brandId);
+      const pub = pubs.find((p) => p.id === wanted || (p.code ?? "").toLowerCase() === wanted || p.name.toLowerCase() === wanted);
+      if (!pub) throw new ToolError(`No publication "${String(sent.publication)}" in ${t.brandName}. Publications: ${pubs.map((p) => `${p.code ?? "—"} (${p.name})`).join(", ") || "none yet (add them in Console → Publications)"}.`);
+      publicationId = pub.id;
     }
   }
   if (sent.gurus !== undefined) {
     if (!Array.isArray(sent.gurus) || sent.gurus.some((g) => typeof g !== "string")) throw new ToolError("gurus must be a list of guru names or ids.");
-    const editors = [...picks.editors, ...(current?.editors ?? [])];
-    const editorIds: string[] = [];
-    const legacy: string[] = [];
+    const gurus = await brandGuruOptions(t.scope.organizationId, t.scope.brandId);
+    guruIds = [];
     for (const raw of sent.gurus as string[]) {
-      const w = raw.trim();
+      const w = raw.trim().toLowerCase();
       if (!w) continue;
-      const editor = editors.find((e) => e.id === w.toLowerCase() || e.name.toLowerCase() === w.toLowerCase());
-      if (editor) editorIds.push(editor.id);
-      else if (current?.legacyGurus.includes(w)) legacy.push(w);
-      else throw new ToolError(`No guru "${w}" in ${t.brandName}. Gurus: ${picks.editors.map((e) => e.name).join(", ") || "none yet (add them in Publication Setup)"}.`);
+      const guru = gurus.find((g) => g.id === w || g.name.toLowerCase() === w);
+      if (!guru) throw new ToolError(`No guru "${raw}" linked to ${t.brandName}'s publications. Gurus: ${gurus.map((g) => g.name).join(", ") || "none yet"}.`);
+      guruIds.push(guru.id);
     }
-    out.editorIds = editorIds;
-    out.legacyGurus = legacy;
   }
-  return out;
+  return { publicationId, guruIds };
+}
+
+/** Copywriters by member name or user id. */
+async function copywritersFrom(t: Target, value: unknown): Promise<string[]> {
+  if (value === undefined || value === null || value === "") return [];
+  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new ToolError("copywriters must be a list of member names or user ids.");
+  const members = await projectMembers(t.scope.organizationId);
+  return (value as string[])
+    .filter((v) => v.trim())
+    .map((raw) => {
+      const w = raw.trim().toLowerCase();
+      const m = members.find((x) => x.userId === w || x.name.toLowerCase() === w);
+      if (!m) throw new ToolError(`No member "${raw}" in this organization.`);
+      return m.userId;
+    });
+}
+
+const textOr = (sent: Record<string, unknown>, key: string, current: string | null): string | null => (sent[key] === undefined ? current : sent[key] === null || sent[key] === "" ? null : String(sent[key]));
+
+/** The project's details with the sent fields on top. */
+async function projectInput(t: Target, sent: Record<string, unknown>, current: LoadedProject | null): Promise<ProjectInput> {
+  const p = current?.project;
+  return {
+    title: textOr(sent, "name", current?.promo.title ?? null) ?? "",
+    ...(await projectPicksFrom(t, sent, current)),
+    format: textOr(sent, "format", p?.format ?? null),
+    targetedDate: textOr(sent, "targetedDate", p?.targetedDate ?? null),
+    launchDate: textOr(sent, "launchDate", p?.launchDate ?? null),
+    launchEstimated: sent.launchEstimated === undefined ? (p?.launchEstimated ?? false) : sent.launchEstimated === true || sent.launchEstimated === "true" || sent.launchEstimated === "1",
+    notes: textOr(sent, "notes", p?.notes ?? null),
+    hotlistPageUrl: textOr(sent, "hotlistPageUrl", p?.hotlistPageUrl ?? null),
+    promoFileUrl: textOr(sent, "promoFileUrl", p?.promoFileUrl ?? null),
+  };
 }
 
 // ── records → JSON ──────────────────────────────────────────────────────────
@@ -176,9 +216,7 @@ type EventLoaded = NonNullable<Awaited<ReturnType<typeof loadEvent>>>;
 type IssueLoaded = NonNullable<Awaited<ReturnType<typeof loadIssue>>>;
 
 async function promoName(t: Target, id: string | null): Promise<{ id: string; name: string } | null> {
-  if (!id) return null;
-  const promo = await findPromo(t.scope.organizationId, t.scope.brandId, id);
-  return promo ? { id: promo.id, name: promo.name } : null;
+  return projectTitle(t.scope.organizationId, t.scope.brandId, id);
 }
 
 async function eventJson(t: Target, loaded: EventLoaded) {
@@ -203,7 +241,7 @@ async function eventJson(t: Target, loaded: EventLoaded) {
     replayLink: e.replayLink,
     notes: e.notes,
     results: { peakAttendance: e.peakAttendance, avgAttendance: e.avgAttendance, registrations: e.registrations, newSubscribers: e.newSubscribers, leads: e.leads, orders: e.orders, revenue: e.revenue, messages: e.messages },
-    promo: await promoName(t, e.calendarPromoId),
+    promo: await promoName(t, e.promoProjectId),
     series: loaded.series ? { ...loaded.series, laterOccurrences: loaded.followingCount } : null,
   };
 }
@@ -227,30 +265,30 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     ctaLink: i.ctaLink,
     offer: i.offer,
     tickers: i.tickers,
-    promo: await promoName(t, i.calendarPromoId),
+    promo: await promoName(t, i.promoProjectId),
     sendStats: i.stat ? { delivered: i.stat.delivered, openRate: i.stat.openRate, clickRate: i.stat.clickRate, revenue: i.stat.revenue } : null,
   };
 }
 
-function promoJson(p: LoadedPromo) {
+function promoJson(loaded: LoadedProject) {
+  const p = loaded.project;
   return {
     kind: "promo",
     id: p.id,
     page: `/editorial/promos/${p.id}`,
-    name: p.name,
-    stage: p.stage,
-    promoType: p.promoType,
+    name: loaded.promo.title,
+    stage: loaded.stage.name,
     format: p.format,
-    publication: p.publication ? { id: p.publication.id, code: p.publication.code, name: p.publication.name } : p.product ? { id: null, code: p.product, name: null, linked: false } : null,
-    gurus: p.gurus,
-    writers: p.writers,
+    publication: loaded.publication ? { id: loaded.publication.id, code: loaded.publication.code, name: loaded.publication.name } : null,
+    gurus: loaded.gurus.map((g) => g.name),
+    copywriters: p.people.filter((x) => x.role === "copywriter").map((x) => loaded.names.get(x.userId) ?? "Someone"),
     notes: p.notes,
     targetedDate: p.targetedDate,
     launchDate: p.launchDate,
     launchEstimated: p.launchEstimated,
-    copyPlatformUrl: p.copyPlatformUrl,
     hotlistPageUrl: p.hotlistPageUrl,
     promoFileUrl: p.promoFileUrl,
+    copyPlatformVersions: loaded.platforms.map((x) => ({ id: x.id, version: x.versionNo })),
     launchEventId: p.launchEventId,
   };
 }
@@ -273,10 +311,10 @@ async function mustIssue(t: Target, issueId: string) {
   if (!loaded) throw new ToolError(`No issue ${issueId} in ${t.brandName} (deleted issues are in calendar_trash).`);
   return loaded;
 }
-async function mustPromo(t: Target, promoId: string) {
-  const promo = await findPromo(t.scope.organizationId, t.scope.brandId, promoId);
-  if (!promo) throw new ToolError(`No promo ${promoId} in ${t.brandName}.`);
-  return promo;
+async function mustPromo(t: Target, projectId: string) {
+  const loaded = await loadProject(t.scope.organizationId, projectId);
+  if (!loaded || loaded.project.brandId !== t.scope.brandId) throw new ToolError(`No promo project ${projectId} in ${t.brandName}.`);
+  return loaded;
 }
 
 async function getJson(t: Target, kind: Kind, recordId: string) {
@@ -292,7 +330,7 @@ function eventForm(loaded: EventLoaded): Record<string, unknown> {
     name: e.name, eventType: e.eventType, format: e.format, stage: e.stage, ...eventDates(e), startTime: e.startTime, endTime: e.endTime, channels: e.channels, hosts: e.hosts,
     offer: e.offer, promoCode: e.promoCode, ctaLink: e.ctaLink, registrationLink: e.registrationLink, replayLink: e.replayLink, notes: e.notes, peakAttendance: e.peakAttendance,
     avgAttendance: e.avgAttendance, registrations: e.registrations, newSubscribers: e.newSubscribers, leads: e.leads, orders: e.orders, revenue: e.revenue, messages: e.messages,
-    calendarPromoId: e.calendarPromoId, repeat: loaded.series?.active ? loaded.series.frequency : "", repeatUntil: loaded.series?.until ?? "",
+    promoProjectId: e.promoProjectId, repeat: loaded.series?.active ? loaded.series.frequency : "", repeatUntil: loaded.series?.until ?? "",
   };
 }
 
@@ -300,24 +338,15 @@ function issueForm(loaded: IssueLoaded): Record<string, unknown> {
   const i = loaded.issue;
   return {
     title: i.title, publicationCode: i.publicationCode, mailDate: loaded.mailDate, subjectLines: i.subjectLines, status: i.status, issueType: i.issueType, writer: i.writer,
-    body: i.body, notes: i.notes, websiteLink: i.websiteLink, ctaLink: i.ctaLink, offer: i.offer, tickers: i.tickers, calendarPromoId: i.calendarPromoId,
+    body: i.body, notes: i.notes, websiteLink: i.websiteLink, ctaLink: i.ctaLink, offer: i.offer, tickers: i.tickers, promoProjectId: i.promoProjectId,
   };
 }
 
-function promoForm(p: LoadedPromo): Record<string, unknown> {
-  return {
-    name: p.name, promoType: p.promoType, stage: p.stage, format: p.format, calendarPublicationId: p.publication?.id ?? (p.product ? KEEP_LEGACY_PUBLICATION : ""),
-    editorIds: p.editors.map((e) => e.id), legacyGurus: p.legacyGurus, writers: p.writers, notes: p.notes, targetedDate: p.targetedDate, launchDate: p.launchDate,
-    launchEstimated: p.launchEstimated, copyPlatformUrl: p.copyPlatformUrl, hotlistPageUrl: p.hotlistPageUrl, promoFileUrl: p.promoFileUrl,
-  };
-}
-
-/** Sent fields → form fields: the promo link and the promo pickers resolved to ids. */
-async function formFields(t: Target, kind: Kind, sent: Record<string, unknown>, current: LoadedPromo | null): Promise<Record<string, unknown>> {
-  const { promo, publication: _p, gurus: _g, ...rest } = sent;
+/** Sent fields → form fields: the promo project link resolved to an id. */
+async function formFields(t: Target, sent: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { promo, ...rest } = sent;
   const out: Record<string, unknown> = { ...rest };
-  if (kind !== "promo" && promo !== undefined) out.calendarPromoId = await promoLink(t, promo);
-  if (kind === "promo") Object.assign(out, await promoPicks(t, sent, current));
+  if (promo !== undefined) out.promoProjectId = await promoLink(t, promo);
   return out;
 }
 
@@ -326,7 +355,7 @@ async function saveUpdate(t: Target, kind: Kind, recordId: string, sent: Record<
   if (kind === "event") {
     const loaded = await mustEvent(t, recordId);
     await checkChoice(t, "event.stage", sent.stage, loaded.event.stage);
-    const form = formOf({ ...eventForm(loaded), ...(await formFields(t, kind, sent, null)), scope: seriesScope ?? "single" });
+    const form = formOf({ ...eventForm(loaded), ...(await formFields(t, sent)), scope: seriesScope ?? "single" });
     const result = await updateEventRecord(t.scope, loaded.event, form);
     if (!result.ok) throw new ToolError(result.error);
     const message = result.touched > 1 ? `Saved this and ${result.touched - 1} later occurrences.` : "Saved.";
@@ -335,15 +364,28 @@ async function saveUpdate(t: Target, kind: Kind, recordId: string, sent: Record<
   if (kind === "issue") {
     const loaded = await mustIssue(t, recordId);
     await checkChoice(t, "issue.status", sent.status, loaded.issue.status);
-    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, kind, sent, null)) }));
+    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, sent)) }));
     if (!result.ok) throw new ToolError(result.error);
     return { message: "Saved.", record: await issueJson(t, await mustIssue(t, recordId)) };
   }
   const before = await mustPromo(t, recordId);
-  await checkChoice(t, "promo.stage", sent.stage, before.stage);
-  const result = await updatePromoRecord(t.scope, before, formOf({ ...promoForm(before), ...(await formFields(t, kind, sent, before)) }));
-  if (!result.ok) throw new ToolError(result.error);
-  return { message: result.launchEvent ? "Saved. Its launch event is on the calendar." : "Saved.", changed: result.changed, record: promoJson(await mustPromo(t, recordId)) };
+  const stageId = await stageFor(t, sent.stage);
+  if (sent.copywriters !== undefined) throw new ToolError("Change copywriters on the promo project's page (People).");
+  const { stage: _stage, ...details } = sent;
+  const changed: string[] = [];
+  let launchEvent = false;
+  if (Object.keys(details).length) {
+    const result = await updateProject(projectScope(t), before, await projectInput(t, details, before));
+    if (!result.ok) throw new ToolError(result.error);
+    changed.push(...result.changed);
+    launchEvent = result.launchEvent;
+  }
+  if (stageId && stageId !== before.stage.id) {
+    const moved = await moveProjectStage(projectScope(t), await mustPromo(t, recordId), stageId);
+    if (!moved.ok) throw new ToolError(moved.error);
+    changed.push("Stage");
+  }
+  return { message: launchEvent ? "Saved. Its launch event is on the calendar." : "Saved.", changed, record: promoJson(await mustPromo(t, recordId)) };
 }
 
 // ── shared argument shapes ──────────────────────────────────────────────────
@@ -352,12 +394,12 @@ const where = {
   organization: { type: "string", description: "Platform agents only: the organization (slug or id)." },
   brand: { type: "string", description: "Brand id, slug or name (default: the first brand)." },
 };
-const kindArg = { kind: { type: "string", enum: [...KINDS], description: "event (live events, webinars, launches), issue (an editorial issue of a publication) or promo (the promo pipeline)." } };
+const kindArg = { kind: { type: "string", enum: [...KINDS], description: "event (live events, webinars, launches), issue (an editorial issue of a publication) or promo (a promo project in the promo pipeline)." } };
 const fieldsArg = {
   fields: {
     type: "object",
     description:
-      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, writers, gurus) are arrays of strings; \"\" clears a field. promo (events and issues) links a calendar promo by id or name; publication (promos) is a pub code, name or id; gurus are names or ids from Publication Setup.",
+      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title; publication (promos) is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
   },
 };
 const seriesScopeArg = {
@@ -381,10 +423,12 @@ export const CALENDAR_TOOLS: Tool[] = [
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
-      const [options, channels, picks] = await Promise.all([
+      const [options, channels, publications, gurus, stages] = await Promise.all([
         loadOptions(t.scope.organizationId, t.scope.brandId),
         listChannels(t.scope.organizationId, t.scope.brandId),
-        getPromoPickerOptions(t.scope.organizationId, t.scope.brandId),
+        brandPublicationOptions(t.scope.organizationId, t.scope.brandId),
+        brandGuruOptions(t.scope.organizationId, t.scope.brandId),
+        brandStages(t.scope.organizationId, t.scope.brandId),
       ]);
       return {
         data: {
@@ -398,17 +442,18 @@ export const CALENDAR_TOOLS: Tool[] = [
             "event.format (suggested)": options["event.format"],
             "issue.status (only these)": options["issue.status"],
             "issue.issueType (suggested)": options["issue.type"],
-            "promo.stage (only these)": options["promo.stage"],
+            "promo.stage (only these, in order)": stages.map((s) => s.name),
             "event.repeat": FREQUENCIES,
           },
-          publications: picks.publications.map((p) => ({ code: p.code, name: p.name, id: p.id })),
+          publications: publications.map((p) => ({ code: p.code, name: p.name, id: p.id })),
           channels: channels.map((c) => c.name),
-          gurus: picks.editors.map((e) => ({ name: e.name, id: e.id })),
+          gurus: gurus.map((g) => ({ name: g.name, id: g.id })),
           rules: [
             "An event's dates must be in order: marketingStart ≤ eventDate ≤ eventEnd ≤ marketingEnd. A repeating event (repeat) needs an eventDate.",
             "An issue's publicationCode must be one of the brand's publications.",
-            "A promo with a launch date gets a launch event on the calendar automatically.",
-            "Deleted events and issues go to the trash (calendar_trash, calendar_restore). Deleted promos cannot be restored here.",
+            "A promo is a promo project. A new one starts as a draft promo in the first stage (Idea) unless stage says otherwise. Stages are set in Settings → Calendar.",
+            "A promo project past the Idea stage with a launch or targeted date gets one launch event on the calendar automatically.",
+            "Deleted events and issues go to the trash (calendar_trash, calendar_restore). A deleted promo project cannot be restored here.",
           ],
         },
       };
@@ -443,7 +488,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       const kinds = (strings(args, "kinds") ?? [...KINDS]).filter((k): k is Kind => (KINDS as readonly string[]).includes(k));
       const pub = str(args, "publication", 40)?.trim().toUpperCase();
       const range = kinds.includes("event") || kinds.includes("issue") ? await loadRange(t.scope.organizationId, t.scope.brandId, from, to) : { events: [], issues: [] };
-      const promos = kinds.includes("promo") ? await listPromos(t.scope.organizationId, t.scope.brandId) : [];
+      const promos = kinds.includes("promo") ? await listProjects(t.scope.organizationId, [{ id: t.scope.brandId, name: t.brandName }]) : [];
       const inRange = (d: string | null) => Boolean(d && d >= from && d <= to);
       const events = kinds.includes("event") ? range.events : [];
       const issues = kinds.includes("issue") ? range.issues.filter((i) => !pub || i.publicationCode.toUpperCase() === pub) : [];
@@ -456,7 +501,7 @@ export const CALENDAR_TOOLS: Tool[] = [
           to,
           events: events.slice(0, MAX).map((e) => ({ id: e.id, name: e.name, stage: e.stage, eventType: e.eventType, format: e.format, marketingStart: e.marketingStart, eventDate: e.eventDate, eventEnd: e.eventEnd, marketingEnd: e.marketingEnd, startTime: e.startTime, channels: e.channels, hosts: e.hosts, repeating: Boolean(e.seriesId) })),
           issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines, hasSendStats: i.hasStats })),
-          promos: promoRows.slice(0, MAX).map((p) => ({ id: p.id, name: p.name, stage: p.stage, publicationCode: p.product, promoType: p.promoType, format: p.format, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate })),
+          promos: promoRows.slice(0, MAX).map((p) => ({ id: p.id, name: p.title, stage: p.stage.name, publicationCode: p.pubCode, format: p.format, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate, copywriters: p.copywriters, gurus: p.gurus })),
           ...(events.length > MAX || issues.length > MAX || promoRows.length > MAX ? { truncated: `Only the first ${MAX} of each kind; ask for a shorter range.` } : {}),
         },
       };
@@ -473,7 +518,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       const t = await target(ctx, args, false);
       const kind = requireKind(args);
       const recordId = id(args);
-      return { data: await getJson(t, kind, recordId), targetType: `calendar_${kind}`, targetId: recordId };
+      return { data: await getJson(t, kind, recordId), targetType: kind === "promo" ? "promo_project" : `calendar_${kind}`, targetId: recordId };
     },
   },
   {
@@ -488,23 +533,30 @@ export const CALENDAR_TOOLS: Tool[] = [
       const t = await target(ctx, args, true);
       const kind = requireKind(args);
       const sent = sentFields(args, kind, true);
-      const fields = await formFields(t, kind, sent, null);
       if (kind === "event") {
+        const fields = await formFields(t, sent);
         await checkChoice(t, "event.stage", sent.stage, null);
         const result = await createEventRecord(t.scope, formOf(fields));
         if (!result.ok) throw new ToolError(result.error);
         return { data: { message: result.generated ? `Event saved with ${result.generated} more occurrences.` : "Event saved.", record: await getJson(t, kind, result.id) }, targetType: "calendar_event", targetId: result.id };
       }
       if (kind === "issue") {
+        const fields = await formFields(t, sent);
         await checkChoice(t, "issue.status", sent.status, null);
         const result = await createIssueRecord(t.scope, formOf(fields));
         if (!result.ok) throw new ToolError(result.error);
         return { data: { message: "Issue saved.", record: await getJson(t, kind, result.id) }, targetType: "calendar_issue", targetId: result.id };
       }
-      await checkChoice(t, "promo.stage", sent.stage, null);
-      const result = await createPromoRecord(t.scope, formOf(fields));
+      const stages = await brandStages(t.scope.organizationId, t.scope.brandId);
+      const stageId = (await stageFor(t, sent.stage)) ?? stages[0]?.id;
+      if (!stageId) throw new ToolError(`${t.brandName} has no promo project stages. Set them in Settings → Calendar.`);
+      const result = await createProject(projectScope(t), { ...(await projectInput(t, sent, null)), stageId, copywriterIds: await copywritersFrom(t, sent.copywriters) });
       if (!result.ok) throw new ToolError(result.error);
-      return { data: { message: result.launchEvent ? "Promo saved. Its launch event is on the calendar." : "Promo saved.", record: await getJson(t, kind, result.id) }, targetType: "calendar_promo", targetId: result.id };
+      return {
+        data: { message: result.launchEvent ? "Promo project saved. Its launch event is on the calendar." : "Promo project saved (its promo stays a draft until it launches).", record: await getJson(t, kind, result.id) },
+        targetType: "promo_project",
+        targetId: result.id,
+      };
     },
   },
   {
@@ -521,7 +573,7 @@ export const CALENDAR_TOOLS: Tool[] = [
       const recordId = id(args);
       const sent = sentFields(args, kind, true);
       const seriesScope = oneOf(args, "series_scope", ["single", "following"] as const);
-      return { data: await saveUpdate(t, kind, recordId, sent, seriesScope), targetType: `calendar_${kind}`, targetId: recordId };
+      return { data: await saveUpdate(t, kind, recordId, sent, seriesScope), targetType: kind === "promo" ? "promo_project" : `calendar_${kind}`, targetId: recordId };
     },
   },
   {
@@ -564,14 +616,14 @@ export const CALENDAR_TOOLS: Tool[] = [
         }
       } else if (kind === "issue") sent = { mailDate: day };
       else sent = { [oneOf(args, "date_field", ["launchDate", "targetedDate"] as const, "launchDate")!]: day };
-      return { data: await saveUpdate(t, kind, recordId, sent, seriesScope), targetType: `calendar_${kind}`, targetId: recordId };
+      return { data: await saveUpdate(t, kind, recordId, sent, seriesScope), targetType: kind === "promo" ? "promo_project" : `calendar_${kind}`, targetId: recordId };
     },
   },
   {
     name: "calendar_delete",
     title: "Delete a calendar item",
     description:
-      "Delete an event or issue: it goes to the brand's trash (calendar_trash) and can be restored with calendar_restore. For a repeating event, series_scope following also trashes every later occurrence and ends the series there. A deleted promo leaves the pipeline (events and issues keep their dates) and cannot be restored here.",
+      "Delete an event or issue: it goes to the brand's trash (calendar_trash) and can be restored with calendar_restore. For a repeating event, series_scope following also trashes every later occurrence and ends the series there. A deleted promo project leaves the pipeline (events and issues keep their dates; its promo stays) and cannot be restored here.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, id: { type: "string" }, ...seriesScopeArg }, required: ["kind", "id"], additionalProperties: false },
     effect: "delete",
     permission: "editorial.write",
@@ -590,9 +642,9 @@ export const CALENDAR_TOOLS: Tool[] = [
         await deleteIssueRecord(t.scope, (await mustIssue(t, recordId)).issue);
         return { data: { message: "Issue moved to the trash.", trashed: 1 }, targetType: "calendar_issue", targetId: recordId };
       }
-      const promo = await mustPromo(t, recordId);
-      await deletePromoRecord(t.scope, promo);
-      return { data: { message: `${promo.name} deleted. Events and issues keep their dates; their promo link is hidden.` }, targetType: "calendar_promo", targetId: recordId };
+      const loaded = await mustPromo(t, recordId);
+      await removeProject(projectScope(t), loaded);
+      return { data: { message: `${loaded.promo.title} taken off the Calendar. Events and issues keep their dates; their promo link is hidden.` }, targetType: "promo_project", targetId: recordId };
     },
   },
   {

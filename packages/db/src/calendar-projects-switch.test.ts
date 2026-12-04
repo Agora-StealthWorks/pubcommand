@@ -1,0 +1,131 @@
+import { randomBytes } from "node:crypto";
+import { execSync } from "node:child_process";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaClient } from "@prisma/client";
+
+const databaseUrl = process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
+process.env.DATABASE_URL = databaseUrl;
+
+/**
+ * Migration 20261206100000_calendar_settings_projects: stage lists per brand, the organization default copy platform
+ * email, and the switch-over from calendar_promos to promo projects (promo_projects_from_calendar, run by the
+ * migration; a second run changes nothing).
+ */
+describe("calendar settings by brand and the switch-over to promo projects", () => {
+  const db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+  const suffix = randomBytes(4).toString("hex");
+  const ids = { plan: "", org: "", brand: "", brand2: "", user: "", role: "", publisher: "", publication: "", guru: "", setup: "", editor: "", analyzer: "" };
+  const cps = { future: "", past: "", linked: "", odd: "", deleted: "" };
+  const run = async () => (await db.$queryRaw<{ n: number }[]>`SELECT public.promo_projects_from_calendar(${ids.org}::uuid) AS n`)[0]!.n;
+  const project = (calendarPromoId: string) =>
+    db.promoProject.findFirst({ where: { legacyCalendarPromoId: calendarPromoId }, include: { promo: { include: { guruLinks: true } }, stage: true, people: true, activity: true } });
+
+  beforeAll(async () => {
+    execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("..", import.meta.url).pathname, env: process.env, stdio: "ignore" });
+    ids.plan = (await db.plan.create({ data: { key: `cps-${suffix}`, name: "CPS", seatLimit: 5, monthlyPriceCents: 0 } })).id;
+    ids.org = (await db.organization.create({ data: { name: `CPS ${suffix}`, slug: `cps-${suffix}`, planId: ids.plan, seatLimit: 5 } })).id;
+    ids.brand = (await db.brand.create({ data: { organizationId: ids.org, name: "B1", slug: `b1-${suffix}`, niche: "finance" } })).id;
+    ids.brand2 = (await db.brand.create({ data: { organizationId: ids.org, name: "B2", slug: `b2-${suffix}`, niche: "finance" } })).id;
+    ids.user = (await db.user.create({ data: { email: `cps-${suffix}@example.com`, name: "Wanda Writer" } })).id;
+    ids.role = (await db.role.create({ data: { organizationId: ids.org, name: "Editor", slug: `editor-${suffix}` } })).id;
+    await db.membership.create({ data: { organizationId: ids.org, userId: ids.user, roleId: ids.role } });
+    ids.publisher = (await db.ispyPublisher.create({ data: { name: `Pub ${suffix}` } })).id;
+    ids.guru = (await db.ispyGuru.create({ data: { name: `Guru ${suffix}` } })).id;
+    const o = { organizationId: ids.org, brandId: ids.brand };
+    ids.setup = (await db.calendarPublication.create({ data: { ...o, code: "XAI", name: "Innovation Report" } })).id;
+    ids.publication = (await db.ispyPublication.create({ data: { publisherId: ids.publisher, name: `Publication ${suffix}`, code: `X${suffix.toUpperCase()}`, linkedCalendarPublicationId: ids.setup } })).id;
+    ids.editor = (await db.pubEditor.create({ data: { ...o, name: "Matt", slug: `matt-${suffix}`, ispyGuruId: ids.guru } })).id;
+    await db.$queryRaw`SELECT public.promo_project_stages_seed(${ids.org}::uuid)`;
+    ids.analyzer = (await db.promo.create({ data: { ...o, title: "Analyzer promo" } })).id;
+
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000);
+    const cp = async (data: Record<string, unknown>) => (await db.calendarPromo.create({ data: { ...o, ...data } as never })).id;
+    cps.future = await cp({ name: "Future", stage: "writing", launchDate: day(30), calendarPublicationId: ids.setup, writers: ["wanda writer", "Freelance Fred"], gurus: ["Typed Guru"] });
+    await db.calendarPromoEditor.create({ data: { organizationId: ids.org, calendarPromoId: cps.future, editorId: ids.editor } });
+    await db.calendarPromoActivity.create({ data: { organizationId: ids.org, promoId: cps.future, kind: "stage", field: "Stage", fromValue: "Idea", toValue: "Writing" } });
+    cps.past = await cp({ name: "Past", stage: "Legal", launchDate: day(-10) });
+    cps.linked = await cp({ name: "Linked", stage: "Complete", legacyPromoId: ids.analyzer });
+    cps.odd = await cp({ name: "Odd stage", stage: "Waiting on guru" });
+    cps.deleted = await cp({ name: "Deleted", deletedAt: new Date() });
+    await db.calendarEvent.create({ data: { ...o, name: "Launch", calendarPromoId: cps.future } });
+    await db.calendarIssue.create({ data: { ...o, title: "Teaser", publicationCode: "XAI", calendarPromoId: cps.future } });
+  });
+
+  afterAll(async () => {
+    if (ids.org) await db.organization.deleteMany({ where: { id: ids.org } });
+    if (ids.publisher) await db.ispyPublisher.deleteMany({ where: { id: ids.publisher } });
+    if (ids.guru) await db.ispyGuru.deleteMany({ where: { id: ids.guru } });
+    if (ids.user) await db.user.deleteMany({ where: { id: ids.user } });
+    await db.plan.deleteMany({ where: { id: ids.plan } });
+    await db.$disconnect();
+  });
+
+  it("makes one project per live calendar promo, once", async () => {
+    expect(await run()).toBe(4);
+    expect(await run()).toBe(0);
+    expect(await project(cps.deleted)).toBeNull();
+    expect(await db.promoProject.count({ where: { organizationId: ids.org } })).toBe(4);
+  });
+
+  it("creates a draft promo for an upcoming calendar promo, linked to the registry publication and gurus", async () => {
+    const p = (await project(cps.future))!;
+    expect(p.promo.title).toBe("Future");
+    expect(p.promo.lifecycle).toBe("draft");
+    expect(p.promo.visibility).toBe("organization");
+    expect(p.promo.visibilitySource).toBe("draft");
+    expect(p.promo.publicationRefId).toBe(ids.publication);
+    expect(p.promo.publisherRefId).toBe(ids.publisher);
+    expect(p.promo.guruLinks.map((g) => g.guruId)).toEqual([ids.guru]);
+    expect(p.stage.name).toBe("Writing");
+    expect(p.stage.brandId).toBeNull();
+    expect(p.people.map((x) => [x.userId, x.role])).toEqual([[ids.user, "copywriter"]]);
+    const kinds = p.activity.map((a) => a.kind).sort();
+    expect(kinds).toEqual(["imported", "stage_changed"]);
+    const note = p.activity.find((a) => a.kind === "imported")!.note!;
+    expect(note).toContain("Freelance Fred");
+    expect(note).toContain("Typed Guru");
+    expect(await db.calendarEvent.count({ where: { calendarPromoId: cps.future, promoProjectId: p.id } })).toBe(1);
+    expect(await db.calendarIssue.count({ where: { calendarPromoId: cps.future, promoProjectId: p.id } })).toBe(1);
+  });
+
+  it("makes a promo whose launch date has passed live, reuses the analyzer promo, and maps unknown stages", async () => {
+    const past = (await project(cps.past))!;
+    expect(past.promo.lifecycle).toBe("live");
+    expect(past.promo.visibility).toBeNull();
+    expect(past.promo.visibilitySource).toBe("default");
+    const linked = (await project(cps.linked))!;
+    expect(linked.promoId).toBe(ids.analyzer);
+    expect(linked.stage.name).toBe("Complete");
+    expect(await db.promo.count({ where: { organizationId: ids.org } })).toBe(4);
+    const odd = (await project(cps.odd))!;
+    expect(odd.stage.name).toBe("Idea");
+    expect(odd.activity.find((a) => a.kind === "imported")!.note).toContain('"Waiting on guru"');
+  });
+
+  it("keeps stage names unique and one launch stage per list, with a brand's own list beside the default", async () => {
+    const base = { organizationId: ids.org, color: "#000000" };
+    await db.promoProjectStage.create({ data: { ...base, brandId: ids.brand2, name: "Idea", sortOrder: 0 } });
+    await db.promoProjectStage.create({ data: { ...base, brandId: ids.brand2, name: "Live", sortOrder: 1, isLaunch: true } });
+    await expect(db.promoProjectStage.create({ data: { ...base, brandId: ids.brand2, name: "Idea", sortOrder: 2 } })).rejects.toThrow();
+    await expect(db.promoProjectStage.create({ data: { ...base, brandId: ids.brand2, name: "Also live", sortOrder: 2, isLaunch: true } })).rejects.toThrow();
+    await expect(db.promoProjectStage.create({ data: { ...base, brandId: null, name: "Idea", sortOrder: 20 } })).rejects.toThrow();
+    // The seed only looks at the default list.
+    expect((await db.$queryRaw<{ n: number }[]>`SELECT public.promo_project_stages_seed(${ids.org}::uuid) AS n`)[0]!.n).toBe(0);
+  });
+
+  it("removes a brand with its own stages and its projects", async () => {
+    const stage = await db.promoProjectStage.findFirstOrThrow({ where: { organizationId: ids.org, brandId: ids.brand2, name: "Idea" } });
+    const promo = await db.promo.create({ data: { organizationId: ids.org, brandId: ids.brand2, title: "B2 promo" } });
+    await db.promoProject.create({ data: { organizationId: ids.org, brandId: ids.brand2, promoId: promo.id, stageId: stage.id } });
+    await db.brand.delete({ where: { id: ids.brand2 } });
+    expect(await db.promoProjectStage.count({ where: { brandId: ids.brand2 } })).toBe(0);
+    expect(await db.promoProject.count({ where: { brandId: ids.brand2 } })).toBe(0);
+  });
+
+  it("keeps one organization default copy platform email per kind", async () => {
+    const t = { organizationId: ids.org, brandId: null, kind: "copy-platform", subject: "S", body: "B" };
+    await db.calendarEmailTemplate.create({ data: t });
+    await expect(db.calendarEmailTemplate.create({ data: t })).rejects.toThrow();
+    await db.calendarEmailTemplate.create({ data: { ...t, brandId: ids.brand } });
+  });
+});

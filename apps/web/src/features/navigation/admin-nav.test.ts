@@ -35,6 +35,8 @@ describe("platform console sidebar", () => {
     expect(hrefs("OPS")).toContain("/promo-model");
     expect(hrefs("SUPPORT")).not.toContain("/promo-model");
     expect(hrefs("BILLING")).not.toContain("/promo-model");
+    expect(hrefs("SUPER_ADMIN")).toContain("/promo-projects");
+    expect(hrefs("OPS")).not.toContain("/promo-projects");
   });
 
   it("puts Promo Directory, Promo Analyzer and Promo Model under one Promos group", () => {
@@ -44,11 +46,12 @@ describe("platform console sidebar", () => {
       ["Promo Directory", "/promo-studio"],
       ["Promo Analyzer", "/promo-studio/new"],
       ["Promo Model", "/promo-model"],
+      ["Promo projects", "/promo-projects"],
     ]);
     const tops = ADMIN_NAV.flatMap((entry) => (isAdminNavGroup(entry) ? [] : [entry.href]));
     expect(tops).not.toContain("/promo-studio");
     expect(tops).not.toContain("/promo-model");
-    expect(adminPaletteItems([promos]).map((item) => item.label)).toEqual(["Promos › Promo Directory", "Promos › Promo Analyzer", "Promos › Promo Model"]);
+    expect(adminPaletteItems([promos]).map((item) => item.label)).toEqual(["Promos › Promo Directory", "Promos › Promo Analyzer", "Promos › Promo Model", "Promos › Promo projects"]);
   });
 
   it("highlights the right Promos sub-item for each page", () => {

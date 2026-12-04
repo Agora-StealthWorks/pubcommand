@@ -2,6 +2,7 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { calendarPage } from "@/features/calendar/context";
+import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { listChannels, listPublications, loadRange } from "@/features/calendar/data";
 import { PostStatsChip, PubChip, StageDot, StageLegend } from "@/features/calendar/ui";
 import { fmtDay, isMonth, monthGrid, monthLabel, shiftMonth, todayIn } from "../../../../../../../../../modules/editorial/dates";
@@ -35,10 +36,13 @@ export default async function CalendarPage({ params, searchParams }: { params: P
   const today = todayIn();
   const month = isMonth(query.month) ? query.month : today.slice(0, 7);
   const days = monthGrid(month);
+  const scope = await calendarBrands(ctx);
+  // With "All brands" on, each item is labelled with its brand.
+  const tag = (brandId: string) => (scope.all ? `${scope.nameOf(brandId)} · ` : "");
   const [range, publications, channels] = await Promise.all([
-    loadRange(ctx.resolved.id, ctx.brand.id, days[0]!, days[days.length - 1]!),
-    listPublications(ctx.resolved.id, ctx.brand.id, true),
-    listChannels(ctx.resolved.id, ctx.brand.id),
+    loadRange(ctx.resolved.id, scope.brandIds, days[0]!, days[days.length - 1]!),
+    listPublications(ctx.resolved.id, scope.brandIds, true),
+    listChannels(ctx.resolved.id, scope.brandIds),
   ]);
   const show = query.show === "events" || query.show === "issues" ? query.show : "all";
   const hideMarketing = query.marketing === "hide";
@@ -120,8 +124,8 @@ export default async function CalendarPage({ params, searchParams }: { params: P
               key: e.id,
               segs: weekSegments(e, weekStart).map((seg) => ({
                 key: `${e.id}-${seg.bar}`,
-                href: `/editorial/events/${e.id}`,
-                label: seg.bar === "pre" ? `${e.name} · marketing` : seg.bar === "post" ? `${e.name} · follow-up` : e.name,
+                href: itemHref("event", e.id, e.brandId, ctx.brand.id),
+                label: `${tag(e.brandId)}${seg.bar === "pre" ? `${e.name} · marketing` : seg.bar === "post" ? `${e.name} · follow-up` : e.name}`,
                 seg,
                 color: e.seriesId || e.stage === "Recurring" ? (seg.bar === "event" ? "#eab308" : STAGE_COLORS[seg.bar]) : STAGE_COLORS[seg.bar],
                 ink: e.seriesId && seg.bar === "event" ? "#422006" : "#ffffff",
@@ -135,7 +139,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
               const color = pubColor.get(i.publicationCode) ?? STAGE_COLORS.issue;
               return {
                 key: i.id,
-                segs: [{ key: i.id, href: `/editorial/issues/${i.id}`, label: `${i.publicationCode} · ${i.title}${i.post ? ` · ${i.post.views.toLocaleString("en-US")} views${i.post.ctr == null ? "" : ` · ${(i.post.ctr * 100).toFixed(1)}% CTR`}` : ""}`, seg: { start: col, end: col, bar: "issue" as const, continuesLeft: false, continuesRight: false }, color, ink: contrastInk(color) }],
+                segs: [{ key: i.id, href: itemHref("issue", i.id, i.brandId, ctx.brand.id), label: `${tag(i.brandId)}${i.publicationCode} · ${i.title}${i.post ? ` · ${i.post.views.toLocaleString("en-US")} views${i.post.ctr == null ? "" : ` · ${(i.post.ctr * 100).toFixed(1)}% CTR`}` : ""}`, seg: { start: col, end: col, bar: "issue" as const, continuesLeft: false, continuesRight: false }, color, ink: contrastInk(color) }],
               };
             });
           const rows = lanes([...eventItems, ...issueItems]);
@@ -193,7 +197,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                     .filter((x) => x.stage === "event" || day === x.e.marketingStart || day === x.e.marketingEnd)
                     .map(({ e, stage }) => (
                       <li key={e.id}>
-                        <Link href={`/editorial/events/${e.id}`} className="flex min-h-9 items-center gap-2 text-sm">
+                        <Link href={itemHref("event", e.id, e.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
                           <StageDot stage={stage!} />
                           <span className="break-words [overflow-wrap:anywhere]">
                             {e.name}
@@ -204,7 +208,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                     ))}
                   {dayIssues.map((i) => (
                     <li key={i.id}>
-                      <Link href={`/editorial/issues/${i.id}`} className="flex min-h-9 items-center gap-2 text-sm">
+                      <Link href={itemHref("issue", i.id, i.brandId, ctx.brand.id)} className="flex min-h-9 items-center gap-2 text-sm">
                         <PubChip code={i.publicationCode} color={pubColor.get(i.publicationCode)} />
                         <span className="break-words [overflow-wrap:anywhere]">{i.title}</span>
                         <PostStatsChip stats={i.post} />

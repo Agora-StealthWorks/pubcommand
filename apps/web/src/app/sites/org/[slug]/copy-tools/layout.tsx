@@ -14,7 +14,7 @@ export default async function CopyToolsLayout({ children, params }: { children: 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
       <CopyToolsHeader brandName={viewer.brand.name} />
-      <CopyToolsTabs research={viewer.canResearch} settings={viewer.canSettings} />
+      <CopyToolsTabs research={viewer.canResearch} />
       {children}
     </div>
   );

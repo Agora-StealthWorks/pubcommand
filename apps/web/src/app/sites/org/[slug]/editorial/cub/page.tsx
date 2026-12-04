@@ -51,7 +51,7 @@ export default async function CubPage({ params, searchParams }: { params: Promis
           ) : null}
           <form action={createCubRoundAction} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <PromoSelect promos={openPromos} />
+              <PromoSelect promos={openPromos} name="calendarPromoId" label="Promo" />
               <Field label="Or type the promo name">
                 <Input name="promoName" maxLength={200} placeholder="Only if it is not under Promos" />
               </Field>

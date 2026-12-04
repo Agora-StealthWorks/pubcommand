@@ -7,6 +7,7 @@ import { buildSiteUrl, can } from "@pubcommand/core";
 import { canManagePublications } from "@/features/pubsetup/module";
 
 const PUBLICATIONS_TAB = { href: "/settings/publication-setup", label: "Publications" };
+const CALENDAR_TAB = { href: "/settings/calendar", label: "Calendar" };
 const TABS = [
   { href: "/settings", label: "General" },
   { href: "/settings/users", label: "Users" },
@@ -36,11 +37,21 @@ export default async function SettingsLayout({
   const scope = ctx.scope;
   const canSettings = can(ctx.subject, "settings.manage", scope);
   const canPublications = ctx.subject.entitledModuleIds.includes("pubsetup") && canManagePublications(ctx.subject, scope);
-  // Publications sits right after Brands. People who can only manage publications see just that tab.
+  // Calendar settings (stages, copy platform email): admins, or Calendar settings / Copy tools settings holders.
+  const orgScope = { organizationId: ctx.resolved.id, brandId: null };
+  const entitled = (id: string) => ctx.subject.entitledModuleIds.includes(id);
+  const canCalendar =
+    !ctx.subject.membershipBrandId &&
+    ((entitled("editorial") && (canSettings || can(ctx.subject, "editorial.settings", orgScope))) ||
+      (entitled("copy-tools") && (canSettings || can(ctx.subject, "copy-tools.settings", orgScope))));
+  // Publications sits right after Brands, Calendar after Apps. People who can only manage publications (or the
+  // Calendar settings) see just that tab.
   const tabs = [
     ...(canSettings ? TABS.slice(0, 4) : []),
     ...(canPublications ? [PUBLICATIONS_TAB] : []),
-    ...(canSettings ? TABS.slice(4) : []),
+    ...(canSettings ? TABS.slice(4, 5) : []),
+    ...(canCalendar ? [CALENDAR_TAB] : []),
+    ...(canSettings ? TABS.slice(5) : []),
   ];
   return (
     <div>

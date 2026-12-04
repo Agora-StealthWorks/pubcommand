@@ -7,7 +7,7 @@ import { AssistPanel } from "@/features/calendar/assist-panel";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications, loadIssue } from "@/features/calendar/data";
 import { count, ExternalLink, LinkButton, money, pct, PromoLine, PubChip, Section, Stat } from "@/features/calendar/ui";
-import { findPromo } from "@/features/calendar/promos";
+import { projectTitle } from "@/features/promo-projects/data";
 import { SEND_STATS_ENABLED } from "../../../../../../../../../../modules/editorial/features";
 import { statsForCalendarIssues } from "@/features/miniblog/stats";
 import { LINK_KIND_LABEL, byKind, formatPct } from "../../../../../../../../../../modules/miniblog/stats";
@@ -27,7 +27,7 @@ export default async function IssuePage({
   const [loaded, publications] = await Promise.all([loadIssue(ctx.resolved.id, ctx.brand.id, issueId), listPublications(ctx.resolved.id, ctx.brand.id, true)]);
   if (!loaded) notFound();
   const { issue: i, mailDate } = loaded;
-  const promo = await findPromo(ctx.resolved.id, ctx.brand.id, i.calendarPromoId);
+  const promo = await projectTitle(ctx.resolved.id, ctx.brand.id, i.promoProjectId);
   const pub = publications.find((p) => p.code === i.publicationCode);
   const s = i.stat;
   const postStats = (await statsForCalendarIssues(ctx.resolved.id, [i.id]).catch(() => new Map())).get(i.id) ?? null;
@@ -118,7 +118,7 @@ export default async function IssuePage({
           <div>
             <dt className="text-muted">Promo</dt>
             <dd className="mt-1">
-              <PromoLine promo={promo} />
+              <PromoLine promo={promo} stage={false} />
             </dd>
           </div>
           {i.tickers.length ? (
