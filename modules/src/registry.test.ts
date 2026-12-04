@@ -12,6 +12,7 @@ describe("module registry", () => {
       "reporting",
       "promo-studio",
       "research",
+      "copy-tools",
       "intel",
       "vidripper",
       "forms",

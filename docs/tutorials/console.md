@@ -76,7 +76,7 @@ Plans are no longer edited in the console menu (super admins can still change on
 
 ## Set platform roles and groups (super admins)
 
-- **Roles**: the roles every organization gets (Owner, Admin, Editor, User, plus any you add, such as Copywriter).
+- **Roles**: the roles every organization gets (Owner, Admin, Editor, Copywriter, User, plus any you add, such as Copy Chief).
   1. Set each role's level per app and click **Save** for that app.
   2. **Add or manage platform roles** adds, renames or deletes one. A new role starts with no access.
   Organizations follow these settings until their admins customize an app. They can **Reset to platform default** at any time.

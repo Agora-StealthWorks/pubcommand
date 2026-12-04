@@ -5,7 +5,7 @@ import { rawPrisma } from "./client";
 import { syncRoleTemplatesForAll, type RoleSyncResult } from "./role-templates";
 
 /**
- * Create-only: gives an organization the built-in User and Editor roles when a
+ * Create-only: gives an organization the built-in User, Editor and Copywriter roles when a
  * role with that slug does not exist yet. Never edits an existing role, its
  * grants, or anyone's membership (org admins own their roles after creation).
  */

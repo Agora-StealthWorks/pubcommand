@@ -156,17 +156,19 @@ export async function sendOrgEmail(input: {
   brandId: string | null;
   publicationId?: string | null;
   displayName: string;
-  to: string;
+  /** One address, or several (one email to all of them, e.g. a copy platform's recipients). */
+  to: string | string[];
   subject: string;
   html: string;
   text: string;
+  attachments?: { filename: string; content: Buffer | Uint8Array }[];
   /** What sent it, for the email log (default website_member). */
   kind?: string;
 }): Promise<EmailResult & { route: EmailRoute["kind"] }> {
   const route = await routeFor(input);
   if (route.kind === "none") {
     console.info(`[email] organization ${input.organizationId}: not sent (no Resend key): "${input.subject}"`);
-    await recordEmail({ organizationId: input.organizationId, kind: input.kind ?? "website_member", subject: input.subject, fromHeader: route.from, recipients: [input.to], status: "logged" });
+    await recordEmail({ organizationId: input.organizationId, kind: input.kind ?? "website_member", subject: input.subject, fromHeader: route.from, recipients: Array.isArray(input.to) ? input.to : [input.to], status: "logged" });
     return { status: "logged", route: route.kind };
   }
   const result = await sendEmail({
@@ -174,6 +176,7 @@ export async function sendOrgEmail(input: {
     subject: input.subject,
     html: input.html,
     text: input.text,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     from: route.from,
     ...(route.replyTo ? { replyTo: route.replyTo } : {}),
     apiKey: route.apiKey,

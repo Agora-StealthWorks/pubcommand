@@ -12,6 +12,11 @@ type AppCard = {
   category: "Pinned" | "Copy & Promos" | "Research & Knowledge" | "Performance" | "Media & Audience" | "More apps";
   /** Only show for brands in these niches. Omit to show for every brand. */
   niches?: Niche[];
+  /**
+   * Shown inside another app instead of on its own: no sidebar entry and no dashboard card while the person can
+   * open that app (it lists this one as a sub-item). Without it, the app shows on its own as usual.
+   */
+  under?: string;
 };
 
 const CARDS: AppCard[] = [
@@ -23,11 +28,19 @@ const CARDS: AppCard[] = [
     category: "Copy & Promos",
   },
   {
+    moduleId: "copy-tools",
+    name: "Copy tools",
+    description: "Your private big ideas, copy platforms (sending one creates the promo project) and Research Extractor.",
+    icon: "💡",
+    category: "Copy & Promos",
+  },
+  {
     moduleId: "research",
     name: "Research Extractor",
     description: "Turn articles, PDFs and videos into index cards, then build an outline from them.",
     icon: "🗂️",
     category: "Copy & Promos",
+    under: "copy-tools",
   },
   {
     moduleId: "editorial",
@@ -262,7 +275,7 @@ export function visibleApps(subject: AccessSubject, scope: AccessScope, niche: N
   const added: AppCard[] = cardableApps()
     .filter((app) => !app.builtIn && settings[app.moduleId]?.onDashboard === true)
     .map((app) => ({ moduleId: app.moduleId, name: app.name, description: manifests.get(app.moduleId)?.description ?? "", icon: "🧩", category: "More apps" }));
-  return [...CARDS, ...added].flatMap((base) => {
+  const all: VisibleApp[] = [...CARDS, ...added].flatMap((base) => {
     const name = settings[base.moduleId]?.name?.trim();
     const card = name ? { ...base, name } : base;
     if (card.niches && !card.niches.includes(niche)) return [];
@@ -274,6 +287,9 @@ export function visibleApps(subject: AccessSubject, scope: AccessScope, niche: N
     const subnav = manifest.nav.slice(1).filter((item) => !item.permission || can(subject, item.permission, scope)).map((item) => ({ label: item.label, href: item.href, ...(item.match?.length ? { match: [...item.match] } : {}) }));
     return [{ ...card, href: entry.href, subnav }];
   });
+  // An app shown inside another one (Research Extractor in Copy tools) has no entry of its own while that app is here.
+  const here = new Set(all.map((app) => app.moduleId));
+  return all.filter((app) => !app.under || !here.has(app.under));
 }
 
 /** The app whose pages contain this path, for the top bar title. */

@@ -55,11 +55,28 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 - MTARIX also has stages Re-lead, Production – To be filmed / Filmed, Reshoot and Evergreen'ize; PubCommand starts
   with the ten core ones and organizations add the rest in Settings → Calendar.
 
+## Feedback round 2 (Stephen, 2026-12-04)
+
+- **Settings by brand.** Settings → Calendar has a brand picker ("Organization default" + each brand). Stages,
+  copy-platform recipients and email template, and publishing schedules can be set per brand; a brand without its
+  own uses the organization default. Database change in step 3: `promo_project_stages.brand_id` (null = organization
+  default; a brand's own list replaces the default for that brand, never mixed), unique per (organization, brand,
+  name), one launch stage per (organization, brand). Projects already store their stage id, so a brand switching lists
+  needs a stage mapping (Settings asks for it).
+- **Long-term promo flow:** Big idea → Copy platform → Draft → Copy review → Legal review → Live. Copy review and
+  Legal review are tools for later; until then they are stages (Copy review = CUB, the stage that opens the copy).
+- **Editorial planner:** a day can hold several entries for one publication (a regular issue and a bonus); live
+  editorial and paid-fulfillment events (calendar events of those types) show on their days, smaller and styled
+  differently from issues; "Plan an issue" is a button that opens a popup over the page (no side drawer).
+
 ## Steps
 
 1. Database: lifecycle, projects, stages, people, activity, drafts, ideas, platforms, research and calendar links,
    permission. No app behaviour change.
-2. Copy tools app: Big Ideas, Copy platforms, Send (creates project + draft promo), Copywriter role, Brain guards
+2. Copy tools app: Big Ideas, Copy platforms, Research Extractor (Stephen 2026-12-04: Research Extractor goes under
+   Copy tools: in the sidebar it is a sub-item of Copy tools, and its pages carry the Copy tools tabs; it keeps its own
+   module id `research`, permissions, plan entitlement and `/research` URLs, and its own dashboard card goes),
+   Send (creates project + draft promo), Copywriter role, Brain guards
    for draft promos (every Brain writer that reads promos skips `lifecycle = 'draft'`).
 3. Settings → Calendar (stages, lists), brand/organization switch, backfill `calendar_promos` → projects (run at the
    switch-over so nothing diverges), Promo projects board + project page, console Promo projects.
@@ -68,6 +85,12 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 6. Registry pickers on events and issues, review list.
 7. Send stats / Analytics / What's Working from Reporting; remove Airtable.
 8. Calendar sync: direct Microsoft 365 / Google, plus the ICS link.
+9. Editorial planner (asked 2026-12-04, after the steps above): each publication gets a publishing schedule
+   (weekdays, weekly on given days, monthly on the nth weekday, custom; holiday rule; how far ahead), kept on its
+   Publication Setup record (`calendar_publications`, replacing the free-text `frequency`). A Calendar page shows the
+   upcoming issue slots those schedules imply (e.g. Trade of the Day Mon–Fri = 5 slots a week) before anyone plans
+   them: unplanned / assigned / ready / published. "Plan this issue" turns a slot into a real `calendar_issues` row;
+   "Skip this date" records a skip. Slots are computed, not stored, so nothing duplicates the issues table.
 
 ## Must be done before the first draft promo is written (from the step 1 reviews)
 

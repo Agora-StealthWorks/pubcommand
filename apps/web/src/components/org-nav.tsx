@@ -22,6 +22,8 @@ export type FixedNavIcons = Record<"dashboard" | "agents" | "settings", NavIconI
 
 function currentApp(groups: readonly OrgNavGroup[], pathname: string): OrgNavApp | null {
   for (const group of groups) for (const app of group.apps) if (under(pathname, app.href)) return app;
+  // A sub-item can be another app's pages (Copy tools → Research Extractor at /research): that opens its parent.
+  for (const group of groups) for (const app of group.apps) if (app.subnav.some((item) => under(pathname, item.href))) return app;
   return null;
 }
 

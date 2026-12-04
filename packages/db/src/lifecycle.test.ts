@@ -66,7 +66,7 @@ describe("platform deletes, purge and app access", () => {
 
   it("new organizations get the built-in User and Editor roles", async () => {
     const roles = await db.role.findMany({ where: { organizationId: orgs[0]!.id }, select: { slug: true } });
-    expect(roles.map((role) => role.slug).sort()).toEqual(["admin", "editor", "owner", "user"]);
+    expect(roles.map((role) => role.slug).sort()).toEqual(["admin", "copywriter", "editor", "owner", "user"]);
   });
 
   it("a staff override beats the plan for one org only, and settings can't be blocked", async () => {
