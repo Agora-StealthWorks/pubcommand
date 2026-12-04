@@ -8,12 +8,12 @@ import { regenerateWhatsWorkingAction } from "@/features/calendar/actions";
 import { AutoRefresh } from "@/features/calendar/auto-refresh";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
-import { PubChip, Section } from "@/features/calendar/ui";
+import { NoSendData, PubChip, Section } from "@/features/calendar/ui";
+import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { isStale } from "@/features/calendar/whats-working";
 import { formatStat } from "../../../../../../../../../modules/editorial/analytics";
 import { fmtDay, fmtDayFull, toDay } from "../../../../../../../../../modules/editorial/dates";
 import type { RankedIssue, WhatsWorkingAi, WorkingFacts } from "../../../../../../../../../modules/editorial/whats-working";
-import { WHATS_WORKING_ENABLED } from "../../../../../../../../../modules/editorial/features";
 
 const lift = (v: number | null) => (v == null ? "—" : `${v >= 1 ? "+" : "−"}${Math.abs(Math.round((v - 1) * 100))}%`);
 
@@ -59,10 +59,11 @@ function IssueTable({ rows, why, color }: { rows: RankedIssue[]; why?: Map<strin
 }
 
 export default async function WhatsWorkingPage({ params }: { params: Promise<{ slug: string }> }) {
-  if (!WHATS_WORKING_ENABLED) notFound();
   const { slug } = await params;
   const ctx = await calendarPage(slug);
   if (!ctx) notFound();
+  const access = await sendStatsAccess(slug);
+  if (!access.ok) return <NoSendData reason={access.reason} fix={access.fix} />;
   const db = tenantDb(ctx.resolved.id);
   const [latest, publications] = await Promise.all([
     db.calendarInsight.findFirst({ where: { brandId: ctx.brand.id }, orderBy: { createdAt: "desc" } }),
@@ -74,7 +75,7 @@ export default async function WhatsWorkingPage({ params }: { params: Promise<{ s
   const shown = lastGood ?? latest;
   const facts = (shown?.facts as WorkingFacts | null) ?? null;
   const ai = shown?.status === "DONE" ? (shown.content as WhatsWorkingAi | null) : null;
-  const color = new Map(publications.map((p) => [p.code, p.color]));
+  const color = new Map(publications.flatMap((p) => [[p.code, p.color] as const, [p.code.toUpperCase(), p.color] as const]));
   const why = new Map((ai?.topPerformers ?? []).map((t) => [t.issueId, t.why]));
   const pubText = new Map((ai?.publications ?? []).map((p) => [p.code, p]));
 
@@ -126,7 +127,7 @@ export default async function WhatsWorkingPage({ params }: { params: Promise<{ s
 
       {facts && facts.top.length ? (
         <Section title="Top sends">
-          <p className="mb-2 text-xs text-muted">Ranked from the data: click rate and revenue per 1,000 mailed count most, then opens, each compared with the send&apos;s own publication.</p>
+          <p className="mb-2 text-xs text-muted">Ranked from Reporting&apos;s send data: click rate and revenue per 1,000 mailed count most, then opens, each compared with the issue&apos;s own publication.</p>
           <IssueTable rows={facts.top} why={why} color={color} />
         </Section>
       ) : null}
@@ -172,7 +173,7 @@ export default async function WhatsWorkingPage({ params }: { params: Promise<{ s
         </Section>
       ) : null}
 
-      {!shown ? <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">Import send stats, then press Generate.</p> : null}
+      {!shown ? <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">Press Generate. It ranks the last 30 days of issues by their sends in Reporting → Mailings.</p> : null}
     </div>
   );
 }

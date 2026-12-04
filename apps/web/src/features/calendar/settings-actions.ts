@@ -1,19 +1,15 @@
 "use server";
 
 import { assertAgentMay } from "@/lib/auth";
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { guessFieldMap, isBaseId, maskToken, openToken, readFieldMap, sealToken, SYNC_FIELDS, type SyncEntity } from "../../../../../modules/editorial/airtable";
 import { isCubEmailKind, parseEmails, TEMPLATES } from "../../../../../modules/editorial/emails";
 import { cleanOption, isOptionField, moveOption } from "../../../../../modules/editorial/options";
 import { isTrashKind } from "../../../../../modules/editorial/trash";
-import { AIRTABLE_SYNC_ENABLED, CUB_COLLECTOR_ENABLED, SEND_STATS_ENABLED } from "../../../../../modules/editorial/features";
-import { AirtableError, authSecret, getConnection, loadSchema, syncConnection } from "./airtable-sync";
+import { CUB_COLLECTOR_ENABLED } from "../../../../../modules/editorial/features";
 import { calendarAction, field, UUID, withMessage } from "./context";
-import { syncAssignedLists } from "../ispy/assigned-lists";
 import { loadOptions } from "./options";
-import { saveListMapping } from "./stats";
 import { restoreRecord } from "./records";
 import { marketConfigured, refreshTickerPrices, showsTickers } from "./tickers";
 import { purgeFromTrash, trashSeries } from "./trash";
@@ -103,35 +99,6 @@ export async function optionAction(formData: FormData) {
   redirect(withMessage(back, "notice", message));
 }
 
-// ── Saved list mappings ─────────────────────────────────────────────────────
-
-export async function saveListMappingAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", "/editorial/stats");
-  if (!SEND_STATS_ENABLED) redirect(SETUP);
-  const back = field(formData, "back", 200).startsWith("/editorial/stats") ? field(formData, "back", 200) : "/editorial/stats";
-  const label = field(formData, "label", 200);
-  const pubCode = field(formData, "pubCode", 40);
-  if (!label) redirect(withMessage(back, "error", "Type the list label exactly as it appears in your export."));
-  if (pubCode && !(await tenantDb(ctx.resolved.id).calendarPublication.findFirst({ where: { brandId: ctx.brand.id, code: pubCode } }))) {
-    redirect(withMessage(back, "error", "Pick one of your publications, or Ignore."));
-  }
-  const id = await saveListMapping({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, label, pubCode, actorId: ctx.actorId });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.list_mapping.saved", targetType: "calendar_list_mapping", targetId: id, metadata: { pubCode: pubCode || "ignore" } });
-  // iSpy: a list assigned to a publication becomes a list of its linked iSpy publication.
-  if (pubCode) after(() => syncAssignedLists({ brandId: ctx.brand.id }).then(() => undefined, (error: unknown) => console.error("[ispy] assigned lists failed", error)));
-  redirect(withMessage(back, "notice", `Saved: “${label}” ${pubCode ? `→ ${pubCode}` : "is ignored"}. Import the file again to use it.`));
-}
-
-export async function deleteListMappingAction(formData: FormData) {
-  await assertAgentMay("delete", "editorial");
-  const ctx = await calendarAction("editorial.write", "/editorial/stats");
-  if (!SEND_STATS_ENABLED) redirect(SETUP);
-  const id = field(formData, "mappingId", 40);
-  if (UUID.test(id)) await tenantDb(ctx.resolved.id).calendarListMapping.deleteMany({ where: { id, brandId: ctx.brand.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.list_mapping.deleted", targetType: "calendar_list_mapping", targetId: id });
-  redirect(withMessage("/editorial/stats#mappings", "notice", "Mapping removed."));
-}
-
 // ── Trash ───────────────────────────────────────────────────────────────────
 
 export async function trashSeriesAction(formData: FormData) {
@@ -166,105 +133,6 @@ export async function purgeAction(formData: FormData) {
   const count = await purgeFromTrash(ctx.resolved.id, ctx.brand.id, kind, id);
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: `calendar.${kind}.purged`, targetType: `calendar_${kind}`, targetId: id, metadata: { count } });
   redirect(withMessage(back, "notice", count ? "Deleted for good." : "Nothing to delete."));
-}
-
-// ── Airtable ────────────────────────────────────────────────────────────────
-
-const AT = `${SETUP}?tab=airtable`;
-
-export async function saveAirtableAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", AT);
-  if (!AIRTABLE_SYNC_ENABLED) redirect(SETUP);
-  const baseId = field(formData, "baseId", 40);
-  const token = field(formData, "token", 300);
-  if (!isBaseId(baseId)) redirect(withMessage(AT, "error", "The base id starts with “app” (find it in the base's URL)."));
-  const db = tenantDb(ctx.resolved.id);
-  const existing = await getConnection(ctx.resolved.id, ctx.brand.id);
-  if (!token && !existing) redirect(withMessage(AT, "error", "Paste a personal access token."));
-  let tokenEnc: string | undefined;
-  try {
-    tokenEnc = token ? sealToken(token, authSecret()) : undefined;
-  } catch (error) {
-    redirect(withMessage(AT, "error", error instanceof Error ? error.message : "Could not store the token."));
-  }
-  const data = {
-    baseId,
-    eventsTable: field(formData, "eventsTable", 120) || null,
-    issuesTable: field(formData, "issuesTable", 120) || null,
-    readOnlyFields: field(formData, "readOnlyFields", 2000).split(/[,\n]/).map((f) => f.trim()).filter(Boolean).slice(0, 100),
-    enabled: formData.get("enabled") === "1",
-    updatedById: ctx.actorId,
-  };
-  if (existing) await db.calendarAirtableConnection.updateMany({ where: { id: existing.id }, data: { ...data, ...(tokenEnc ? { tokenEnc } : {}) } });
-  else await db.calendarAirtableConnection.create({ data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, ...data, tokenEnc: tokenEnc! } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.airtable.saved", targetType: "calendar_airtable_connection", targetId: ctx.brand.id, metadata: { baseId, token: token ? maskToken(token) : "unchanged", enabled: data.enabled } });
-  redirect(withMessage(AT, "notice", "Connection saved. Read the tables next to map the fields."));
-}
-
-/** Read the base's tables and field types; guess a mapping for any table that has none. */
-export async function readAirtableSchemaAction() {
-  const ctx = await calendarAction("editorial.write", AT);
-  if (!AIRTABLE_SYNC_ENABLED) redirect(SETUP);
-  const conn = await getConnection(ctx.resolved.id, ctx.brand.id);
-  if (!conn) redirect(withMessage(AT, "error", "Save the connection first."));
-  let message = "";
-  try {
-    const tables = await loadSchema(conn.baseId, openToken(conn.tokenEnc, authSecret()));
-    const update: Record<string, Prisma.InputJsonValue> = {};
-    for (const entity of ["event", "issue"] as SyncEntity[]) {
-      const name = entity === "event" ? conn.eventsTable : conn.issuesTable;
-      const table = tables.find((t) => t.name === name || t.id === name);
-      if (!table) continue;
-      const current = readFieldMap(entity === "event" ? conn.eventFields : conn.issueFields);
-      const types = Object.fromEntries(table.fields.map((f) => [f.name, f.type]));
-      const fields = Object.keys(current.fields).length ? current.fields : guessFieldMap(entity, table.fields.map((f) => f.name));
-      const modifiedField = current.modifiedField ?? table.fields.find((f) => f.type === "lastModifiedTime")?.name ?? null;
-      update[entity === "event" ? "eventFields" : "issueFields"] = { fields, modifiedField, types } as Prisma.InputJsonValue;
-    }
-    await tenantDb(ctx.resolved.id).calendarAirtableConnection.updateMany({ where: { id: conn.id }, data: { ...update, lastError: null } });
-    message = `Read ${tables.length} table${tables.length === 1 ? "" : "s"}: ${tables.map((t) => t.name).slice(0, 8).join(", ")}.`;
-  } catch (error) {
-    redirect(withMessage(AT, "error", error instanceof AirtableError || error instanceof Error ? error.message : "Could not read the base."));
-  }
-  redirect(withMessage(AT, "notice", message));
-}
-
-export async function saveFieldMapAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", AT);
-  if (!AIRTABLE_SYNC_ENABLED) redirect(SETUP);
-  const entity = field(formData, "entity", 10) === "issue" ? "issue" : "event";
-  const conn = await getConnection(ctx.resolved.id, ctx.brand.id);
-  if (!conn) redirect(withMessage(AT, "error", "Save the connection first."));
-  const current = readFieldMap(entity === "event" ? conn.eventFields : conn.issueFields);
-  const fields: Record<string, string> = {};
-  for (const f of SYNC_FIELDS[entity]) {
-    const name = field(formData, `f_${f.key}`, 120);
-    if (name) fields[f.key] = name;
-  }
-  const modifiedField = field(formData, "modifiedField", 120) || null;
-  const map = { fields, modifiedField, types: current.types };
-  await tenantDb(ctx.resolved.id).calendarAirtableConnection.updateMany({ where: { id: conn.id }, data: entity === "event" ? { eventFields: map } : { issueFields: map } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.airtable.mapping", targetType: "calendar_airtable_connection", targetId: ctx.brand.id, metadata: { entity, mapped: Object.keys(fields).length } });
-  redirect(withMessage(`${AT}#map-${entity}`, "notice", `${entity === "event" ? "Event" : "Issue"} field mapping saved.`));
-}
-
-export async function syncAirtableNowAction() {
-  const ctx = await calendarAction("editorial.write", AT);
-  if (!AIRTABLE_SYNC_ENABLED) redirect(SETUP);
-  const conn = await getConnection(ctx.resolved.id, ctx.brand.id);
-  if (!conn) redirect(withMessage(AT, "error", "Save the connection first."));
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.airtable.sync", targetType: "calendar_airtable_connection", targetId: ctx.brand.id });
-  after(() => syncConnection(conn).then(() => undefined));
-  redirect(withMessage(AT, "notice", "Sync started. Refresh in a minute to see the result."));
-}
-
-export async function disconnectAirtableAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", AT);
-  if (!AIRTABLE_SYNC_ENABLED) redirect(SETUP);
-  if (formData.get("confirm") !== "1") redirect(withMessage(AT, "error", "Tick the box to confirm."));
-  await tenantDb(ctx.resolved.id).calendarAirtableConnection.deleteMany({ where: { brandId: ctx.brand.id } });
-  await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.airtable.disconnected", targetType: "calendar_airtable_connection", targetId: ctx.brand.id });
-  redirect(withMessage(AT, "notice", "Airtable disconnected. Calendar data stays as it is."));
 }
 
 // ── Tickers ─────────────────────────────────────────────────────────────────
