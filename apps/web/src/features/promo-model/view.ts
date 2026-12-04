@@ -3,7 +3,7 @@
  * Read-only. Organization data through tenantDb, the model tables through platformTx (always filtered by promo).
  */
 import { aiConfigured } from "@pubcommand/ai";
-import { platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb } from "@pubcommand/db";
 import { averageRuns, bookTraits, type Answer } from "../../../../../modules/promo-studio/model";
 import { analysisDigest, isStoredV2 } from "../../../../../modules/promo-studio/stored";
 import { currentAnalysisRow } from "../promos/current";
@@ -117,7 +117,7 @@ const VERSION_STATUS = new Set(["draft", "live", "retired"]);
 
 export async function loadPromoModelView(organizationId: string, brandId: string, promoId: string, versionId?: string | null): Promise<PromoModelView | null> {
   const db = tenantDb(organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId, deletedAt: null } });
   if (!promo) return null;
   const [codes, versions, analysis] = await Promise.all([
     db.promoCode.findMany({ where: { promoId }, orderBy: { createdAt: "asc" }, select: { kind: true, code: true } }),

@@ -1,4 +1,4 @@
-import { platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import type { EmailExtraction } from "../../../../../modules/intel/index";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { loadReportingResult } from "../promo-model/reporting-results";
@@ -222,7 +222,7 @@ export async function loadVideo(organizationId: string, brandId: string, videoId
   const codeKeys = promoCodeKeys(video.creativeCode);
   const [landing, promo, stats, reporting, maps] = await Promise.all([
     loadLanding(organizationId, video.landingPageId),
-    video.analyzerPromoId ? db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } }) : null,
+    video.analyzerPromoId ? db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: video.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } }) : null,
     // The promo's stats (Promo Analyzer → Insights imports), matched on the creative code.
     codeKeys.length
       ? db.promoPerformance.findMany({

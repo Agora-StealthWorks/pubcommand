@@ -84,6 +84,9 @@ export async function mergePublicationInto(tx: IspyTx, fromId: string, intoId: s
   // Promos link the registry by id: they follow the survivor (and its publisher).
   await tx.promo.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId, publisherRefId: into.publisherId } });
   await tx.promoTrainingExample.updateMany({ where: { publicationRefId: fromId }, data: { publicationRefId: intoId } });
+  // Copy tools link the registry by id too: big ideas and copy platforms follow the survivor.
+  await tx.copyIdea.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } });
+  await tx.copyPlatform.updateMany({ where: { publicationId: fromId }, data: { publicationId: intoId } });
   if (from.publisherId !== into.publisherId) {
     // Mail moving to another publisher: its promo sightings and type fixes follow it.
     await tx.$executeRaw`UPDATE ispy_promo_sightings s SET publisher_id = ${into.publisherId}::uuid FROM ispy_emails e WHERE s.email_id = e.id AND e.publication_id = ${fromId}::uuid AND s.publisher_id IS DISTINCT FROM ${into.publisherId}::uuid`;
@@ -209,6 +212,7 @@ export async function planPublisherMerge(fromId: string, intoId: string): Promis
       tx.ispyPublication.count({ where: { ...where, deletedAt: null } }),
       tx.ispyList.count({ where: { ...where, deletedAt: null } }),
       tx.ispyGuru.count({ where }),
+      // draft-promos: counts every promo the registry change touches, drafts included (they move too)
       tx.promo.count({ where: { publisherRefId: fromId } }),
       tx.ispyEmail.count({ where }),
       tx.ispyInbox.count({ where }),
@@ -382,6 +386,9 @@ export type PublicationRemoval = {
   promos: { id: string; organizationId: string; src: string | null }[];
   /** Inboxes retired, with their status before (unused ones are then deleted by deleteDuplicateInboxes). */
   inboxes: { id: string; status: string; note: string | null }[];
+  /** Big ideas and copy platforms whose publication link cleared (Undo puts it back). */
+  copyIdeas: string[];
+  copyPlatforms: string[];
 };
 
 /**
@@ -394,8 +401,16 @@ export type PublicationRemoval = {
 export async function removePublicationInTx(tx: IspyTx, id: string): Promise<PublicationRemoval | null> {
   const row = await tx.ispyPublication.findFirst({ where: { id, deletedAt: null }, select: { name: true } });
   if (!row) return null;
+  // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
   const promos = await tx.promo.findMany({ where: { publicationRefId: id }, select: { id: true, organizationId: true, registryLinkSource: true } });
   if (promos.length) await tx.promo.updateMany({ where: { publicationRefId: id }, data: { publicationRefId: null, registryLinkSource: null } });
+  // Big ideas and copy platforms never keep a removed publication: their link clears (Undo restores it).
+  const [copyIdeas, copyPlatforms] = await Promise.all([
+    tx.copyIdea.findMany({ where: { publicationId: id }, select: { id: true } }),
+    tx.copyPlatform.findMany({ where: { publicationId: id }, select: { id: true } }),
+  ]);
+  if (copyIdeas.length) await tx.copyIdea.updateMany({ where: { publicationId: id }, data: { publicationId: null } });
+  if (copyPlatforms.length) await tx.copyPlatform.updateMany({ where: { publicationId: id }, data: { publicationId: null } });
   await tx.ispyPublication.update({ where: { id }, data: { deletedAt: new Date() } });
   const inboxes = await tx.ispyInbox.findMany({ where: { publicationId: id, status: { not: "RETIRED" } }, select: { id: true, status: true, statusNote: true, lastMessageAt: true } });
   const withMail = await inboxesWithMail(tx, inboxes.map((i) => i.id));
@@ -407,6 +422,8 @@ export async function removePublicationInTx(tx: IspyTx, id: string): Promise<Pub
     name: row.name,
     promos: promos.map((p) => ({ id: p.id, organizationId: p.organizationId, src: p.registryLinkSource })),
     inboxes: inboxes.map((i) => ({ id: i.id, status: i.status, note: i.statusNote })),
+    copyIdeas: copyIdeas.map((r) => r.id),
+    copyPlatforms: copyPlatforms.map((r) => r.id),
   };
 }
 
@@ -600,6 +617,12 @@ export async function mergeGuruInto(
     if (!has) await tx.ispyGuruList.create({ data: { ...link, guruId: intoId } });
     await tx.ispyGuruList.delete({ where: { guruId_listId: { guruId: fromId, listId: link.listId } } });
     lists++;
+  }
+  // Copy platforms naming the duplicate name the keeper (primary key platform + guru: a platform naming both keeps one).
+  const platformLinks = await tx.copyPlatformGuru.findMany({ where: { guruId: fromId }, select: { organizationId: true, platformId: true } });
+  if (platformLinks.length) {
+    await tx.copyPlatformGuru.deleteMany({ where: { guruId: fromId } });
+    await tx.copyPlatformGuru.createMany({ data: platformLinks.map((l) => ({ ...l, guruId: intoId })), skipDuplicates: true });
   }
   const promoLinks = await tx.promoGuru.findMany({ where: { guruId: fromId }, select: { organizationId: true, promoId: true, role: true, source: true } });
   if (promoLinks.length) {

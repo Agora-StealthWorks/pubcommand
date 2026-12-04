@@ -1,4 +1,4 @@
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -62,7 +62,7 @@ export default async function PerformancePage({
       take: 8,
       select: { id: true, filename: true, status: true, source: true, codeCount: true, matchedCount: true, createdAt: true, undoneAt: true, createdCodes: true },
     }),
-    db.promo.findMany({ where: { brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null }, select: { id: true, title: true, promoCode: true }, orderBy: { title: "asc" } }),
+    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, brandId: ctx.brand.id, deletedAt: null, mergedIntoId: null }, select: { id: true, title: true, promoCode: true }, orderBy: { title: "asc" } }),
     loadSheetSync(ctx.resolved.id, ctx.brand.id),
     // This organization's publications report through Reporting: their promos' results come from there.
     orgReportsThroughReporting(ctx.resolved.id),

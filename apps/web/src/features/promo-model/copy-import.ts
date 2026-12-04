@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, withOrgContext } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, withOrgContext } from "@pubcommand/db";
 import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, NEAR_MIN, OWNER_SLUG, dedupeText, jaccard, normalizeTitle, shingles, sketchJaccard, sketchOf, textHash } from "./dedupe";
@@ -114,7 +114,7 @@ async function buildDupIndex(consoleBrandId: string | null, ownerOrgId: string |
   for (;;) {
     const page: { id: string; organizationId: string; brandId: string; title: string; promoCode: string | null; sourceText: string; versions: { text: string }[]; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
       tx.promo.findMany({
-        where: { deletedAt: null, mergedIntoId: null },
+        where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null },
         orderBy: { id: "asc" },
         take: 100,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -144,7 +144,7 @@ async function buildDupIndex(consoleBrandId: string | null, ownerOrgId: string |
 
 /** Exact similarity with a promo's longest copy (re-read: the index keeps sketches only). */
 async function exactSimilarity(promoId: string, set: Set<number>): Promise<number> {
-  const row = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { sourceText: true, versions: { select: { text: true } } } }));
+  const row = await platformTx((tx) => tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { sourceText: true, versions: { select: { text: true } } } }));
   let best = 0;
   for (const text of [row?.sourceText ?? "", ...(row?.versions.map((v) => v.text) ?? [])]) {
     const cleaned = dedupeText(text);
@@ -180,9 +180,9 @@ async function findCreativePromos(keys: string[]): Promise<Map<string, { promos:
       let merged = 0;
       let gone = 0;
       for (const r of rows.filter((x) => x.codeKey === key)) {
-        let promo = await tx.promo.findUnique({ where: { id: r.promoId }, select });
+        let promo = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: r.promoId }, select });
         if (promo?.mergedIntoId) merged++;
-        for (let i = 0; i < 20 && promo?.mergedIntoId; i += 1) promo = await tx.promo.findUnique({ where: { id: promo.mergedIntoId }, select });
+        for (let i = 0; i < 20 && promo?.mergedIntoId; i += 1) promo = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: promo.mergedIntoId }, select });
         if (!promo || promo.deletedAt || promo.mergedIntoId) {
           gone++;
           continue;

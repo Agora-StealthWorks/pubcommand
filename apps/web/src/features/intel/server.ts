@@ -1,7 +1,7 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
 import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, Prisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { runPromoAnalysis } from "../promos/server";
@@ -412,7 +412,7 @@ export async function sendToPromoAnalyzer(input: {
   });
   if (!email) return { error: "That email no longer exists." };
   if (email.analyzerPromoId) {
-    const existing = await db.promo.findFirst({ where: { id: email.analyzerPromoId, deletedAt: null }, select: { id: true } });
+    const existing = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: email.analyzerPromoId, deletedAt: null }, select: { id: true } });
     if (existing) return { promoId: existing.id, start: async () => undefined };
   }
   if (email.textBody.trim().length < 80) return { error: "This email has too little text to analyze." };

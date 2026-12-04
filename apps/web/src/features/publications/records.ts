@@ -1,4 +1,4 @@
-import type { Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, type Prisma } from "@pubcommand/db";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { publisherFeeds } from "../../../../../modules/ispy/index";
@@ -29,7 +29,7 @@ export const GURU_NAME_DAYS = 90;
 export const GURU_EMAIL_CAP = 10_000;
 
 /** A promo that counts: not deleted, not merged into another, and not the console's copy of another organization's promo. */
-const LIVE_PROMO = { deletedAt: null, mergedIntoId: null, copiedFromId: null } as const;
+const LIVE_PROMO = { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, copiedFromId: null } as const;
 
 /** groupBy rows → count per key. */
 const counted = <K extends string>(rows: readonly ({ _count: { _all: number } } & Record<K, string | null>)[], key: K) => countMap(rows.map((r) => ({ key: r[key], n: r._count._all })));
@@ -315,6 +315,7 @@ const PROMO_SELECT = {
 async function recentPromos(where: Prisma.PromoWhereInput, take = RECENT): Promise<{ count: number; recent: ProfilePromo[] }> {
   const full = { ...where, ...LIVE_PROMO };
   const { count, rows, orgs } = await ispyDb(async (tx) => {
+    // draft-promos: `full` spreads LIVE_PROMO, which leaves drafts out
     const [count, rows] = await Promise.all([tx.promo.count({ where: full }), take ? tx.promo.findMany({ where: full, orderBy: { createdAt: "desc" }, take, select: PROMO_SELECT }) : []]);
     const orgIds = [...new Set(rows.map((r) => r.organizationId))];
     const orgs = orgIds.length ? await tx.organization.findMany({ where: { id: { in: orgIds } }, select: { id: true, name: true, slug: true } }) : [];

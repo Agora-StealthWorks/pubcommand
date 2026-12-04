@@ -1,7 +1,7 @@
 import { aiConfigured, runStructured } from "@pubcommand/ai";
 import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, organizationHasModule, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { teachBrain } from "../brain/teach";
 import { retier } from "../promos/insights";
@@ -423,7 +423,7 @@ export async function sendVideoToPromoAnalyzer(input: { organizationId: string; 
   const video = await db.intelVideo.findFirst({ where: { id: input.videoId, brandId: input.brand.id, deletedAt: null } });
   if (!video) return { error: "That video no longer exists." };
   if (video.analyzerPromoId) {
-    const existing = await db.promo.findFirst({ where: { id: video.analyzerPromoId, deletedAt: null }, select: { id: true } });
+    const existing = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: video.analyzerPromoId, deletedAt: null }, select: { id: true } });
     if (existing) return { promoId: existing.id, start: async () => undefined };
   }
   if (video.transcript.trim().length < 200) return { error: video.captureKind === "page" ? "This page has no usable copy to analyze." : "This video has no usable transcript to analyze." };

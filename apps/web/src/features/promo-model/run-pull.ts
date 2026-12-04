@@ -139,6 +139,7 @@ export async function runPromoModelPull(options: { now?: Date } = {}): Promise<P
 
     // Predictions made before the first sale get the frozen pull rank, once (the freeze trigger allows only this).
     // Not a prediction of an ungraded promo (Pro): a result frozen before its publication became ungraded never fills it.
+    // draft-promos: an UPDATE whose FROM promos is an exclusion (ungraded promos); a draft has no prediction to fill.
     const predictionsFilled = await tx.$executeRaw`
       UPDATE promo_predictions AS p
       SET pull_rank = f.pull_rank, pull_measured_at = f.computed_at

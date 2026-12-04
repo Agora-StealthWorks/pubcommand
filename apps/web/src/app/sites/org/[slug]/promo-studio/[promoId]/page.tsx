@@ -30,7 +30,7 @@ import { emptyView, legacyTabHref } from "@/features/promo-model/ui/format";
 import { resolveMergedPromo, type MergedPromo } from "@/features/promo-model/dedupe";
 import { loadCurrentPulls, pullFor, tierOfRank } from "@/features/promo-model/directory";
 import { resultLabel } from "@/features/promo-model/ui/directory-view";
-import { platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb } from "@pubcommand/db";
 import { ownerDeleteWarning, promoScope } from "@/features/promos/record-scope";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
@@ -116,7 +116,7 @@ export default async function PromoPage({
   if (!loaded) {
     // A promo of another brand of this organization (Our promos lists every brand): switch to its brand and open it.
     if (!inConsole && /^[0-9a-f-]{36}$/i.test(promoId)) {
-      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] }, select: { brandId: true } });
+      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] }, select: { brandId: true } });
       const limited = "membershipBrandId" in ctx.subject ? ctx.subject.membershipBrandId : null;
       if (otherBrand && otherBrand.brandId !== ctx.brand.id && (!limited || limited === otherBrand.brandId)) redirect(`/promo-studio/${promoId}/brand`);
     }

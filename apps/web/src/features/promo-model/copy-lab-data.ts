@@ -3,7 +3,7 @@
  * "Open in Copy lab" from a promo record.
  */
 import { ownerWhere } from "./visibility";
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { copyLabState, type CopyLabState, type LabSettings, type StoredRun, type StoredVariant } from "./copy-lab-run";
 import { bucketOf, monthKey, productOf } from "./pipeline";
@@ -67,7 +67,7 @@ export type Prefill = { sourcePromoId: string; title: string; product: string; b
  */
 export async function prefillFromPromo(organizationId: string, brandId: string, promoId: string, versionId: string | null, options: { console?: boolean } = {}): Promise<Prefill | null> {
   const db = tenantDb(organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(options.console ? {} : await ownerWhere(organizationId)) } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId, deletedAt: null, ...(options.console ? {} : await ownerWhere(organizationId)) } });
   if (!promo) return null;
   const versions = await db.promoVersion.findMany({ where: { promoId }, orderBy: { createdAt: "asc" }, select: { id: true, label: true, isPrimary: true, wordCount: true, mailMonth: true } });
   const current = versions.find((v) => v.id === promo.currentVersionId) ?? versions.find((v) => v.isPrimary) ?? null;

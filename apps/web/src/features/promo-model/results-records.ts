@@ -1,4 +1,4 @@
-import { appendPlatformAudit, createPrismaClient, platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendPlatformAudit, createPrismaClient, platformTx, type Prisma } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, isCreativeCodeKey, normalizeTitle } from "./dedupe";
@@ -107,7 +107,7 @@ async function creativeRecords(keys: string[]): Promise<Map<string, { live: bool
     const byId = new Map<string, { id: string; mergedIntoId: string | null; deletedAt: Date | null }>();
     let wanted = [...new Set(rows.map((r) => r.promoId))];
     for (let depth = 0; depth < 20 && wanted.length; depth += 1) {
-      const found = await tx.promo.findMany({ where: { id: { in: wanted } }, select: { id: true, mergedIntoId: true, deletedAt: true } });
+      const found = await tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: wanted } }, select: { id: true, mergedIntoId: true, deletedAt: true } });
       for (const p of found) byId.set(p.id, p);
       wanted = [...new Set(found.map((p) => p.mergedIntoId).filter((id): id is string => Boolean(id) && !byId.has(id!)))];
     }
@@ -132,7 +132,7 @@ async function liveCodesAndTitles(): Promise<{ codes: Set<string>; titles: Map<s
   for (;;) {
     const page: { id: string; organizationId: string; title: string; promoCode: string | null; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
       tx.promo.findMany({
-        where: { deletedAt: null, mergedIntoId: null },
+        where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null },
         orderBy: { id: "asc" },
         take: 500,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

@@ -1,3 +1,4 @@
+import { NOT_DRAFT_PROMO } from "@pubcommand/db";
 import type { Prisma } from "@pubcommand/db";
 
 /**
@@ -15,7 +16,7 @@ export type UngradedSet = { promoIds: Set<string>; codeKeys: Set<string> };
 
 /** The ungraded promos and every code of theirs. Deleted promos are left out (their codes rank again). */
 export async function loadUngraded(tx: Prisma.TransactionClient): Promise<UngradedSet> {
-  const promos = await tx.promo.findMany({ where: { deletedAt: null, bucket: null, bucketSource: "publication" }, select: { id: true } });
+  const promos = await tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, bucket: null, bucketSource: "publication" }, select: { id: true } });
   if (!promos.length) return { promoIds: new Set(), codeKeys: new Set() };
   const codes = await tx.promoCode.findMany({ where: { promoId: { in: promos.map((p) => p.id) } }, select: { codeKey: true } });
   return { promoIds: new Set(promos.map((p) => p.id)), codeKeys: new Set(codes.map((c) => c.codeKey)) };

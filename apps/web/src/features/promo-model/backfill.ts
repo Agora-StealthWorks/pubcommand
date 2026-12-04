@@ -1,4 +1,4 @@
-import { appendOrgAudit, platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
 import { normalizeCode } from "../../../../../modules/promo-studio/performance";
 import { registerModelVersion, trainedThroughDate, V1_METRICS } from "./versions";
 import { bucketOf, cleanForModel, versionSourceOf, wordCount } from "./pipeline";
@@ -98,6 +98,7 @@ async function backfillOrganization(organizationId: string, ctx: { mailMonths: M
   const before = { ...counts };
   for (;;) {
     const promos = await db.promo.findMany({
+      where: NOT_DRAFT_PROMO,
       orderBy: { id: "asc" },
       take: PAGE,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

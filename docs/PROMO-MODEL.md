@@ -304,6 +304,11 @@ score adds a prediction, older ones never change; a post-mail score is a backtes
 Every promo has one **visibility** (`features/promo-model/visibility.ts`). It replaced the old "sent" rule on
 1 December 2026: whether a promo has mailed no longer decides who sees it.
 
+**Draft promos** (`lifecycle = 'draft'`: a promo project's promo before launch, docs/DATA-MODEL.md "Promo projects,
+drafts and Copy tools") are not in the Promo Model at all: the directory, collection, pipeline, scoring, results, best
+performers, market views and dedupe all leave them out, and nothing from them is taught to the Brain. Their visibility
+is fixed at Organization only (source `draft`) until launch; the console shows it read-only and refuses a change.
+
 - **Organization only** (`organization`): only the owning organization sees it (and the console).
 - **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked
   with an eye icon) and on

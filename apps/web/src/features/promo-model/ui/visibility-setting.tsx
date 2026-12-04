@@ -8,7 +8,13 @@ import { VisibilitySelect } from "./visibility-select";
 export function VisibilitySetting({ promoId, state, returnTo }: { promoId: string; state: VisibilityState; returnTo: string }) {
   return (
     <div id="visibility" className="max-w-3xl scroll-mt-4 rounded-xl border border-line bg-white p-5">
-      <VisibilitySelect promoId={promoId} state={state} returnTo={returnTo} />
+      {state.source === "draft" ? (
+        <p className="text-sm">
+          Visibility: <span className="font-semibold text-ink">{VISIBILITY_LABEL.organization}</span> (draft: fixed until it goes live)
+        </p>
+      ) : (
+        <VisibilitySelect promoId={promoId} state={state} returnTo={returnTo} />
+      )}
       <p className="mt-1 text-xs text-muted">Who sees this promo. Platform admins only; saved as soon as you choose.</p>
     </div>
   );
@@ -19,7 +25,7 @@ export function VisibilityLine({ state, changeHref }: { state: VisibilityState; 
   return (
     <p className="text-xs text-muted">
       Visibility: <span className="font-semibold text-ink">{VISIBILITY_LABEL[state.value]}</span>
-      {state.source === "default" ? " (default)" : ""}
+      {state.source === "default" ? " (default)" : state.source === "draft" ? " (draft)" : ""}
       {" · "}
       <a href={changeHref} className="font-semibold text-accent hover:underline">Change in settings</a>
     </p>

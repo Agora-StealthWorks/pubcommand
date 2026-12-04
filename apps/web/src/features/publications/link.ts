@@ -116,6 +116,7 @@ export async function linkOrganizationToPublisher(input: { organizationId: strin
   // run, not only for publications that moved now, so a run cut short is repaired by the next one. Audited on each
   // promo's organization.
   const moved = await ispyDb(async (tx) => {
+    // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
     const rows = await tx.promo.findMany({
       where: { publicationRef: { publisherId: step.publisherId, deletedAt: null }, OR: [{ publisherRefId: null }, { NOT: { publisherRefId: step.publisherId } }] },
       select: { id: true, organizationId: true, publicationRefId: true },

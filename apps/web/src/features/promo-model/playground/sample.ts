@@ -16,7 +16,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { platformTx } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx } from "@pubcommand/db";
 import { normalizeCode } from "../../../../../../modules/promo-studio/performance";
 import { loadTrainingReadings } from "../backfill";
 import { trainingGroupRows } from "../artifacts";
@@ -125,7 +125,7 @@ async function productionPromos(trainingCodes: Set<string>): Promise<{ promos: P
     if (!pullByCode.size) return { promos: [], withoutBaseline: 0 };
     const codes = await tx.promoCode.findMany({ where: { kind: "creative", codeKey: { in: [...pullByCode.keys()] } }, select: { promoId: true, codeKey: true, code: true } });
     const promos = await tx.promo.findMany({
-      where: { id: { in: [...new Set(codes.map((c) => c.promoId))] }, deletedAt: null, mergedIntoId: null },
+      where: { ...NOT_DRAFT_PROMO, id: { in: [...new Set(codes.map((c) => c.promoId))] }, deletedAt: null, mergedIntoId: null },
       select: { id: true, title: true, filename: true, promoCode: true, currentVersionId: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     });

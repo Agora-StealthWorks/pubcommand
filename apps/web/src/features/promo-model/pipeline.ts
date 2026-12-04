@@ -24,7 +24,7 @@ import { ownerWhere } from "./visibility";
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { DEFAULT_MODEL, jevConfigured } from "@pubcommand/ai";
 import { readS3Config } from "@pubcommand/core";
-import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { s3Get } from "@/lib/s3";
 import { logAiUsage, type AiChargeTo } from "../ai/usage";
 import { averageRuns, bookTraits, cleanCopy, metadataTokens, percentile, scorePromo, stripTokens, type Answer, type OpeningReading } from "../../../../../modules/promo-studio/model";
@@ -396,7 +396,7 @@ async function versionToScore(db: Db, ctx: Ctx, promo: PromoRow, versionId: stri
 
 /** This organization's own scored promos of the product (for the head-to-head group). */
 async function ownProductPromos(db: Db, promo: PromoRow, product: string): Promise<OwnPromo[]> {
-  const all = await db.promo.findMany({ where: { id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(await ownerWhere(promo.organizationId)) }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true, bucket: true, bucketSource: true } });
+  const all = await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { not: promo.id }, deletedAt: null, mergedIntoId: null, currentPredictionId: { not: null }, ...(await ownerWhere(promo.organizationId)) }, select: { id: true, title: true, filename: true, promoCode: true, currentPredictionId: true, bucket: true, bucketSource: true } });
   // A promo whose publication is ungraded now (Pro) is never in a front-end or back-end group, even with an older prediction.
   const others = all.filter((o) => !isUngradedPromo(o));
   if (!others.length) return [];
@@ -497,11 +497,11 @@ export const isScoring = (promoId: string) => running.has(promoId);
 
 async function score(input: ScorePromoInput, startedAt: string): Promise<ScoreOutcome> {
   const db = tenantDb(input.organizationId);
-  const promo = await db.promo.findFirst({ where: { id: input.promoId, brandId: input.brandId, deletedAt: null } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: input.promoId, brandId: input.brandId, deletedAt: null } });
   if (!promo) return { status: "failed", reason: "That promo no longer exists." };
   // The type in its order (staff override → the publication's funnel → promo type → Jev's stored guess), stored first.
   if (await platformTx((tx) => refreshPromoTypes(tx, [promo.id], input.actorId))) {
-    const fresh = await db.promo.findFirst({ where: { id: promo.id }, select: { bucket: true, bucketSource: true } });
+    const fresh = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promo.id }, select: { bucket: true, bucketSource: true } });
     if (fresh) Object.assign(promo, fresh);
   }
   // Its publication's type is its own group (Pro) or not graded: the model has no group to grade it in (never front-end).
@@ -665,7 +665,7 @@ export function reviewLinkHints(
  */
 export async function afterReview(input: { organizationId: string; brandId: string; promoId: string; sections: Partial<Record<SectionKey, string>>; actorId: string | null; chargeTo?: AiChargeTo | null; detected?: DetectedDetails | null }): Promise<{ scoring: Promise<ScoreOutcome> | null }> {
   const db = tenantDb(input.organizationId);
-  const promo = await db.promo.findFirst({ where: { id: input.promoId, deletedAt: null }, select: { breakdown: true, source: true, mailMonth: true, currentPredictionId: true } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: input.promoId, deletedAt: null }, select: { breakdown: true, source: true, mailMonth: true, currentPredictionId: true } });
   if (!promo) return { scoring: null };
   const next = breakdownFromSections(input.sections);
   if (next && !readBreakdown(promo.breakdown)?.editedByStaff) {

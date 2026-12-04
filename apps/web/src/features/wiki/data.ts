@@ -1,4 +1,4 @@
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, rawPrisma, tenantDb } from "@pubcommand/db";
 import { getBranding, getEditor, getEditors, getPublication, getPublications, type Editor, type Publication } from "../pubsetup/read";
 import { approvedCounts, approvedForEditor, approvedForPublication, latestApproved } from "../testimonials/read";
 import { matchPublication } from "../../../../../modules/pubsetup/brain";
@@ -130,9 +130,9 @@ export async function publicationPromos(organizationId: string, brandId: string,
   const select = { id: true, title: true, product: true, publicationRefId: true, promoType: true, promoStatus: true, createdAt: true } as const;
   const [byId, byText] = await Promise.all([
     linked.length
-      ? db.promo.findMany({ where: { ...base, publicationRefId: { in: linked.map((p) => p.id) } }, orderBy: { createdAt: "desc" }, take: 8, select })
+      ? db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, ...base, publicationRefId: { in: linked.map((p) => p.id) } }, orderBy: { createdAt: "desc" }, take: 8, select })
       : Promise.resolve([]),
-    db.promo.findMany({ where: { ...base, publicationRefId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select }),
+    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, ...base, publicationRefId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select }),
   ]);
   return [...byId, ...byText];
 }

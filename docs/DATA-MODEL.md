@@ -62,7 +62,8 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 ## Promo projects, drafts and Copy tools
 
 The tables below exist; the pages that use them are being built (Copy tools first, then the Calendar's Promo projects).
-Until then nothing in the app reads or writes them. The path of a promo from idea to launch:
+Until then the app reads and writes them only to keep them whole when the registry or a brand changes (below, "Keeping
+the links whole"). The path of a promo from idea to launch:
 
 1. **Big idea** (`copy_ideas`): a person's private note, about a paragraph (at most 2,000 characters), with the
    registry publication it is for (`publication_id`). Only its owner (and a platform super admin) reads it: never other
@@ -86,13 +87,32 @@ Until then nothing in the app reads or writes them. The path of a promo from ide
    holds **no copy**. Draft copy lives in `promo_drafts`, which nothing in Promo Analyzer, the Promo Model or the Brain
    reads. Before the project first reaches a stage marked `opens_copy` (default CUB; `copy_opened_at` is stamped then
    and stays), the drafts are read only by the project owner, its people, holders of `editorial.drafts.view_all`
-   (View promo drafts) and platform admins. The rule for the pages and jobs that create draft promos: every promo
-   reader that counts, models or teaches (Promo Analyzer lists, the Promo Model, results, best performers, every Brain
-   writer) leaves out `lifecycle = 'draft'`, and nothing from a draft promo is written to the Brain. Promo dedupe never
-   repoints `promo_projects`. `promo_versions` has its own `status = 'draft'` for a live promo's unreleased versions;
-   that is not a promo project's draft copy, which only ever lives in `promo_drafts`.
+   (View promo drafts) and platform admins; no AI agent ever has that permission (`AGENT_NEVER_PERMISSIONS`).
+   `promo_versions` has its own `status = 'draft'` for a live promo's unreleased versions; that is not a promo
+   project's draft copy, which only ever lives in `promo_drafts`.
+
+   **Draft promos are not promos yet.** Every promo reader that lists, counts, models, scores, compares or teaches
+   leaves out `lifecycle = 'draft'`: Promo Analyzer lists and pages, the Promo Model (directory, collection, pipeline,
+   scoring, results, best performers, market views and iSpy/market comparisons), dedupe, the console's past data and
+   brain map, the agent promo tools, and every Brain writer (analysis notes, insights, re-teach, the Promo Model's
+   Brain notes). Nothing from a draft promo reaches the Brain, the Master Brain or BrainChat. A single promo page read
+   by id does not find a draft (the promo project page shows it). Prisma reads spread `NOT_DRAFT_PROMO`
+   (`@pubcommand/db`); raw SQL writes `AND p.lifecycle <> 'draft'` inline. Readers that must see drafts (registry link
+   upkeep, merges, imports by source) carry a `draft-promos: <reason>` comment.
+   `apps/web/src/features/promos/draft-filter.test.ts` reads the source and fails when a promo reader has neither.
+   A draft's visibility is fixed: `readPromoVisibility` reports source `draft`, and `setPromoVisibility` refuses it
+   with a message (the console's Visibility setting shows it read-only).
+   Dedupe never touches a draft promo or a promo with a project: `planDedupe` leaves them out and a fold or move
+   (`foldPromo`, `applyDedupe`) refuses them; it never repoints `promo_projects`.
 5. **Launch**: reaching the stage marked `is_launch` (one per organization) turns the promo `live` (visibility back
    to the default), makes the chosen draft its live `promo_versions` row, and teaches the Brain.
+
+**Keeping the links whole.** Registry merges repoint the Copy tools links: a guru merge moves `copy_platform_gurus`
+to the kept guru (a platform naming both keeps one row); a publication merge moves `copy_ideas.publication_id` and
+`copy_platforms.publication_id` to the kept publication; removing a publication clears them (Undo puts them back).
+Folding an organization brand into another (Console → Publications, `move-brand.ts`) moves its big ideas and unsent
+copy platforms to the kept brand (no one else sees them, and nothing is deleted); a promo project follows its promo's
+brand, and promos block a fold, so projects, their drafts and sent platforms are never orphaned.
 
 Research projects link optionally to an idea (`research_projects.idea_id`) and/or a promo project
 (`promo_project_id`). Calendar events and issues link to a project with `promo_project_id` (replacing

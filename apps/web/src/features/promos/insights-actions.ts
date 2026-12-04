@@ -1,7 +1,7 @@
 "use server";
 
 import { assertAgentMay } from "@/lib/auth";
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { teachBrain } from "../brain/teach";
@@ -192,7 +192,7 @@ export async function bulkReanalyze(formData: FormData) {
   if (!ids.length) go("/promo-studio/bulk", "error", "Select at least one promo.");
   if (ids.length > BULK_MAX) go("/promo-studio/bulk", "error", `Select at most ${BULK_MAX} promos at a time.`);
   const db = tenantDb(ctx.resolved.id);
-  const promos = await db.promo.findMany({ where: { id: { in: ids }, brandId: ctx.brand.id, deletedAt: null, analysisStatus: { notIn: ["QUEUED", "RUNNING"] } }, select: { id: true } });
+  const promos = await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: ids }, brandId: ctx.brand.id, deletedAt: null, analysisStatus: { notIn: ["QUEUED", "RUNNING"] } }, select: { id: true } });
   if (!promos.length) go("/promo-studio/bulk", "error", "Those promos are already queued.");
   const added = await enqueueBulk({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, promoIds: promos.map((p) => p.id), actorId: ctx.auth.user.id });
   for (const promoId of added) {

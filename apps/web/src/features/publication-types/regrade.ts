@@ -11,6 +11,7 @@ export async function regradePromosOfType(key: string, actorId: string | null): 
   clearRegistryCache();
   const pubIds = (await platformTx((tx) => tx.ispyPublication.findMany({ where: { funnel: key, deletedAt: null }, select: { id: true } }))).map((p) => p.id);
   if (!pubIds.length) return 0;
+  // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
   const promoIds = (await platformTx((tx) => tx.promo.findMany({ where: { publicationRefId: { in: pubIds } }, select: { id: true } }))).map((p) => p.id);
   let changed = 0;
   for (let i = 0; i < promoIds.length; i += 200) {

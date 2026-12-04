@@ -3,7 +3,7 @@
 import { hasFullPlatformAccess } from "@pubcommand/core";
 import { redirect } from "next/navigation";
 import { readSession, readStaff, staffReady } from "@/lib/auth";
-import { isVisibility, setPromoVisibility, VISIBILITY_LABEL } from "./visibility";
+import { DraftVisibilityError, isVisibility, setPromoVisibility, VISIBILITY_LABEL } from "./visibility";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,7 +38,13 @@ export async function savePromoVisibility(formData: FormData) {
   const promoId = String(formData.get("promoId") ?? "").trim().toLowerCase();
   const raw = String(formData.get("visibility") ?? "").trim();
   if (!UUID.test(promoId) || (raw !== "default" && !isVisibility(raw))) redirect(withMessage(returnTo, "error", "Choose a visibility."));
-  const after = await setPromoVisibility(promoId, raw === "default" ? null : (raw as Parameters<typeof setPromoVisibility>[1]), auth.user.id);
+  let after: Awaited<ReturnType<typeof setPromoVisibility>>;
+  try {
+    after = await setPromoVisibility(promoId, raw === "default" ? null : (raw as Parameters<typeof setPromoVisibility>[1]), auth.user.id);
+  } catch (error) {
+    if (error instanceof DraftVisibilityError) redirect(withMessage(returnTo, "error", error.message));
+    throw error;
+  }
   if (!after) redirect(withMessage(returnTo, "error", "That promo no longer exists."));
   const label = VISIBILITY_LABEL[after.value];
   redirect(withMessage(returnTo, "notice", after.source === "default" ? `Visibility reset to the default: ${label}.` : `Visibility: ${label}.`));

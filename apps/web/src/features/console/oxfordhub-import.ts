@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { componentSpec } from "../../../../../modules/promo-studio/packager";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { componentContent, kindForOldCategory, kindForOldSlug, lessonFromOld, matchPackagePromo, performanceFromOld, rawFromOldSections } from "../../../../../modules/promo-studio/oxfordhub";
@@ -78,6 +78,7 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
   if (!brand) throw new Error("The console workspace has no brand.");
 
   // Every organization: promos imported here may since have moved to their owner organization (one promo, one row).
+  // draft-promos: import bookkeeping by source; a draft never has an oxfordhub: source
   const existing = new Map((await platformTx((tx) => tx.promo.findMany({ where: { source: { startsWith: "oxfordhub:" } }, select: { id: true, source: true } }))).map((p) => [p.source!.slice("oxfordhub:".length), p.id]));
   const fresh = reviews.filter((r) => !existing.has(r.id));
   log(`Promos: ${fresh.length} new, ${reviews.length - fresh.length} already imported.`);
@@ -137,6 +138,7 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
     await linkPromoRegistry(promo.id, oxfordhubLinkHints(r), { reteach: false }).catch((error: unknown) => log(`Registry link failed for ${r.id}: ${error instanceof Error ? error.message : String(error)}`));
     // Its training examples belong to the publication the promo linked to (by id); the old publisher text is kept only
     // when the promo has no publication link.
+    // draft-promos: reads back the promo this import just created
     const publicationRefId = (await db.promo.findFirst({ where: { id: promo.id }, select: { publicationRefId: true } }))?.publicationRefId ?? null;
     existing.set(r.id, promo.id);
     created += 1;
@@ -189,7 +191,7 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
   // ---------- performance records ----------
   {
     const promoByCode = new Map<string, string>();
-    for (const p of await db.promo.findMany({ where: { deletedAt: null, promoCode: { not: null } }, select: { id: true, promoCode: true } })) for (const key of promoCodeKeys(p.promoCode)) promoByCode.set(key, p.id);
+    for (const p of await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, promoCode: { not: null } }, select: { id: true, promoCode: true } })) for (const key of promoCodeKeys(p.promoCode)) promoByCode.set(key, p.id);
     const have = new Set((await db.promoPerformance.findMany({ where: { brandId: brand.id }, select: { codeKey: true } })).map((row) => row.codeKey));
     let added = 0;
     for (const view of performance.views ?? []) {
@@ -234,7 +236,7 @@ export async function importOxfordHub(input: { dir: string; apply: boolean; onLi
   {
     // Packages join the analyzed promo they were attached to in OxfordHub, and nothing else:
     // a package whose promo was never analyzed is not brought over (it is not a promo of its own).
-    const candidates = (await db.promo.findMany({ where: { deletedAt: null, source: { startsWith: "oxfordhub:" } }, select: { id: true, title: true, filename: true, source: true } })).map((p) => ({
+    const candidates = (await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, source: { startsWith: "oxfordhub:" } }, select: { id: true, title: true, filename: true, source: true } })).map((p) => ({
       id: p.id,
       reviewId: p.source!.slice("oxfordhub:".length),
       names: [p.title, p.filename ?? ""].filter(Boolean),
@@ -301,8 +303,8 @@ export async function fixOxfordhubPackages(input: { apply: boolean }): Promise<{
   const log = (line: string) => lines.push(line);
   const organizationId = await ensureConsoleOrganization();
   const db = tenantDb(organizationId);
-  const placeholders = await db.promo.findMany({ where: { source: { startsWith: "oxfordhub-package:" } }, select: { id: true, title: true } });
-  const candidates = (await db.promo.findMany({ where: { deletedAt: null, source: { startsWith: "oxfordhub:" } }, select: { id: true, title: true, filename: true, source: true } })).map((p) => ({
+  const placeholders = await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, source: { startsWith: "oxfordhub-package:" } }, select: { id: true, title: true } });
+  const candidates = (await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, source: { startsWith: "oxfordhub:" } }, select: { id: true, title: true, filename: true, source: true } })).map((p) => ({
     id: p.id,
     reviewId: p.source!.slice("oxfordhub:".length),
     names: [p.title, p.filename ?? ""].filter(Boolean),

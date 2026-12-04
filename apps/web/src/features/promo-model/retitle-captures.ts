@@ -7,7 +7,7 @@
  * title (counted as `noCode`). A title a person changed is never touched. Each rename is audited on the promo's
  * organization (`promo.updated`, target promo). Manual job `promo-model.retitle-captures`, dry run supported.
  */
-import { appendOrgAudit, platformTx } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx } from "@pubcommand/db";
 import { sameText } from "./capture-title";
 
 export const RETITLE_CAPTURES_JOB = "promo-model.retitle-captures";
@@ -48,6 +48,7 @@ export async function retitleCaptures(input: { dryRun?: boolean; organizationId?
   const promos = await platformTx((tx) =>
     tx.promo.findMany({
       where: {
+        ...NOT_DRAFT_PROMO,
         deletedAt: null,
         OR: [{ source: { startsWith: "intel-video:" } }, { source: { startsWith: "intel-email:" } }],
         ...(input.organizationId ? { organizationId: input.organizationId } : {}),

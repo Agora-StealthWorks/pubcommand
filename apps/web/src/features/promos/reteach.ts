@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { appendOrgAudit, platformTx } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, platformTx } from "@pubcommand/db";
 import { readability } from "../../../../../modules/promo-studio/analysis";
 import { analysisDigest } from "../../../../../modules/promo-studio/stored";
 import { teachBrain } from "../brain/teach";
@@ -89,7 +89,7 @@ export async function reteachPromoNotes(target: ReteachTarget, options: { dryRun
     const page = await platformTx((tx) =>
       tx.promo.findMany({
         // Analysed promos of live organizations only.
-        where: { deletedAt: null, mergedIntoId: null, organization: { deletedAt: null }, analyses: { some: {} }, id: { ...(cursor ? { gt: cursor } : {}), ...(only ? { in: only } : {}) } },
+        where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, organization: { deletedAt: null }, analyses: { some: {} }, id: { ...(cursor ? { gt: cursor } : {}), ...(only ? { in: only } : {}) } },
         orderBy: { id: "asc" },
         take: batch,
         select: PROMO_SELECT,

@@ -228,6 +228,7 @@ export async function syncPair(
     if (registryData.funnel) {
       out.registry.funnel = [pub.funnel, registryData.funnel];
       // Promos linked to it take the new type (front-end / back-end, graded or not).
+      // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
       const promos = await tx.promo.findMany({ where: { publicationRefId: pub.id }, select: { id: true } });
       await refreshPromoTypes(tx, promos.map((p) => p.id));
     }

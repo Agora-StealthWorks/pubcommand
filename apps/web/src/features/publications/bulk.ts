@@ -64,6 +64,9 @@ type UndoData = {
   promoGurus?: { p: string; o: string; s: string; src?: string | null }[];
   /** Inboxes retired (publication), with their status before. */
   inboxes?: { id: string; status: string; note: string | null }[];
+  /** Big ideas and copy platforms whose publication link cleared (publication). */
+  copyIdeas?: string[];
+  copyPlatforms?: string[];
   /** Publications that lost this brand (brand). */
   publications?: string[];
   /** Publication Setup editors that lost their link to this guru (guru): editor id and organization. */
@@ -94,7 +97,12 @@ async function removePublicationRow(tx: IspyTx, id: string, actorId: string): Pr
     id,
     name: done.name,
     promos: done.promos,
-    undo: { promos: done.promos.map((p) => ({ id: p.id, src: p.src })), inboxes: done.inboxes },
+    undo: {
+      promos: done.promos.map((p) => ({ id: p.id, src: p.src })),
+      inboxes: done.inboxes,
+      ...(done.copyIdeas.length ? { copyIdeas: done.copyIdeas } : {}),
+      ...(done.copyPlatforms.length ? { copyPlatforms: done.copyPlatforms } : {}),
+    },
   };
 }
 
@@ -158,6 +166,7 @@ async function removePublisherRow(tx: IspyTx, id: string, actorId: string): Prom
   if (blocked) return blocked;
   // Nothing live is under it, so a promo's publication (if any) is a removed one of this publisher: it clears too.
   const ownPubs = new Set((await tx.ispyPublication.findMany({ where: { publisherId: id }, select: { id: true } })).map((p) => p.id));
+  // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
   const promos = await tx.promo.findMany({ where: { publisherRefId: id }, select: { id: true, organizationId: true, publicationRefId: true, registryLinkSource: true } });
   for (const p of promos) {
     const clearPub = p.publicationRefId && ownPubs.has(p.publicationRefId);
@@ -189,9 +198,11 @@ async function linkedPromoCounts(kind: BulkKind, ids: string[]): Promise<Map<str
       return new Map(rows.map((r) => [r.guruId, r._count._all]));
     }
     if (kind === "publication") {
+      // draft-promos: counts every promo the registry change touches, drafts included (they move too)
       const rows = await tx.promo.groupBy({ by: ["publicationRefId"], where: { publicationRefId: { in: ids } }, _count: { _all: true } });
       return new Map(rows.map((r) => [r.publicationRefId ?? "", r._count._all]));
     }
+    // draft-promos: counts every promo the registry change touches, drafts included (they move too)
     const rows = await tx.promo.groupBy({ by: ["publisherRefId"], where: { publisherRefId: { in: ids } }, _count: { _all: true } });
     return new Map(rows.map((r) => [r.publisherRefId ?? "", r._count._all]));
   });
@@ -341,6 +352,9 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
       links += n.count;
     }
     if (undo.promos?.length) await refreshPromoTypes(tx, undo.promos.map((p) => p.id), actorId);
+    // Big ideas and copy platforms get the publication back, unless someone picked another meanwhile.
+    if (undo.copyIdeas?.length) await tx.copyIdea.updateMany({ where: { id: { in: undo.copyIdeas }, publicationId: null }, data: { publicationId: id } });
+    if (undo.copyPlatforms?.length) await tx.copyPlatform.updateMany({ where: { id: { in: undo.copyPlatforms }, publicationId: null }, data: { publicationId: id } });
     // Retired inboxes reopen (ones deleted because they never received mail are gone, as with any merge).
     for (const inbox of undo.inboxes ?? []) await tx.ispyInbox.updateMany({ where: { id: inbox.id, status: "RETIRED" }, data: { status: inbox.status, statusNote: inbox.note } });
     return { restored: true, links };
@@ -349,6 +363,7 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
     await tx.ispyGuru.update({ where: { id }, data: { isIgnored: false } });
     const rows = undo.promoGurus ?? [];
     if (rows.length) {
+      // draft-promos: Undo restores the guru links it removed, drafts included
       const live = new Set((await tx.promo.findMany({ where: { id: { in: rows.map((r) => r.p) }, deletedAt: null }, select: { id: true } })).map((p) => p.id));
       for (const r of rows.filter((x) => live.has(x.p))) {
         const made = await tx.promoGuru.createMany({ data: [{ organizationId: r.o, promoId: r.p, guruId: id, source: r.s }], skipDuplicates: true });

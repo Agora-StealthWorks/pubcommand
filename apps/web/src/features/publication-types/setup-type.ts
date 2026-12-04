@@ -39,6 +39,7 @@ export async function setSetupRecordType(recordId: string, value: unknown, scope
   }
   await ispyDb(async (tx) => {
     await tx.ispyPublication.update({ where: { id: pub.id }, data: { funnel: parsed.key } });
+    // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
     const promos = await tx.promo.findMany({ where: { publicationRefId: pub.id }, select: { id: true } });
     await refreshPromoTypes(tx, promos.map((p) => p.id), scope.actorId);
   }, { timeout: 120_000 });

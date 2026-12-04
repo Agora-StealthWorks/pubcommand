@@ -10,7 +10,7 @@
  * Every decision sets status, reviewed_by_id, reviewed_at and reason, and writes one platform audit entry
  * (`promo.duplicate_resolved`, target `promo_duplicate_flag`) with every moved row id so it can be reversed by hand.
  */
-import { appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { foldPromo } from "./dedupe";
 import { cleanForModel, wordCount } from "./pipeline";
 import { copyHash } from "./readers/run";
@@ -85,7 +85,7 @@ export async function listDuplicateFlags(options: { show?: "open" | "resolved"; 
     });
     const promoIds = [...new Set(flags.flatMap((f) => [f.leftPromoId, f.rightPromoId]))];
     const promos = await tx.promo.findMany({
-      where: { id: { in: promoIds } },
+      where: { ...NOT_DRAFT_PROMO, id: { in: promoIds } },
       select: {
         id: true, title: true, ...DISPLAY_SELECT, sourceText: true, createdAt: true, mergedIntoId: true, organizationId: true, currentPredictionId: true,
         organization: { select: { name: true } }, brand: { select: { name: true } },
@@ -177,7 +177,7 @@ export async function resolveDuplicateFlag(input: ResolveInput): Promise<Resolve
   const loserId = winnerId === flag.leftPromoId ? flag.rightPromoId : flag.leftPromoId;
   const pair = await platformTx((tx) =>
     tx.promo.findMany({
-      where: { id: { in: [winnerId, loserId] } },
+      where: { ...NOT_DRAFT_PROMO, id: { in: [winnerId, loserId] } },
       select: { id: true, title: true, filename: true, promoCode: true, sourceText: true, inputType: true, deletedAt: true, mergedIntoId: true, organizationId: true, brandId: true },
     }),
   );
