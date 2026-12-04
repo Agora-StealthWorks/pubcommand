@@ -10,6 +10,8 @@ import { savePublicationSenderAction } from "@/features/email/actions";
 import { getSender } from "@/features/email/org-email";
 import { SenderForm } from "@/features/email/sender-form";
 import { Detail, PubChip, PubLogoTile, SafeLink, StatusBadge, imageUrl } from "@/features/pubsetup/ui";
+import { fmtDayFull, todayIn, weekday } from "../../../../../../../../../../../modules/editorial/dates";
+import { HOLIDAY_LABELS, WEEKDAY_SHORT, hasSlots, nextSendDays, scheduleSummary, sendTimeLabel } from "../../../../../../../../../../../modules/editorial/schedule";
 
 const BRANDING_LABELS: Record<string, string> = {
   primaryColor: "Header color",
@@ -53,6 +55,9 @@ export default async function PublicationPage({ params, searchParams }: { params
   const linked = new Set(pub.editors.map((e) => e.id));
   const available = editors.filter((e) => !linked.has(e.id));
   const def = (key: string) => PUBLICATION_FIELDS.find((d) => d.key === key)!;
+  const schedule = pub.publishingSchedule;
+  const nextIssues = hasSlots(schedule) ? nextSendDays(schedule, todayIn(), 3) : [];
+  const usualWriter = pub.scheduleWriterId ? (editors.find((e) => e.id === pub.scheduleWriterId)?.name ?? null) : null;
 
   return (
     <div className="space-y-5">
@@ -171,6 +176,59 @@ export default async function PublicationPage({ params, searchParams }: { params
         </section>
 
         <div className="min-w-0 space-y-5">
+          <section id="schedule" className="scroll-mt-4 rounded-xl border border-line bg-white p-4">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Publishing schedule</h3>
+              {!pub.archived ? (
+                <Link href={`/settings/publication-setup/publications/${pub.id}/schedule`} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent">
+                  {schedule ? "Edit" : "Set a schedule"}
+                </Link>
+              ) : null}
+            </div>
+            {schedule ? (
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">How often</dt>
+                  <dd className="text-right font-medium">{scheduleSummary(schedule)}</dd>
+                </div>
+                {sendTimeLabel(schedule) ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Send time</dt>
+                    <dd className="text-right">{sendTimeLabel(schedule)}</dd>
+                  </div>
+                ) : null}
+                {hasSlots(schedule) ? (
+                  <>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Market holidays</dt>
+                      <dd className="text-right">{HOLIDAY_LABELS[schedule.holidays]}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted">Plan ahead</dt>
+                      <dd className="text-right">{schedule.aheadWeeks} week{schedule.aheadWeeks === 1 ? "" : "s"}</dd>
+                    </div>
+                  </>
+                ) : null}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Usual writer</dt>
+                  <dd className="text-right">{usualWriter ?? "Nobody in particular"}</dd>
+                </div>
+                {nextIssues.length ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Next issues</dt>
+                    <dd className="whitespace-pre-line text-right">{nextIssues.map((d) => `${WEEKDAY_SHORT[weekday(d)]} ${fmtDayFull(d)}`).join("\n")}</dd>
+                  </div>
+                ) : null}
+                {schedule.note ? <p className="whitespace-pre-line text-xs text-muted">{schedule.note}</p> : null}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted">
+                {pub.frequency ? <>The old frequency says &ldquo;{pub.frequency}&rdquo;. </> : null}
+                Set a schedule so the Calendar&apos;s Planner can show the issues still to plan.
+              </p>
+            )}
+          </section>
+
           <section className="rounded-xl border border-line bg-white p-4">
             <h3 className="mb-3 font-semibold">Editors</h3>
             <ul className="divide-y divide-line">

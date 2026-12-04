@@ -1,5 +1,6 @@
 import { EDITOR_FIELDS, EDITOR_ROLE_LABELS, PUBLICATION_FIELDS, PUBLICATION_STATUS_LABELS, asPairs, type FieldDef, type FieldValue } from "./fields";
 import type { ResolvedBranding } from "./branding";
+import { HOLIDAY_LABELS, hasSlots, parseSchedule, scheduleSummary, sendTimeLabel } from "../editorial/schedule";
 
 /**
  * Facts: a flat field -> value snapshot of what people entered in Publication Setup.
@@ -79,6 +80,12 @@ export function publicationFacts(input: {
   registryPublicationId?: string | null;
 }): Facts {
   const fields = collect(PUBLICATION_FIELDS, input.record);
+  // Frequency follows the publishing schedule (or is the old text before one is set); the schedule in plain words.
+  if (typeof input.record.frequency === "string" && input.record.frequency.trim()) fields.frequency = input.record.frequency.trim();
+  const schedule = parseSchedule(input.record.publishingSchedule);
+  if (hasSlots(schedule)) {
+    fields.schedule = [scheduleSummary(schedule), sendTimeLabel(schedule), HOLIDAY_LABELS[schedule.holidays].toLowerCase()].filter(Boolean).join(" · ");
+  }
   const category = input.record.category as { name?: unknown } | null | undefined;
   if (category && typeof category.name === "string" && category.name) fields.category = category.name;
   // Its Pub type: the Publications record's type name (Front-end, Free…), read from there.
@@ -125,6 +132,7 @@ export function publicationNote(facts: Facts): { title: string; body: string } {
     `${name}${code} is a ${facts.brand} publication.${f.archived ? " It is archived and no longer offered." : ""}`,
     line ? `${line}` : "",
     f.tagline ? `Tagline: ${String(f.tagline)}` : "",
+    f.schedule ? `Publishing schedule: ${String(f.schedule)}` : "",
     ...section("Short description", f.description),
     ...section("About", f.longDescription),
     ...section("Positioning", f.positioning),

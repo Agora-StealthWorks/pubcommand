@@ -56,7 +56,6 @@ export const PUBLICATION_TYPES = [
 export const PUBLICATION_TIERS = ["Free", "Front-end", "Mid-tier", "Back-end", "High-ticket", "Lifetime", "Bonus / complimentary"] as const;
 /** Old tier names: Tier is no longer edited (Pub type replaced it); the stored value is a fallback for records with no Publications record. */
 export const LEGACY_TIERS: Record<string, (typeof PUBLICATION_TIERS)[number]> = { "Free / lead gen": "Free" };
-export const FREQUENCIES = ["Daily", "Weekdays", "Several times a week", "Weekly", "Every two weeks", "Monthly", "Quarterly", "As needed"] as const;
 
 export const EDITOR_STATUSES = ["active", "inactive"] as const;
 /** pubsetup_editors.source of an editor made from a Publications registry guru (null = made by staff). */
@@ -107,7 +106,7 @@ export const PUBLICATION_FIELDS: readonly FieldDef[] = [
   // Type was replaced by the brand's own categories (pub_type is kept for the internal funnel rule).
   { key: "categoryId", label: "Category", kind: "category", group: "Basics", internal: true, hint: "Websites list publications by category. Manage the list under Categories." },
   // Tier was replaced by the Publications record's Pub type (Edit page; features/publication-types/setup-type.ts).
-  { key: "frequency", label: "Frequency", kind: "select", group: "Basics", options: FREQUENCIES },
+  // Frequency is no longer typed here: it comes from the publishing schedule (Publication Setup → the record → Publishing schedule).
   { key: "status", label: "Status", kind: "select", group: "Basics", required: true, options: PUBLICATION_STATUSES },
   { key: "launchDate", label: "Launch date", kind: "date", group: "Basics" },
   { key: "color", label: "Calendar color", kind: "color", group: "Basics", required: true },
