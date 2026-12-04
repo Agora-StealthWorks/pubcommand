@@ -1,7 +1,7 @@
 import { aiConfigured } from "@pubcommand/ai";
 import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { buildSiteUrl } from "@pubcommand/core";
 import { rootDomain } from "@/lib/auth";
@@ -16,6 +16,7 @@ import { PublisherPickerForm } from "@/features/intel/publisher-picker";
 import { entitiesFor } from "@/features/intel/registry";
 import { AiMissingNotice, EntityChips, ExtractionState, ExtractionView, LandingCard, TypeBadge, VideoStatusBadge, formatDate } from "@/features/intel/ui";
 import { loadVideo, videoHome } from "@/features/intel/video-data";
+import { shouldSwitchBrandForVideo, videoBrandId } from "@/features/intel/video-brand";
 import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, videoPromoName, type VideoStep } from "../../../../../../../../../../modules/intel/index";
@@ -28,7 +29,8 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
   const access = await intelAccess("read", slug, "vidripper");
   if (!access.ok) return <Denied title={access.error} />;
   // The admin console (platform staff) opens any organization's video where it lives; another organization's video is
-  // read-only here (its changes are made in that organization). Organization sites open only their own brand's videos.
+  // read-only here (its changes are made in that organization). Organization sites open their current brand's videos; a
+  // video of another of their brands switches to that brand first (vidripper/[videoId]/brand).
   const inConsole = await isConsoleScope(access.scope);
   const home = await videoHome(access.scope, inConsole, videoId);
   if (!home) notFound();
@@ -36,7 +38,14 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
     ? access.scope
     : { ...access.scope, organizationId: home.organizationId, canWrite: false, brand: { ...access.scope.brand, id: home.brandId, name: home.brandName ?? "its brand" } };
   const video = await loadVideo(home.organizationId, home.brandId, videoId, { console: inConsole });
-  if (!video) notFound();
+  if (!video) {
+    // An organization site opens the current brand's captures only. A capture of another brand of this organization
+    // (often one the extension placed by creative code) switches to that brand first, instead of "Page not found";
+    // the route checks the person may use that brand. Right after a switch (?switched=1) it never goes back (no loop).
+    const existsInOrganization = !inConsole && home.own && Boolean(await videoBrandId(home.organizationId, videoId));
+    if (shouldSwitchBrandForVideo({ inConsole, existsInOrganization, switched: search.switched === "1" })) redirect(`/vidripper/${videoId}/brand`);
+    notFound();
+  }
   const request = await currentRequest();
   const ownerLink =
     !home.own && home.organizationSlug
