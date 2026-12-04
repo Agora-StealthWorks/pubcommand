@@ -1,6 +1,6 @@
 # 2026-12-05: Calendar sync (step 8 of the Calendar redo)
 
-**Shipped (PR, not merged by the builder):** Calendar → Sync (`/editorial/sync`) and the **⟳ Sync** button on the
+**Shipped:** https://github.com/Agora-StealthWorks/pubcommand/pull/173 (not merged by the builder). Calendar → Sync (`/editorial/sync`) and the **⟳ Sync** button on the
 Calendar view.
 
 - Private subscribe (ICS) links per person, one brand or all brands (`calendar_feed_tokens`, SHA-256 hash only,
