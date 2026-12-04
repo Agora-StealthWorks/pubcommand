@@ -271,10 +271,10 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   from `/editorial/promos/<id>/drafts/<draftId>/file`. **Open** shows the draft page (copy, analysis, download).
   **Remove a draft** is a soft delete (`assertAgentMay("delete", "editorial")`); the draft that went live stays.
   Audited `promo_draft.created`, `promo_draft.deleted`; each also goes into the project history.
-- **Analyze** (per draft) and **Analyze newest draft**: the Promo Analyzer's own model reads the cleaned draft (its
+- **Analyze newest draft** (and **Analyze** on an older draft not yet analyzed): the Promo Analyzer's own model reads the cleaned draft (its
   blind readers, two runs each of the full reading, second reading and opening, no web search) and `scorePromo`
   scores the copy alone. The card shows the copy score out of 100 (its percentile among training promos of the same
-  type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof & close, Flow) and, on the draft
+  type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof, Close, Flow) and, on the draft
   page, what works, what to work on and the parts of the score. Each draft shows the change since the previous
   analyzed draft (score and the factors that moved). The run starts after the click and takes a few minutes; the
   card refreshes while it runs. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never

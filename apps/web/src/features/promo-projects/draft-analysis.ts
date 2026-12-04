@@ -18,14 +18,21 @@ import type { CopyFactor } from "../promo-model/view-types";
  * the result is stored only on the draft (promo_drafts.analysis). The Brain never sees it.
  */
 
-export type DraftGroupKey = "idea" | "lead" | "proof_offer_close" | "construction";
+export type DraftGroupKey = "idea" | "lead" | "proof" | "close" | "construction";
 
-export const DRAFT_GROUPS: { key: DraftGroupKey; label: string; from: CopyFactor["group"][] }[] = [
+/** The proof questions of the Promo Analyzer's "proof, offer and close" group; the rest of that group is the close. */
+const PROOF_KEYS = new Set(["r1.proof_amount", "r1.proof_variety", "r1.proof_adjacent", "r1.track_record", "r1.testimonials", "r2.x_win_count_guarantee"]);
+
+export const DRAFT_GROUPS: { key: DraftGroupKey; label: string; from: CopyFactor["group"][]; only?: (key: string) => boolean }[] = [
   { key: "idea", label: "Big idea", from: ["idea"] },
   { key: "lead", label: "Lead", from: ["opening", "lead"] },
-  { key: "proof_offer_close", label: "Proof & close", from: ["proof_offer_close"] },
+  { key: "proof", label: "Proof", from: ["proof_offer_close"], only: (k) => PROOF_KEYS.has(k) },
+  { key: "close", label: "Close", from: ["proof_offer_close"], only: (k) => !PROOF_KEYS.has(k) },
   { key: "construction", label: "Flow", from: ["construction"] },
 ];
+
+/** The group scores shown next to a draft on the project page (the draft page shows them all). */
+export const ROW_GROUPS: readonly DraftGroupKey[] = ["idea", "lead", "proof", "close"];
 
 export type DraftAnalysis = {
   version: 1;
@@ -99,7 +106,7 @@ export function summarizeDraft(input: {
     labels[f.key] = f.label;
   }
   const groups = DRAFT_GROUPS.map((g) => {
-    const values = factors.filter((f) => g.from.includes(f.group)).map(level).filter((v): v is number => v !== null);
+    const values = factors.filter((f) => g.from.includes(f.group) && (!g.only || g.only(f.key))).map(level).filter((v): v is number => v !== null);
     return { key: g.key, label: g.label, score: values.length ? Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) : null };
   });
   return {

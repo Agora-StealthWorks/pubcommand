@@ -150,9 +150,9 @@ A promo that starts from a copy platform gets its project by itself when the pla
 
 ## Get a score for a draft
 
-1. In **Drafts**, click **Analyze** next to a draft (or **Analyze newest draft**).
+1. In **Drafts**, click **Analyze newest draft** (older drafts have their own **Analyze** button).
    *You'll see:* "Analyzing…". It takes a few minutes. The card updates by itself.
-2. When it's done you see a score out of 100 and scores out of 10 for **Big idea**, **Lead**, **Proof & close** and **Flow**.
+2. When it's done you see a score out of 100 and scores out of 10 for **Big idea**, **Lead**, **Proof** and **Close** (the draft page also shows **Flow**).
 3. Under each draft you see what changed since the previous draft (for example "+6, Lead better").
 4. Click **Open** to see what works and what to work on.
 

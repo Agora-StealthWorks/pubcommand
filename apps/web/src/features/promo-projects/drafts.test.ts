@@ -99,7 +99,7 @@ describe("promo project drafts", () => {
     const [d2, d1] = await listDrafts(ids.org, projectId);
     expect(d1!.analysis!.score).toBeGreaterThanOrEqual(0);
     expect(d2!.analysis!.score).toBeLessThanOrEqual(100);
-    expect(d2!.analysis!.groups.map((g) => g.label)).toEqual(["Big idea", "Lead", "Proof & close", "Flow"]);
+    expect(d2!.analysis!.groups.map((g) => g.label)).toEqual(["Big idea", "Lead", "Proof", "Close", "Flow"]);
     expect(d2!.change).not.toBeNull();
     expect(d2!.change!.score).toBe(d2!.analysis!.score - d1!.analysis!.score);
     expect(d1!.change).toBeNull();

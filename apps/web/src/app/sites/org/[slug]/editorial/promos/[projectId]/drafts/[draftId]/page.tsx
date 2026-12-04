@@ -72,13 +72,11 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
               <span className={`inline-flex h-12 min-w-14 items-center justify-center rounded-lg px-3 text-2xl font-bold tabular-nums ${scoreTone(analysis.score)}`}>{analysis.score}</span>
               <div>
                 <p className="font-semibold">Copy score {analysis.score} out of 100 · {BAND[analysis.band] ?? analysis.band}</p>
-                <p className="text-muted">
-                  Read as a {analysis.bucket === "back_end" ? "back-end" : "front-end"} promo by the Promo Analyzer&apos;s readers.{analysis.bucketNote ? ` ${analysis.bucketNote}` : ""}
-                </p>
+                <p className="text-muted">{analysis.bucketNote ?? `Read as a ${analysis.bucket === "back_end" ? "back-end" : "front-end"} promo.`}</p>
               </div>
             </div>
             {change && older ? <ChangeLine change={change} previous={older.label} /> : null}
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               {analysis.groups.map((g) => (
                 <div key={g.key} className="rounded-lg border border-line p-2">
                   <dt className="text-xs text-muted">{g.label}</dt>
@@ -96,10 +94,13 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
                 <ul className="mt-1 list-disc pl-5">{analysis.workOn.length ? analysis.workOn.map((s) => <li key={s}>{s}</li>) : <li className="text-muted">Nothing stands out.</li>}</ul>
               </div>
             </div>
-            <p className="text-xs text-muted">
-              Parts of the score (out of 100): full reading {analysis.parts.full} · second reading {analysis.parts.second} · opening {analysis.parts.opening} · style {analysis.parts.traits}. The analysis stays with this draft: it is not
-              in the Promo Analyzer or the Brain.
-            </p>
+            <details className="text-xs text-muted">
+              <summary className="cursor-pointer">How the score is worked out</summary>
+              <p className="mt-1">
+                The Promo Analyzer&apos;s readers read the draft, and the score compares it with past promos of the same type (out of 100): full reading {analysis.parts.full} · second reading {analysis.parts.second} · opening{" "}
+                {analysis.parts.opening} · style {analysis.parts.traits}. The analysis stays with this draft: it is not in the Promo Analyzer or the Brain.
+              </p>
+            </details>
           </div>
         ) : (
           <p className="text-sm text-muted">

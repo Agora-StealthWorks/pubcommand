@@ -2,7 +2,7 @@ import { Button } from "@pubcommand/ui";
 import { AutoRefresh } from "../promos/auto-refresh";
 import { LinkButton, Section } from "../calendar/ui";
 import { analyzeDraftAction, goLiveAction, removeDraftAction, uploadDraftAction } from "./draft-actions";
-import type { DraftAnalysis, DraftChange } from "./draft-analysis";
+import { ROW_GROUPS, type DraftAnalysis, type DraftChange } from "./draft-analysis";
 import { lockedLine } from "./draft-access";
 import type { DraftRow } from "./drafts";
 
@@ -15,9 +15,20 @@ function signed(n: number): string {
   return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0";
 }
 
+/** Big idea, Lead, Proof and Close out of 10 (analyses made before Proof and Close were split show what they have). */
 export function GroupLine({ analysis }: { analysis: DraftAnalysis }) {
-  const parts = analysis.groups.filter((g) => g.score !== null).map((g) => `${g.label} ${g.score}`);
-  return <span className="text-xs leading-5 text-muted">{parts.join(" · ")}</span>;
+  const shown = analysis.groups.some((g) => (ROW_GROUPS as readonly string[]).includes(g.key)) ? analysis.groups.filter((g) => (ROW_GROUPS as readonly string[]).includes(g.key)) : analysis.groups;
+  const parts = shown.filter((g) => g.score !== null).map((g) => `${g.label} ${g.score}`);
+  const lines = parts.reduce<string[][]>((acc, part, i) => (i % 2 ? (acc[acc.length - 1]!.push(part), acc) : [...acc, [part]]), []);
+  return (
+    <span className="text-xs leading-5 text-muted">
+      {lines.map((line) => (
+        <span key={line[0]} className="block whitespace-nowrap">
+          {line.join(" · ")}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function ChangeLine({ change, previous }: { change: DraftChange; previous: string }) {
@@ -53,8 +64,10 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
     return (
       <div id="drafts">
         <Section title="Drafts" action={badge}>
-          {count ? <p className="mb-2 text-sm text-muted">{count === 1 ? "1 draft so far." : `${count} drafts so far.`}</p> : null}
-          <p className="rounded-lg border border-[#c7d7fe] bg-[#eef4ff] px-4 py-5 text-center text-sm text-[#1e3a8a]">🔒 {lockedLine(opensAt)}</p>
+          <p className="rounded-lg border border-[#c7d7fe] bg-[#eef4ff] px-4 py-5 text-center text-sm text-[#1e3a8a]">
+            🔒 {count ? (count === 1 ? "1 draft so far. " : `${count} drafts so far. `) : null}
+            {lockedLine(opensAt)}
+          </p>
         </Section>
       </div>
     );
@@ -69,8 +82,8 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
             {drafts.map((d, i) => {
               const previous = drafts.slice(i + 1).find((x) => x.analysis)?.label ?? "the previous draft";
               return (
-                <li key={d.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                  <div className="min-w-0 flex-1 text-sm">
+                <li key={d.id} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 py-3">
+                  <div className="w-full min-w-0 text-sm sm:w-auto sm:flex-1">
                     <p className="break-words [overflow-wrap:anywhere]">
                       <b>{d.label}</b> · uploaded by {name(d.createdById)} · {when(d.createdAt)}
                       {d.live ? <span className="ml-2 rounded-full bg-[#ecfdf3] px-2 py-0.5 text-xs font-semibold text-[#067647]">Live copy</span> : null}
@@ -85,6 +98,7 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
                         Analyzing… <AutoRefresh everyMs={8000} />
                       </p>
                     ) : null}
+                    {d.analysisStatus === "none" && !d.analysis ? <p className="text-xs text-muted">Not analyzed yet.</p> : null}
                     {d.analysisStatus === "failed" ? <p className="text-xs text-[#b42318]">The analysis did not finish: {d.analysisError ?? "try again"}</p> : null}
                   </div>
                   <div className="flex items-center gap-2">
@@ -93,15 +107,13 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
                         <span className={`inline-flex h-9 min-w-11 items-center justify-center rounded-md px-2 text-base font-bold tabular-nums ${scoreTone(d.analysis.score)}`} title="Copy score out of 100">
                           {d.analysis.score}
                         </span>
-                        <span className="hidden max-w-36 sm:block">
-                          <GroupLine analysis={d.analysis} />
-                        </span>
+                        <GroupLine analysis={d.analysis} />
                       </>
-                    ) : canWrite && d.analysisStatus !== "queued" && d.analysisStatus !== "running" ? (
+                    ) : canWrite && i > 0 && d.analysisStatus !== "queued" && d.analysisStatus !== "running" ? (
                       <form action={analyzeDraftAction}>
                         <input type="hidden" name="projectId" value={projectId} />
                         <input type="hidden" name="draftId" value={d.id} />
-                        <Button type="submit" variant="ghost" size="sm">
+                        <Button type="submit" variant="secondary">
                           Analyze
                         </Button>
                       </form>
@@ -148,7 +160,7 @@ export function DraftsSection({ projectId, lifecycle, canSee, canWrite, drafts, 
                 <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-[#067647] bg-white px-3 text-sm font-semibold text-[#067647] hover:bg-[#ecfdf3]">Go Live…</summary>
                 <form action={goLiveAction} className="mt-2 space-y-2 rounded-lg border border-line bg-canvas p-3 text-sm sm:w-[28rem]">
                   <input type="hidden" name="projectId" value={projectId} />
-                  <p>The promo becomes live with the draft you pick: everyone in the organization sees it, the Promo Analyzer has it, the Brain learns it, and the project moves to the launch stage.</p>
+                  <p>The promo goes live with the draft you pick: everyone in the organization can read it, and the project moves to the launch stage.</p>
                   <select name="draftId" aria-label="Draft to publish" className="pc-control w-full" defaultValue={drafts[0]!.id}>
                     {drafts.map((d) => (
                       <option key={d.id} value={d.id}>

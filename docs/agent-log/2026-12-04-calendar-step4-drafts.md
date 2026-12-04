@@ -12,7 +12,7 @@
 - Agent tools `promo_drafts_list`, `promo_draft_get`, `promo_draft_analyze`, `promo_go_live`.
 
 **Open:** agents cannot upload drafts; the console shows draft text but no file download; each analysis costs six
-reader calls; the card groups Proof and Close into one score (the mockup had them apart).
+reader calls. (Proof and Close are now separate scores, as in the mockup.)
 
 **Lesson:** main squashed the step 3 branch this work was built on, so `git merge origin/main` conflicted in every
 shared file although the trees were the same. Check `git diff <base> origin/main` first: when it is empty, keep your
