@@ -33,8 +33,6 @@ export async function syncPostToCalendar(input: { organizationId: string; postId
     mailDate: new Date(`${zonedDayKey(post.publishAt, timeZone)}T00:00:00Z`),
     title: post.title,
     status,
-    // A post is an Issue on the Calendar (its type); the medium is in the notes.
-    issueType: "issue",
     tickers: parseTickers(post.tickers),
     notes: [`${site.medium} Mini-Blog post on ${site.name}, publishes ${when}.`, post.category ? `Category: ${post.category}.` : "", excerpt(stripContentAd(post.bodyHtml), 240)].filter(Boolean).join(" ").trim(),
     websiteLink: input.publicUrl,
@@ -60,7 +58,8 @@ export async function syncPostToCalendar(input: { organizationId: string; postId
     }
   }
   const issue = await db.calendarIssue.create({
-    data: { organizationId: input.organizationId, brandId: site.brandId, ...data, createdById: input.actorId },
+    // A new post is an Issue on the Calendar (its type; the medium is in the notes). Updates keep the type people set.
+    data: { organizationId: input.organizationId, brandId: site.brandId, ...data, issueType: "issue", createdById: input.actorId },
     select: { id: true },
   });
   await db.textPost.updateMany({ where: { id: post.id }, data: { calendarIssueId: issue.id } });

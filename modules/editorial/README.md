@@ -364,7 +364,7 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   (Issue, Update or Livestream; fixed to the slot's type when opened from a slot), writer (the usual writer first; the server accepts only this brand's editors), topic
   (optional: "Topic TBD" until set) and notes.
   Create issue saves through `createIssueRecord` (status Planned, audit `calendar.issue.created`, Brain note as for any
-  issue). "+ Plan an issue" opens it for any publication and date; "+ Another issue" adds a second issue to a day.
+  issue). "+ Plan an item" opens it for any publication, date and type; "+ Another item" adds a second item to a day (its type starts as the day's last item's type).
 - **Live events:** calendar events whose type is Editorial event or contains "fulfil" (Paid fulfillment) show in a
   smaller, green row at the top of each week.
 - Filters: 1, 2, 4 or 8 weeks from a Monday (default this week and next), publication, only unplanned, live events on

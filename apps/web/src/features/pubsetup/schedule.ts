@@ -1,4 +1,4 @@
-import { appendOrgAudit, tenantDb, Prisma } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, Prisma } from "@pubcommand/db";
 import { ITEM_CATEGORY_LABELS, parseItemCategory, type ItemCategory } from "../../../../../modules/editorial/categories";
 import { frequencyLabel, hasSlots, parseSchedules, scheduleFromForm, scheduleSummary, schedulesJson, type FormLike } from "../../../../../modules/editorial/schedule";
 import { linkedEditorIds, scheduleRefresh, type PubsetupScope } from "./records";
@@ -44,19 +44,29 @@ export async function savePublicationSchedule(
     }
   }
 
-  const before = parseSchedules(pub.publishingSchedule);
-  // "Not scheduled" for an Update or Livestream removes it; the Issue schedule keeps "No schedule" (and its note,
-  // where an old free-text frequency lands).
-  const keep = category === "issue" || schedule.kind !== "none" || Boolean(schedule.note);
-  const all = { ...before, [category]: keep ? schedule : null };
-  const json = schedulesJson(all);
-  // A schedule with no slots ("No schedule") keeps the frequency text unless that text came from a schedule that had
-  // slots (then it no longer says anything true), so the old typed text is never lost by saving "No schedule" again.
-  const frequency = category === "issue" ? (frequencyLabel(schedule) ?? (hasSlots(before.issue) ? null : pub.frequency)) : pub.frequency;
-  await db.calendarPublication.updateMany({
-    where: { id: pub.id },
-    data: { publishingSchedule: json ? (JSON.parse(JSON.stringify(json)) as Prisma.InputJsonValue) : Prisma.DbNull, scheduleWriterId, frequency, updatedById: scope.actorId },
+  // Lock the row and read the schedules again inside one transaction, so two people saving different categories at
+  // the same time never overwrite each other's part.
+  const saved = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM calendar_publications WHERE id = ${pub.id}::uuid AND organization_id = ${scope.organizationId}::uuid FOR UPDATE`;
+    const current = await tx.calendarPublication.findFirst({ where: { id: pub.id, organizationId: scope.organizationId }, select: { frequency: true, publishingSchedule: true } });
+    if (!current) return null;
+    const before = parseSchedules(current.publishingSchedule);
+    // "Not scheduled" for an Update or Livestream removes it; the Issue schedule keeps "No schedule" (and its note,
+    // where an old free-text frequency lands).
+    const keep = category === "issue" || schedule.kind !== "none" || Boolean(schedule.note);
+    const all = { ...before, [category]: keep ? schedule : null };
+    const json = schedulesJson(all);
+    // A schedule with no slots ("No schedule") keeps the frequency text unless that text came from a schedule that had
+    // slots (then it no longer says anything true), so the old typed text is never lost by saving "No schedule" again.
+    const frequency = category === "issue" ? (frequencyLabel(schedule) ?? (hasSlots(before.issue) ? null : current.frequency)) : current.frequency;
+    await tx.calendarPublication.updateMany({
+      where: { id: pub.id, organizationId: scope.organizationId },
+      data: { publishingSchedule: json ? (JSON.parse(JSON.stringify(json)) as Prisma.InputJsonValue) : Prisma.DbNull, scheduleWriterId, frequency, updatedById: scope.actorId },
+    });
+    return { keep };
   });
+  if (!saved) return { ok: false, error: "That publication no longer exists.", notFound: true };
+  const { keep } = saved;
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "pubsetup.publication.schedule_updated",

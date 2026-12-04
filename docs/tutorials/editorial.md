@@ -104,7 +104,7 @@ The **Planner** shows every issue your publications are due to send, from their 
 
 **No issue that day?** Click **+ Plan** in the box, then **Skip this date**. The box shows **Skipped**. Click **Add reason** on it to note why (optional), or **Undo** to bring the slot back.
 
-**A second issue on the same day** (for example a bonus): click **+ Another issue** under that day's issue.
+**A second item on the same day** (for example a bonus): click **+ Another item** under that day's item. It starts as the same type as the item above it; change the **Type** if you need to.
 
 **Updates and livestreams have their own boxes.** If a publication has an Update or Livestream schedule, those days get their own boxes, marked **Update** or **Livestream**. Only an update fills an Update box, and only a livestream fills a Livestream box. Skipping one does not skip the others.
 

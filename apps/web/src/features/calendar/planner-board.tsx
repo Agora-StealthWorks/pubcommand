@@ -273,7 +273,7 @@ export function PlannerBoard({
                               <Entry key={i} entry={entry} writable={writable} onPlan={(extra, category) => setTarget({ publicationId: p.id, date: d, fromSlot: true, extra, category })} />
                             ))}
                             {writable && !filters.open && (row.cells[d] ?? []).some((e) => e.kind === "issue") ? (
-                              <button type="button" onClick={() => setTarget({ publicationId: p.id, date: d, fromSlot: false, extra: true, category: "issue" })} className="w-full rounded-md px-2 py-1 text-left text-xs font-semibold text-accent hover:bg-canvas focus:opacity-100 md:opacity-0 md:group-hover:opacity-100">
+                              <button type="button" onClick={() => setTarget({ publicationId: p.id, date: d, fromSlot: false, extra: true, category: lastCategory(row.cells[d]) })} className="w-full rounded-md px-2 py-1 text-left text-xs font-semibold text-accent hover:bg-canvas focus:opacity-100 md:opacity-0 md:group-hover:opacity-100">
                                 + Another item
                               </button>
                             ) : null}
@@ -323,6 +323,18 @@ function Count({ n, label, dot }: { n: number; label: string; dot?: string }) {
 }
 
 /** The category's small label (Issue, Update, Livestream). */
+/** "Update · " / "Livestream · "; nothing for an Issue, so an issue-only publication stays plain. */
+function categoryPrefix(category: ItemCategory): string {
+  return category === "issue" ? "" : `${ITEM_CATEGORY_LABELS[category]} · `;
+}
+
+/** "+ Another item" starts as the type of the day's last item. */
+function lastCategory(entries: PlannerEntry[] | undefined): ItemCategory {
+  const items = (entries ?? []).filter((e) => e.kind === "issue");
+  const last = items[items.length - 1];
+  return last && last.kind === "issue" ? last.issue.category : "issue";
+}
+
 function CategoryTag({ category }: { category: ItemCategory }) {
   return <span className={`rounded px-1.5 text-[10px] font-semibold ${ITEM_CATEGORY_BADGE[category]}`}>{ITEM_CATEGORY_LABELS[category]}</span>;
 }
@@ -336,7 +348,7 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
       <Link href={`/editorial/issues/${issue.id}`} className={`block rounded-md border border-line border-l-[3px] px-2 py-1.5 hover:shadow-sm ${style.card}`}>
         <span className="flex flex-wrap items-center gap-1">
           <span className={`rounded px-1.5 text-[10px] font-bold uppercase tracking-wide ${style.badge}`}>{status === "published" ? "✓ " : ""}{SLOT_STATUS_LABELS[status]}</span>
-          <CategoryTag category={issue.category} />
+          {issue.category !== "issue" ? <CategoryTag category={issue.category} /> : null}
           {entry.extra ? <span className="rounded bg-[#fef0c7] px-1.5 text-[10px] font-semibold text-[#93370d]">Extra</span> : null}
         </span>
         {issue.writer && status !== "published" ? <span className="mt-0.5 block text-xs text-muted">{issue.writer}</span> : null}
@@ -348,7 +360,7 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
   if (entry.kind === "open" && entry.past) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-1 rounded-md border border-dashed border-line px-2 py-1 text-[11px] text-muted">
-        <span>{ITEM_CATEGORY_LABELS[entry.category]} · not planned</span>
+        <span>{entry.category === "issue" ? "Not planned" : `${ITEM_CATEGORY_LABELS[entry.category]} · not planned`}</span>
         {writable ? (
           <button type="button" onClick={() => onPlan(false, entry.category)} className="inline-flex min-h-8 items-center px-1 font-semibold text-accent hover:underline">
             + Plan
@@ -362,7 +374,7 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
     return (
       <div className={`rounded-md border border-dashed px-2 py-2 text-center ${faint ? "border-line text-muted" : "border-[#98a2b3]"}`}>
         <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">
-          {ITEM_CATEGORY_LABELS[entry.category]} · {entry.beyondHorizon ? "Open later" : "Unplanned"}
+          {categoryPrefix(entry.category)}{entry.beyondHorizon ? "Open later" : "Unplanned"}
         </span>
         {entry.movedFrom ? <span className="block text-[10px] text-muted">moved from {fmtDay(entry.movedFrom)} (holiday)</span> : null}
         {writable ? (
@@ -377,7 +389,7 @@ function Entry({ entry, writable, onPlan }: { entry: PlannerEntry; writable: boo
   return (
     <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
       <span className="block font-semibold">
-        {entry.category === "issue" ? "" : `${ITEM_CATEGORY_LABELS[entry.category]} · `}
+        {categoryPrefix(entry.category)}
         {entry.movedTo ? `Holiday: moved to ${dayLabel(entry.movedTo)}` : "Skipped – holiday"}
       </span>
     </div>
@@ -389,7 +401,7 @@ function SkippedCell({ skip, writable }: { skip: { id: string; category: ItemCat
   const [editing, setEditing] = useState(false);
   return (
     <div className="rounded-md border border-[#fedf89] bg-[repeating-linear-gradient(135deg,#fffaeb_0_6px,#fef0c7_6px_12px)] px-2 py-2 text-center text-xs text-[#93370d]">
-      <span className="block font-semibold">{ITEM_CATEGORY_LABELS[skip.category]} skipped</span>
+      <span className="block font-semibold">{skip.category === "issue" ? "Skipped" : `${ITEM_CATEGORY_LABELS[skip.category]} skipped`}</span>
       {editing && writable ? (
         <form
           action={async (formData) => {
