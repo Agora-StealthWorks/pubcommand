@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { TableScroll } from "@/components/table-scroll";
 import { Flash } from "@/components/ui";
 import { createAgentWithKey } from "@/features/agents/actions";
+import { SWITCHED_OFF_STATUS } from "@/features/agents/kill-switch";
 import { AgentKeyForm } from "@/features/agents/key-form";
 import { MCP_NAME } from "@/features/agents/mcp-brand";
 import { rootDomain } from "@/lib/auth";
@@ -26,7 +27,7 @@ export default async function AgentsPage({ params, searchParams }: { params: Pro
   const owners = await rawPrisma().user.findMany({ where: { id: { in: [...new Set(agents.map((agent) => agent.ownerUserId))] } }, select: { id: true, name: true, email: true } });
   const ownerName = new Map(owners.map((owner) => [owner.id, owner.name || owner.email]));
   const day = new Date(Date.now() - 86_400_000);
-  const counts = await Promise.all(agents.map((agent) => db.aiAgentCall.count({ where: { agentId: agent.id, createdAt: { gte: day } } })));
+  const counts = await Promise.all(agents.map((agent) => db.aiAgentCall.count({ where: { agentId: agent.id, createdAt: { gte: day }, status: { not: SWITCHED_OFF_STATUS } } })));
   // One address for every organization: a key or a login says which organization (used by GrokBot).
   const appMcpUrl = buildSiteUrl({ rootDomain: rootDomain(), requestHost: ctx.request.host, site: { kind: "app" }, pathname: "/api/mcp" });
 

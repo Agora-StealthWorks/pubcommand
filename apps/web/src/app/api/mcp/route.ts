@@ -1,7 +1,9 @@
-import { agentHostOrigin, authenticateAgent, logAgentCall, type AgentContext } from "@/features/agents/context";
-import { RPC, handleMessage, serverInfoFor, toolContent, type JsonRpcResponse } from "@/features/agents/mcp";
+import { agentHostOrigin, authenticateAgent, logAgentCall } from "@/features/agents/context";
+import { SWITCHED_OFF_STATUS, SWITCHED_OFF_TOOL, switchedOffLogAllowed } from "@/features/agents/kill-switch";
+import { RPC, handleMessage, serverInfoFor, type JsonRpcResponse } from "@/features/agents/mcp";
+import { runAgentTool } from "@/features/agents/mcp-call";
 import { mcpPublicLinks } from "@/features/agents/mcp-brand";
-import { ToolError, findTool, toolsFor } from "@/features/agents/tools";
+import { toolsFor } from "@/features/agents/tools";
 import { rootDomain } from "@/lib/auth";
 import { withBufferedBody } from "@/lib/buffered-body";
 import { currentRequest } from "@/lib/request";
@@ -27,28 +29,15 @@ async function unauthorized(error: string, status: number) {
   return json(status, { jsonrpc: "2.0", id: null, error: { code: RPC.invalidRequest, message: error } }, challenge);
 }
 
-async function callTool(ctx: AgentContext, name: string, args: Record<string, unknown>) {
-  const tool = findTool(ctx, name);
-  if (!tool) return null;
-  const started = performance.now();
-  try {
-    const result = await tool.run(ctx, args);
-    await logAgentCall({ organizationId: ctx.organization.id, agentId: ctx.agent.id, tool: name, status: "ok", targetType: result.targetType, targetId: result.targetId, durationMs: performance.now() - started });
-    return toolContent(result.data, false, result.images);
-  } catch (error) {
-    const known = error instanceof ToolError;
-    if (!known) console.error("[agents] tool failed", name, error);
-    const message = known ? error.message : "Something went wrong on PubCommand's side. Try again.";
-    await logAgentCall({ organizationId: ctx.organization.id, agentId: ctx.agent.id, tool: name, status: known && /permission/i.test(message) ? "denied" : "error", message, durationMs: performance.now() - started });
-    return toolContent(message, true);
-  }
-}
-
 async function handlePost(request: Request) {
   const auth = await authenticateAgent(request);
   if (!auth.ok) {
     if (auth.status === 429 && auth.agentId && auth.organizationId) {
       await logAgentCall({ organizationId: auth.organizationId, agentId: auth.agentId, tool: "(rate limited)", status: "rate_limited", durationMs: 0 });
+    }
+    // Refused by the emergency off switch: logged (at most 30 a minute per agent) so the MCP Advisor can count them.
+    if (auth.switchedOff && auth.agentId && auth.organizationId && (await switchedOffLogAllowed(auth.organizationId, auth.agentId))) {
+      await logAgentCall({ organizationId: auth.organizationId, agentId: auth.agentId, tool: SWITCHED_OFF_TOOL, status: SWITCHED_OFF_STATUS, message: auth.error, durationMs: 0 });
     }
     return unauthorized(auth.error, auth.status);
   }
@@ -63,7 +52,8 @@ async function handlePost(request: Request) {
   }
   // Name, website and icons (absolute addresses on this deployment's root) for initialize.
   const serverInfo = serverInfoFor(mcpPublicLinks({ rootDomain: rootDomain(), requestHost: (await currentRequest()).host }));
-  const handlers = { listTools: () => toolsFor(ctx), callTool: (name: string, args: Record<string, unknown>) => callTool(ctx, name, args), serverInfo };
+  // Each tools/call re-reads the emergency off switch (runAgentTool), so a batch stops once it is switched off.
+  const handlers = { listTools: () => toolsFor(ctx), callTool: (name: string, args: Record<string, unknown>) => runAgentTool(ctx, name, args), serverInfo };
   if (Array.isArray(body)) {
     if (body.length === 0 || body.length > 20) return json(400, { jsonrpc: "2.0", id: null, error: { code: RPC.invalidRequest, message: "Send 1 to 20 messages." } });
     const replies: JsonRpcResponse[] = [];

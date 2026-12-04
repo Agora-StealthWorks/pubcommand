@@ -4,6 +4,7 @@ import { Prisma, platformTx, rawPrisma } from "@pubcommand/db";
 import { rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import type { AgentContext } from "./context";
+import { SWITCHED_OFF_STATUS } from "./kill-switch";
 import { ToolError, UUID, limit, str, type Tool } from "./tool-kit";
 
 /**
@@ -318,7 +319,7 @@ export const PLATFORM_AUDIT_TOOLS: Tool[] = [
           SELECT EXTRACT(EPOCH FROM now() - query_start)::float AS seconds, state, left(query, 200) AS query
           FROM pg_stat_activity WHERE datname = current_database() AND state <> 'idle' AND query_start < now() - interval '30 seconds' ORDER BY query_start LIMIT 5`,
         db.jobRun.groupBy({ by: ["job", "status"], where: { startedAt: { gte: since } }, _count: { _all: true }, _avg: { durationMs: true }, _max: { durationMs: true } }),
-        platformTx((tx) => tx.aiAgentCall.groupBy({ by: ["tool"], where: { createdAt: { gte: new Date(Date.now() - DAY) } }, _count: { _all: true }, _avg: { durationMs: true }, _max: { durationMs: true } })),
+        platformTx((tx) => tx.aiAgentCall.groupBy({ by: ["tool"], where: { createdAt: { gte: new Date(Date.now() - DAY) }, status: { not: SWITCHED_OFF_STATUS } }, _count: { _all: true }, _avg: { durationMs: true }, _max: { durationMs: true } })),
       ]);
       let topStatements: unknown = "pg_stat_statements is not enabled on this database.";
       try {

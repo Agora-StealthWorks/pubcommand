@@ -72,6 +72,21 @@ You need the right to manage AI agents (an organization admin right).
 4. **Add an agent for someone else**: on the **Agents** tab, use **Advanced: with an API key** and pick the owner and starting level. When you connect an assistant yourself, the sign-in screen also lets you pick its starting level.
 5. **Publishing**: open **AI Agents MCP → Settings** and turn **Allow publishing by AI agents** on or off. When it is off, anything an agent publishes waits in **AI Agents MCP → Approvals** for a person.
 
+## For admins: switch off all AI agents in an emergency
+
+If an agent is doing something it should not, you can stop every AI agent in your organization at once. You need the right to manage AI agents.
+
+1. Open **AI Agents MCP → Settings**.
+2. In **Emergency off**, write why under **Why are you switching it off?** The reason is kept in the audit log, so don't include names or email addresses.
+3. Tick the box to confirm, then click **Switch off all AI agents**.
+   *You'll see:* a red banner on every AI Agents MCP page saying when and why agents were switched off (admins who manage AI agents also see who did it). Every agent is refused straight away, nobody can connect a new one and no new keys can be made.
+4. When it is safe again, open **AI Agents MCP → Settings** and click **Switch back on**.
+   *You'll see:* "AI agents are switched back on". Every agent works again at once.
+
+Nothing is deleted: agents, keys and connections stay, so nobody has to reconnect. To stop just one agent, pause it on its page instead.
+
+If the card says **Switched off by PubCommand**, PubCommand has switched agents off for a while. They come back on when PubCommand switches them on.
+
 Agents set up before levels existed kept exactly the access they had. They show as **Custom (kept from role …)**. On the agent's page you can click **Switch to this level** to give it a level, or **Edit custom access** to fine-tune it.
 
 In **Settings → Users**, agents show their level. Their access is changed only in AI Agents MCP (click **Manage in AI Agents MCP**).
@@ -102,6 +117,6 @@ Try asking: "Add Thursday's issue of XAI to the calendar", "How much did our lis
 | --- | --- |
 | The agent says it has no access | Its level doesn't allow that. Open the agent to see what it **Can** do, then ask for more access. |
 | Who decides my request? | An admin of your organization who manages AI agents. They see it under **AI Agents MCP → Requests**. |
-| The agent stopped working | Its owner may have left the organization, or the agent was paused. Ask your admin. |
+| The agent stopped working | Its owner may have left the organization, the agent was paused, or AI agents were switched off (a red banner shows in AI Agents MCP). Ask your admin. |
 | I lost my API key | Open your agent and make a new key, then replace it in the tool. |
 | Can it reach other organizations? | No. It works only in the organization you picked when you signed in. |

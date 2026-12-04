@@ -20,6 +20,7 @@ import { uniqueMainSlug } from "../main-brain/learn";
 import { getMainNote, mainFolderCounts, mainStats, provenanceNames, searchMainNotes } from "../main-brain/notes";
 import { syncPushDown } from "../main-brain/push";
 import type { AgentContext } from "./context";
+import { SWITCHED_OFF_STATUS } from "./kill-switch";
 import { ToolError, UUID, limit, oneOf, str, uuid, type Tool } from "./tool-kit";
 
 /**
@@ -464,7 +465,7 @@ export const PLATFORM_TOOLS: Tool[] = [
   {
     name: "list_ai_agents",
     title: "List AI agents",
-    description: "Every AI agent on the platform (organization agents and platform agents): owner, platform, status, last activity and calls in the last 24 hours.",
+    description: "Every AI agent on the platform (organization agents and platform agents): owner, platform, status, last activity and calls in the last 24 hours (calls refused while the MCP was switched off are counted separately).",
     inputSchema: { type: "object", properties: { organization: { type: "string", description: "Only this organization (slug or id)." } }, additionalProperties: false },
     effect: "read",
     available: platform,
@@ -486,7 +487,9 @@ export const PLATFORM_TOOLS: Tool[] = [
       return {
         data: {
           agents: agents.map((agent) => {
-            const mine = calls.filter((row) => row.agentId === agent.id);
+            // Calls refused by the emergency off switch are counted on their own, never as calls or errors.
+            const mine = calls.filter((row) => row.agentId === agent.id && row.status !== SWITCHED_OFF_STATUS);
+            const refused = calls.filter((row) => row.agentId === agent.id && row.status === SWITCHED_OFF_STATUS);
             return {
               name: agent.name,
               kind: agent.scope,
@@ -497,6 +500,7 @@ export const PLATFORM_TOOLS: Tool[] = [
               last_active: iso(agent.lastActiveAt),
               calls_24h: mine.reduce((sum, row) => sum + row._count._all, 0),
               errors_24h: mine.filter((row) => row.status !== "ok").reduce((sum, row) => sum + row._count._all, 0),
+              refused_while_switched_off_24h: refused.reduce((sum, row) => sum + row._count._all, 0),
             };
           }),
         },

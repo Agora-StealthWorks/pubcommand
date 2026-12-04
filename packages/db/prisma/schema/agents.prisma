@@ -82,7 +82,7 @@ model AiAgentCall {
   organizationId String   @map("organization_id") @db.Uuid
   agentId        String   @map("agent_id") @db.Uuid
   tool           String
-  /// ok | error | denied | rate_limited
+  /// ok | error | denied | rate_limited | switched_off (refused by the emergency off switch)
   status         String
   targetType     String?  @map("target_type")
   targetId       String?  @map("target_id")
@@ -124,6 +124,11 @@ model AiAgentSettings {
   organizationId  String   @id @map("organization_id") @db.Uuid
   /// On: agents with publish rights publish directly. Off: their posts wait in AI Agents → Approvals.
   allowPublishing Boolean  @default(true) @map("allow_publishing")
+  /// Emergency off switch: while set, every agent call of the organization is refused (features/agents/kill-switch.ts).
+  agentsOffAt     DateTime? @map("agents_off_at")
+  /// The person who switched it off (users.id; hand-written foreign key in the migration, ON DELETE SET NULL).
+  agentsOffById   String?   @map("agents_off_by_id") @db.Uuid
+  agentsOffReason String?   @map("agents_off_reason")
   updatedById     String?  @map("updated_by_id") @db.Uuid
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 

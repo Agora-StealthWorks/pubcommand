@@ -15,7 +15,9 @@ async function handlePost(request: Request) {
   const organizationId = appHost ? await organizationOfGrant(form) : host && !host.resolved.suspendedAt ? host.resolved.id : null;
   if (!organizationId) return oauthJson(400, appHost ? { error: "invalid_grant", error_description: "The code or token is not valid. Connect again." } : { error: "invalid_request", error_description: "Unknown or suspended organization." });
   const result = await exchangeToken(organizationId, form);
-  return result.ok ? oauthJson(200, result.tokens) : oauthJson(400, result.error);
+  if (result.ok) return oauthJson(200, result.tokens);
+  // Switched off (features/agents/kill-switch.ts): 503 temporarily_unavailable with Retry-After, so clients keep their tokens.
+  return oauthJson(result.status ?? 400, result.error, result.retryAfter ? { "retry-after": String(result.retryAfter), "access-control-expose-headers": "retry-after" } : {});
 }
 
 export const OPTIONS = preflight;

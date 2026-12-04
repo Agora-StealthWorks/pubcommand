@@ -7,6 +7,8 @@ import { ConsentHeader } from "@/features/agents/consent-header";
 import { LevelFields } from "@/features/agents/level-fields";
 import { STARTING_ORG_LEVELS, canManageAgentsIn, levelOptions } from "@/features/agents/levels";
 import { checkAuthorizeRequest } from "@/features/agents/oauth";
+import { orgsSwitchedOff, readPlatformSwitch } from "@/features/agents/kill-switch";
+import { ConnectionsOff } from "@/features/agents/kill-switch-card";
 import { canConnectPlatformAgent } from "@/features/agents/platform-access";
 import { readSession, rootDomain } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -40,18 +42,24 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
   const guessed = platformFromClientName(oauth.clientName);
   const appName = guessed === "other" ? oauth.clientName : agentPlatformLabel(guessed);
   const user = await rawPrisma().user.findUnique({ where: { id: auth.user.id }, select: { name: true, email: true } });
-  const memberships = await rawPrisma().membership.findMany({
+  // The emergency off switch: everything is off while PubCommand's is; an organization's own switch takes it off the list.
+  const platformOff = (await readPlatformSwitch()).off;
+  const listed = await rawPrisma().membership.findMany({
     where: { userId: auth.user.id, status: "ACTIVE", organization: { deletedAt: null, suspendedAt: null, NOT: { slug: CONSOLE_ORG_SLUG } } },
     include: { organization: { select: { id: true, name: true } }, role: { select: { name: true } } },
     orderBy: { organization: { name: "asc" } },
   });
+  // One read for the platform switch (above) and one query for every listed organization's own switch.
+  const offIds = platformOff ? new Set<string>() : await orgsSwitchedOff(listed.map((m) => m.organizationId));
+  const memberships = platformOff ? [] : listed.filter((m) => !offIds.has(m.organizationId));
+  const switchedOffOrgs = platformOff ? [] : listed.filter((m) => offIds.has(m.organizationId)).map((m) => m.organization.name);
   const mine = memberships.length
     ? await platformTx((tx) => tx.aiAgent.findMany({ where: { ownerUserId: auth.user!.id, scope: "organization", removedAt: null, organizationId: { in: memberships.map((m) => m.organizationId) } }, orderBy: { createdAt: "asc" } }))
     : [];
   const orgName = new Map(memberships.map((m) => [m.organizationId, m.organization.name]));
   // Super admins may connect a platform agent through the same address: the console's sign-in page (staff session
   // and 2FA checked there) issues the code, and this host's token endpoint and MCP server accept it.
-  const platformUrl = (await canConnectPlatformAgent(auth.user.id))
+  const platformUrl = !platformOff && (await canConnectPlatformAgent(auth.user.id))
     ? buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "admin" }, pathname: "/agents/connect", search: `${request.search || "?"}${request.search ? "&" : ""}via=app` })
     : null;
   const platformChoice = platformUrl ? (
@@ -82,7 +90,10 @@ export default async function ConnectFromAppPage({ searchParams }: { searchParam
         <ConsentHeader appName={appName} logoUri={oauth.clientLogoUri} eyebrow={`Connect ${appName}`} />
         {query.error ? <p className="mt-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{query.error}</p> : null}
         {platformChoice}
-        {memberships.length === 0 ? (
+        {switchedOffOrgs.length ? <p className="mt-3 text-sm text-muted">AI agents are switched off right now in {switchedOffOrgs.join(", ")}, so it cannot be connected there.</p> : null}
+        {platformOff || (memberships.length === 0 && switchedOffOrgs.length > 0 && !platformChoice) ? (
+          <ConnectionsOff />
+        ) : memberships.length === 0 ? (
           platformChoice ? null : <p className="mt-3 text-sm text-muted">You are not a member of any organization yet. Ask your admin for an invite, then connect again.</p>
         ) : (
           <form action={approveAppConnection} className="mt-5 space-y-4">

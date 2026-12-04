@@ -12,7 +12,9 @@ import { when } from "@/features/agents/page-access";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { LevelBadge } from "@/features/agents/level-badge";
 import { PLATFORM_EFFECT_OPTIONS, levelOptions } from "@/features/agents/levels";
-import { changeOrgAgentLevel, createPlatformAgentWithKey, restoreAgentDeletedNotes } from "@/features/agents/platform-actions";
+import { changeOrgAgentLevel, createPlatformAgentWithKey, restoreAgentDeletedNotes, setPlatformMcpSwitch } from "@/features/agents/platform-actions";
+import { SWITCHED_OFF_STATUS, readPlatformSwitch, switchedOffByName } from "@/features/agents/kill-switch";
+import { KillSwitchCard } from "@/features/agents/kill-switch-card";
 
 /** Admin console → AI Agents MCP: super admins' platform agents, and every organization's agents. */
 export default async function PlatformAgentsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -23,7 +25,8 @@ export default async function PlatformAgentsPage({ searchParams }: { searchParam
   const [agents, calls] = await platformTx((tx) =>
     Promise.all([
       tx.aiAgent.findMany({ where: { removedAt: null }, orderBy: [{ scope: "desc" }, { createdAt: "asc" }] }),
-      tx.aiAgentCall.groupBy({ by: ["agentId", "status"], where: { createdAt: { gte: day } }, _count: { _all: true } }),
+      // Calls refused by the emergency off switch are not calls: left out of the counts (the MCP Advisor shows them).
+      tx.aiAgentCall.groupBy({ by: ["agentId", "status"], where: { createdAt: { gte: day }, status: { not: SWITCHED_OFF_STATUS } }, _count: { _all: true } }),
     ]),
   );
   const [orgs, owners] = await Promise.all([
@@ -53,10 +56,20 @@ export default async function PlatformAgentsPage({ searchParams }: { searchParam
   if (deletionOrgIds.length) for (const org of await rawPrisma().organization.findMany({ where: { id: { in: deletionOrgIds } }, select: { id: true, name: true } })) orgName.set(org.id, org.name);
   const orgAgents = agents.filter((agent) => agent.scope !== "platform");
   const mcpUrl = `${ctx.request.origin}/api/mcp`;
+  const platformSwitch = await readPlatformSwitch();
 
   return (
     <div className="min-w-0 space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <KillSwitchCard
+        title="Emergency off"
+        offButton="Switch off the PubCommand MCP for everyone"
+        explain="Stops every AI agent at once, platform agents and every organization's: every call is refused and no new connections or keys can be made. Organizations see that PubCommand switched agents off. Nothing is deleted, so switching back on restores everything with no reconnecting."
+        details={platformSwitch}
+        byName={await switchedOffByName(platformSwitch.byUserId)}
+        action={setPlatformMcpSwitch}
+        canChange
+      />
       <section className="rounded-xl border border-line bg-white p-4">
         <h2 className="text-lg font-semibold">Platform agents</h2>
         {platformAgents.length ? (

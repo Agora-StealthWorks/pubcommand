@@ -13,7 +13,7 @@ import { when } from "@/features/agents/page-access";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { newPlatformAgentKey, updatePlatformAgent } from "@/features/agents/platform-actions";
 
-const STATUS_TONE = { ok: "ok", error: "danger", denied: "warn", rate_limited: "warn" } as const;
+const STATUS_TONE = { ok: "ok", error: "danger", denied: "warn", rate_limited: "warn", switched_off: "warn" } as const;
 
 export default async function PlatformAgentPage({ params, searchParams }: { params: Promise<{ agentId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { agentId } = await params;

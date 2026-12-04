@@ -3,6 +3,7 @@ import { loadAgentSubject, platformTx, rawPrisma, resolveOrgBySlug, tenantDb } f
 import { moduleRegistry } from "@pubcommand/modules";
 import { CONSOLE_ORG_SLUG, ensureConsoleOrganization } from "@/lib/console-workspace";
 import { currentRequest } from "@/lib/request";
+import { SWITCHED_OFF_STATUS, mcpSwitchedOff } from "./kill-switch";
 import { agentAllows } from "./tool-kit";
 import { RATE_WINDOW_MS, bearerToken, hashToken, rateAllowed, tokenKind } from "./tokens";
 
@@ -40,7 +41,15 @@ export type AgentContext = {
   brands: { id: string; name: string; slug: string }[];
 };
 
-export type AgentAuthFailure = { ok: false; status: 401 | 403 | 404 | 429; error: string; agentId?: string; organizationId?: string };
+export type AgentAuthFailure = {
+  ok: false;
+  status: 401 | 403 | 404 | 429 | 503;
+  error: string;
+  agentId?: string;
+  organizationId?: string;
+  /** Refused by the emergency off switch (kill-switch.ts). */
+  switchedOff?: boolean;
+};
 
 /**
  * The organization this host serves (org hosts and custom domains), or null. On the admin
@@ -107,6 +116,12 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   }
   const { resolved } = host;
   if (resolved.suspendedAt) return { ok: false, status: 403, error: "This organization is suspended." };
+  // The emergency off switch (platform-wide, or this organization's): read on every call, before the token check.
+  const switched = await mcpSwitchedOff(resolved.id);
+  if (switched.off) {
+    const known = presented ? await tenantDb(resolved.id).aiAgentToken.findFirst({ where: { tokenHash: hashToken(presented) }, select: { agentId: true } }) : null;
+    return { ok: false, status: 503, error: switched.message, switchedOff: true, organizationId: resolved.id, ...(known ? { agentId: known.agentId } : {}) };
+  }
   if (!presented || (kind !== "key" && kind !== "access")) return { ok: false, status: 401, error: signIn };
   const db = tenantDb(resolved.id);
   const token = await db.aiAgentToken.findFirst({ where: { tokenHash: hashToken(presented) } });
@@ -132,7 +147,7 @@ export async function authenticateAgent(request: Request): Promise<{ ok: true; c
   const levelRow = { scope, level: agent.level, customAccess: agent.customAccess, accessFromRole: agent.accessFromRole };
   const subject = await loadAgentSubject(resolved.id, { userId: agent.userId, ...levelRow }, moduleRegistry.permissionModules());
   if (!subject) return { ok: false, status: 403, error: "This agent is not an active member of the organization.", agentId: agent.id, organizationId: resolved.id };
-  const recent = await db.aiAgentCall.count({ where: { agentId: agent.id, createdAt: { gte: new Date(Date.now() - RATE_WINDOW_MS) }, status: { not: "rate_limited" } } });
+  const recent = await db.aiAgentCall.count({ where: { agentId: agent.id, createdAt: { gte: new Date(Date.now() - RATE_WINDOW_MS) }, status: { notIn: ["rate_limited", SWITCHED_OFF_STATUS] } } });
   if (!rateAllowed(recent)) return { ok: false, status: 429, error: "Too many requests. Slow down and try again in a minute.", agentId: agent.id, organizationId: resolved.id };
   const brands = await db.brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, slug: true } });
   const now = new Date();
@@ -186,7 +201,7 @@ export async function logAgentCall(entry: {
   organizationId: string;
   agentId: string;
   tool: string;
-  status: "ok" | "error" | "denied" | "rate_limited";
+  status: "ok" | "error" | "denied" | "rate_limited" | typeof SWITCHED_OFF_STATUS;
   targetType?: string | null;
   targetId?: string | null;
   message?: string | null;

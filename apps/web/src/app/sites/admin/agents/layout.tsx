@@ -1,5 +1,7 @@
 import { platformTx } from "@pubcommand/db";
 import { TabLink } from "@/components/tab-link";
+import { readPlatformSwitch, switchedOffByName, switchedOffOrganizations } from "@/features/agents/kill-switch";
+import { KillSwitchBanner } from "@/features/agents/kill-switch-card";
 import { superAdminCtx } from "@/features/agents/platform-access";
 import { currentRequest } from "@/lib/request";
 
@@ -11,6 +13,8 @@ export default async function ConsoleAgentsLayout({ children }: { children: Reac
   // The pages show their own "super admins only" message.
   if (!ctx) return <>{children}</>;
   const requests = await platformTx((tx) => tx.aiAgentLevelRequest.count({ where: { status: "pending", agent: { scope: "organization", removedAt: null } } }));
+  const platformSwitch = await readPlatformSwitch();
+  const offOrgs = platformSwitch.off ? [] : await switchedOffOrganizations();
   const tabs = [
     { href: "/agents", label: "Agents" },
     { href: "/agents/requests", label: requests ? `Requests (${requests})` : "Requests" },
@@ -32,6 +36,10 @@ export default async function ConsoleAgentsLayout({ children }: { children: Reac
           </TabLink>
         ))}
       </nav>
+      {platformSwitch.off ? <KillSwitchBanner title="The PubCommand MCP is switched off for everyone" details={platformSwitch} byName={await switchedOffByName(platformSwitch.byUserId)} /> : null}
+      {offOrgs.length ? (
+        <p className="mb-4 rounded-xl border border-[#fedf89] bg-[#fffaeb] p-3 text-sm text-[#7a2e0e]">AI agents are switched off by their own admins in: {offOrgs.map((org) => org.name).join(", ")}.</p>
+      ) : null}
       {children}
     </div>
   );

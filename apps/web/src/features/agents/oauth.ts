@@ -1,6 +1,7 @@
 import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { issueAgentToken } from "./data";
+import { mcpSwitchedOff } from "./kill-switch";
 import { MCP_NAME, safeClientUri, type McpPublicLinks } from "./mcp-brand";
 import { ACCESS_TOKEN_TTL_SECONDS, OAUTH_CODE_TTL_SECONDS, hashToken, isAllowedRedirectUri, pkceMatches, randomValue, tokenKind } from "./tokens";
 
@@ -156,10 +157,30 @@ async function tokenPair(organizationId: string, agentId: string, clientId: stri
 
 const invalidGrant = (description: string): { ok: false; error: OAuthError } => ({ ok: false, error: { error: "invalid_grant", error_description: description } });
 
-export async function exchangeToken(organizationId: string, form: URLSearchParams): Promise<{ ok: true; tokens: TokenResponse } | { ok: false; error: OAuthError }> {
+/** A refused token request: the error body, plus the HTTP status and Retry-After (seconds) when not the usual 400. */
+export type TokenRefusal = { ok: false; error: OAuthError; status?: number; retryAfter?: number };
+
+/** How long a connector should wait before retrying a token request while the MCP is switched off. */
+export const SWITCHED_OFF_RETRY_AFTER_SECONDS = 300;
+
+/**
+ * While the emergency off switch is on: 503 temporarily_unavailable with Retry-After, never invalid_grant (a client
+ * that gets invalid_grant throws its tokens away, and the person would have to connect again).
+ */
+export const switchedOffTokenRefusal = (): TokenRefusal => ({
+  ok: false,
+  status: 503,
+  retryAfter: SWITCHED_OFF_RETRY_AFTER_SECONDS,
+  error: { error: "temporarily_unavailable", error_description: "The PubCommand MCP is switched off by an administrator. Try again later." },
+});
+
+export async function exchangeToken(organizationId: string, form: URLSearchParams): Promise<{ ok: true; tokens: TokenResponse } | TokenRefusal> {
   const grant = form.get("grant_type");
   const clientId = form.get("client_id") ?? "";
   const db = tenantDb(organizationId);
+  // The emergency off switch: refused (503, temporarily_unavailable) before anything is used up, so the same code
+  // (until it expires) or refresh token works again once it is switched back on, and nobody has to reconnect.
+  if ((grant === "authorization_code" || grant === "refresh_token") && (await mcpSwitchedOff(organizationId)).off) return switchedOffTokenRefusal();
   if (grant === "authorization_code") {
     const code = form.get("code") ?? "";
     const row = code ? await db.aiAgentOauthCode.findFirst({ where: { codeHash: hashToken(code) } }) : null;
