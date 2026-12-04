@@ -5,6 +5,7 @@ import { assertAgentMay } from "@/lib/auth";
 import { calendarAction, field, optional, url, UUID, withMessage, type CalendarCtx } from "../calendar/context";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { loadProject, type LoadedProject } from "./data";
+import { canSeeDrafts, holdsViewAll } from "./draft-access";
 import { addProjectPerson, createProject, moveProjectStage, removeProject, removeProjectPerson, updateProject, type ProjectInput, type ProjectScope } from "./records";
 
 const BOARD = "/editorial/promos";
@@ -68,9 +69,19 @@ export async function moveProjectStageAction(formData: FormData) {
   const ctx = await calendarAction("editorial.write", BOARD);
   const loaded = await ownProject(ctx, field(formData, "projectId", 40));
   const back = field(formData, "back", 20) === "board" ? BOARD : `${BOARD}/${loaded.project.id}`;
-  const result = await moveProjectStage(scopeOf(ctx), loaded, field(formData, "stageId", 40));
+  const draftsVisible = canSeeDrafts({ userId: ctx.effectiveUserId, viewAll: holdsViewAll(ctx.subject, ctx.scope), project: loaded.project });
+  const result = await moveProjectStage(scopeOf(ctx), loaded, field(formData, "stageId", 40), { draftsVisible, who: ctx.auth.user.name || ctx.auth.user.email });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
-  redirect(withMessage(back, "notice", result.changed ? `${loaded.promo.title}: ${result.stage.name}.` : "It is already in that stage."));
+  const notice = !result.changed
+    ? "It is already in that stage."
+    : result.wentLive
+      ? `${loaded.promo.title}: ${result.stage.name}. ${result.wentLive} is live now.`
+      : result.stillLive
+        ? `${loaded.promo.title}: ${result.stage.name}. The promo stays live.`
+        : result.analyzing
+          ? `${loaded.promo.title}: ${result.stage.name}. Analyzing the newest draft.`
+          : `${loaded.promo.title}: ${result.stage.name}.`;
+  redirect(withMessage(back, "notice", notice));
 }
 
 export async function addProjectPersonAction(formData: FormData) {

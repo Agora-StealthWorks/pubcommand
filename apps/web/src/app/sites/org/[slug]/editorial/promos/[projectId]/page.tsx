@@ -7,6 +7,9 @@ import { LinkButton, PubChip, Section } from "@/features/calendar/ui";
 import { addProjectPersonAction, removeProjectAction, removeProjectPersonAction } from "@/features/promo-projects/actions";
 import { StageSelect } from "@/features/promo-projects/stage-select";
 import { loadProject, memberNames, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
+import { draftAccess, holdsViewAll } from "@/features/promo-projects/draft-access";
+import { countDrafts, listDrafts } from "@/features/promo-projects/drafts";
+import { DraftsSection } from "@/features/promo-projects/drafts-section";
 import { historyLine } from "@/features/promo-projects/history";
 import { researchContext } from "@/features/research/context";
 import { linkableResearch, linkedResearch } from "@/features/research/links";
@@ -19,8 +22,9 @@ function when(d: Date): string {
 }
 
 /**
- * A promo project: its promo (title, publication, gurus), stage, people, dates, copy platform versions, research,
- * calendar items and history. Draft copy comes next (the Drafts section).
+ * A promo project: its promo (title, publication, gurus), stage, drafts, people, dates, copy platform versions,
+ * research, calendar items and history. Draft copy is shown only to people who may read it (draft-access.ts);
+ * everyone else sees how many drafts there are and when the copy opens.
  */
 export default async function PromoProjectPage({ params, searchParams }: { params: Promise<{ slug: string; projectId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, projectId } = await params;
@@ -37,6 +41,11 @@ export default async function PromoProjectPage({ params, searchParams }: { param
   if (loaded.project.brandId !== ctx.brand.id) redirect(`/editorial/open?kind=project&id=${loaded.project.id}`);
   const members = ctx.canWrite ? await projectMembers(ctx.resolved.id) : [];
   const { project: p, promo, stage, stages, names } = loaded;
+  const canSeeDrafts = draftAccess({ userId: ctx.effectiveUserId, viewAll: holdsViewAll(ctx.subject, ctx.scope), project: p }) !== null;
+  const drafts = canSeeDrafts ? await listDrafts(ctx.resolved.id, p.id) : [];
+  const draftCount = canSeeDrafts ? drafts.length : await countDrafts(ctx.resolved.id, p.id);
+  const draftNames = canSeeDrafts ? await memberNames(ctx.resolved.id, drafts.map((d) => d.createdById)) : new Map<string, string>();
+  const opensAt = stages.find((s) => s.opensCopy)?.name ?? null;
   const date = projectDate(p);
   // Research Extractor's own rules decide which linked research this person sees (none without Research Extractor).
   const researchCtx = await researchContext(slug);
@@ -81,7 +90,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
         </div>
         {ctx.canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <StageSelect projectId={p.id} current={stage.id} stages={stages.map((x) => ({ id: x.id, name: x.name }))} />
+            <StageSelect projectId={p.id} current={stage.id} stages={stages.filter((x) => canSeeDrafts || !x.isLaunch || loaded.promo.lifecycle !== "draft" || x.id === stage.id).map((x) => ({ id: x.id, name: x.name }))} />
             <LinkButton href={`/editorial/promos/${p.id}/edit`}>Edit</LinkButton>
           </div>
         ) : null}
@@ -105,6 +114,17 @@ export default async function PromoProjectPage({ params, searchParams }: { param
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
+          <DraftsSection
+            projectId={p.id}
+            lifecycle={promo.lifecycle}
+            canSee={canSeeDrafts}
+            canWrite={ctx.canWrite}
+            drafts={drafts}
+            count={draftCount}
+            opensAt={opensAt}
+            names={draftNames}
+            when={when}
+          />
           <Section
             title="Copy platform"
             action={
@@ -304,7 +324,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
           ) : null}
         </aside>
 
-        {/* Phones: Dates and People come before History; Drafts last until draft copy ships. */}
+        {/* Phones: Dates and People come before History. */}
         <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
           <Section title="History">
             <ul className="space-y-2 text-sm">
@@ -316,10 +336,6 @@ export default async function PromoProjectPage({ params, searchParams }: { param
               ))}
               {loaded.activity.length === 0 ? <li className="text-muted">No history yet.</li> : null}
             </ul>
-          </Section>
-
-          <Section title="Drafts" action={<span className="text-xs text-muted">{promo.lifecycle === "draft" ? "Draft promo" : "Live promo"}</span>}>
-            <p className="text-sm text-muted">Draft copy (coming next): upload drafts, score each one with the Promo Analyzer, and launch the chosen one.</p>
           </Section>
         </div>
       </div>

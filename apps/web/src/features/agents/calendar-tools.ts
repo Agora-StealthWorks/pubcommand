@@ -485,9 +485,14 @@ async function saveUpdate(t: Target, kind: Kind, recordId: string, sent: Record<
     launchEvent = result.launchEvent;
   }
   if (stageId && stageId !== before.stage.id) {
-    const moved = await moveProjectStage(projectScope(t), await mustPromo(t, recordId), stageId);
+    // Reaching the launch stage with a draft promo is Go Live: agents use promo_go_live (it checks the drafts rule).
+    const current = await mustPromo(t, recordId);
+    const launching = current.stages.find((s) => s.id === stageId)?.isLaunch && current.promo.lifecycle === "draft";
+    if (launching) throw new ToolError("Moving this project to its launch stage makes the promo live with a draft. Use promo_go_live (it picks the draft).");
+    const moved = await moveProjectStage(projectScope(t), current, stageId);
     if (!moved.ok) throw new ToolError(moved.error);
     changed.push("Stage");
+    if (moved.stillLive) changed.push("The promo stays live");
   }
   return { message: launchEvent ? "Saved. Its launch event is on the calendar." : "Saved.", changed, record: promoJson(await mustPromo(t, recordId)) };
 }

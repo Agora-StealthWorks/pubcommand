@@ -11,6 +11,8 @@ import { syncCalendarsSoon } from "../calendar/sync/soon";
 import { eventGuruIds, setEventGurus } from "../calendar/registry-links";
 import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedProject } from "./data";
 import { unlinkResearchFromRemovedProject } from "../research/links";
+import { countDrafts, queueStageAnalysis, runDraftAnalysisLater } from "./drafts";
+import { goLive, NOT_A_DRAFT_READER } from "./go-live";
 
 /**
  * Promo project writes, shared by the Calendar's server actions and the AI agents' calendar tools. Each takes the
@@ -98,6 +100,8 @@ async function createProjectOnce(scope: ProjectScope, input: ProjectInput & { st
   const stages = await brandStages(scope.organizationId, scope.brandId);
   const stage = stages.find((s) => s.id === input.stageId);
   if (!stage) return { ok: false, error: "Pick a stage from the list." };
+  // A new project has no draft yet, and reaching the launch stage makes the promo live with one (Go Live).
+  if (stage.isLaunch) return { ok: false, error: `Start it in an earlier stage: it goes live when it reaches ${stage.name} with a draft.` };
   const links = await checkLinks(scope, input);
   if ("ok" in links) return links;
   const members = new Set((await projectMembers(scope.organizationId)).map((m) => m.userId));
@@ -227,31 +231,49 @@ export async function updateProject(scope: ProjectScope, loaded: LoadedProject, 
 
 /**
  * Move a project to another stage of its brand's list. Reaching a stage that opens the copy stamps copy_opened_at
- * (it stays). Going live at the launch stage is the Go Live step (built next); the launch event is kept in step here.
+ * (it stays). Reaching the launch stage while the promo is a draft is Go Live (go-live.ts) with the newest draft: it
+ * needs a draft and someone who may read the drafts (`draftsVisible`). Leaving the launch stage never un-lives a
+ * promo: it stays live and the history and the answer say so. Reaching a stage marked "Analyze the newest draft
+ * automatically" queues the newest draft's analysis once (drafts.ts), run after the response.
  */
+export type MoveOptions = { draftsVisible?: boolean; who?: string };
+export type MoveResult = { ok: true; changed: boolean; stage: StageRow; wentLive: string | null; stillLive: boolean; analyzing: boolean };
+
 /** moveProjectStage with races (P2002, P2003) answered with a plain message. */
-export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProject, stageId: string): Promise<{ ok: true; changed: boolean; stage: StageRow } | Fail> {
-  return withRaceMessage(() => moveProjectStageOnce(scope, loaded, stageId));
+export async function moveProjectStage(scope: ProjectScope, loaded: LoadedProject, stageId: string, options: MoveOptions = {}): Promise<MoveResult | Fail> {
+  return withRaceMessage(() => moveProjectStageOnce(scope, loaded, stageId, options));
 }
 
-async function moveProjectStageOnce(scope: ProjectScope, loaded: LoadedProject, stageId: string): Promise<{ ok: true; changed: boolean; stage: StageRow } | Fail> {
+async function moveProjectStageOnce(scope: ProjectScope, loaded: LoadedProject, stageId: string, options: MoveOptions): Promise<MoveResult | Fail> {
   const to = loaded.stages.find((s) => s.id === stageId);
   if (!to) return { ok: false, error: "Pick a stage from this brand's list." };
-  if (to.id === loaded.stage.id) return { ok: true, changed: false, stage: to };
+  if (to.id === loaded.stage.id) return { ok: true, changed: false, stage: to, wentLive: null, stillLive: false, analyzing: false };
+  if (to.isLaunch && loaded.promo.lifecycle === "draft") {
+    if (!options.draftsVisible) return { ok: false, error: `Moving to ${to.name} makes the promo live with its newest draft. ${NOT_A_DRAFT_READER}` };
+    if (!(await countDrafts(scope.organizationId, loaded.project.id))) return { ok: false, error: `Upload a draft first: moving to ${to.name} makes the promo live with its newest draft.` };
+    const live = await goLive(scope, loaded, { draftId: null, moveToLaunch: true, who: options.who ?? "Someone", draftsVisible: true });
+    if (!live.ok) return live;
+    if (to.opensCopy && !loaded.project.copyOpenedAt) await tenantDb(scope.organizationId).promoProject.updateMany({ where: { id: loaded.project.id, copyOpenedAt: null }, data: { copyOpenedAt: new Date() } });
+    return { ok: true, changed: true, stage: to, wentLive: live.label, stillLive: false, analyzing: false };
+  }
   const now = new Date();
   const moved = await tenantDb(scope.organizationId).promoProject.updateMany({
     where: { id: loaded.project.id, stageId: loaded.stage.id },
     data: { stageId: to.id, stageChangedAt: now, updatedById: scope.actorId, ...(to.opensCopy && !loaded.project.copyOpenedAt ? { copyOpenedAt: now } : {}) },
   });
   if (!moved.count) return { ok: false, error: "Someone just moved this project. Refresh and try again." };
+  // A live promo stays live when its project leaves the launch stage (going back never un-publishes it).
+  const stillLive = loaded.stage.isLaunch && loaded.promo.lifecycle === "live";
   await tenantDb(scope.organizationId).promoProjectActivity.create({
-    data: { organizationId: scope.organizationId, projectId: loaded.project.id, kind: "stage_changed", field: "Stage", fromValue: loaded.stage.name, toValue: to.name, actorId: scope.actorId },
+    data: { organizationId: scope.organizationId, projectId: loaded.project.id, kind: "stage_changed", field: "Stage", fromValue: loaded.stage.name, toValue: to.name, note: stillLive ? "the promo stays live" : null, actorId: scope.actorId },
   });
-  await audit(scope, "promo_project.stage_changed", loaded.project.id, { from: loaded.stage.name, to: to.name });
+  await audit(scope, "promo_project.stage_changed", loaded.project.id, { from: loaded.stage.name, to: to.name, ...(stillLive ? { stillLive: true } : {}) });
+  const queued = to.autoAnalyze ? await queueStageAnalysis(scope, loaded.project.id) : null;
+  if (queued) runDraftAnalysisLater(scope.organizationId, queued);
   await syncProjectLaunchEvent(scope, loaded.project.id);
   teachProjectLater(scope.organizationId, loaded.project.id, scope.actorId);
   syncCalendarsSoon(scope.organizationId, scope.actorId);
-  return { ok: true, changed: true, stage: to };
+  return { ok: true, changed: true, stage: to, wentLive: null, stillLive, analyzing: Boolean(queued) };
 }
 
 /** Add a person (copywriter by default) to the project. Only active members of the organization. */

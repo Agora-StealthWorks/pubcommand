@@ -210,9 +210,10 @@ describe("research links and the owner-only rule", () => {
     expect(await snapshotTarget("research_project", id)).toEqual({ title: null, content: null });
     expect(await refreshProjectResearchNotes(ids.org, ids.promoProject, ids.owner)).toBeGreaterThan(0);
     expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(0);
-    // The promo goes live: the project's Brain teaching brings the research note in.
+    // The promo goes live (Go Live ends by teaching the project): the project's Brain teaching brings the research note in.
     await t.promo.updateMany({ where: { id: ids.promo }, data: { lifecycle: "live", visibility: null, visibilitySource: "default" } });
-    await refreshProjectResearchNotes(ids.org, ids.promoProject, ids.owner);
+    const { teachProject } = await import("../promo-projects/brain");
+    expect(await teachProject({ organizationId: ids.org, projectId: ids.promoProject, actorId: ids.owner })).toBe("taught");
     expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(1);
     expect((await snapshotTarget("research_project", id)).title).toBe("Draft promo research");
     // The Master Brain copy this path retired is back (marker gone), so learning up keeps it current; staff's stays deleted.

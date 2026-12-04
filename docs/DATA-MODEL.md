@@ -19,7 +19,7 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 | Sales | Reporting's `sales_records` | Console → Reporting |
 | Promo results | `promo_pulls` (computed from sales) | Computed by the Promo Model |
 | Promo project (a promo's planning: stage, dates, people) | `promo_projects`, one-to-one with its promo (`promo_id`) | Calendar → Promo projects (coming: tables only so far) |
-| Draft copy of a promo | `promo_drafts` (the project's versions until launch) | The promo project page (coming) |
+| Draft copy of a promo | `promo_drafts` (the project's versions until launch, + `promo_draft_files`) | The promo project page → Drafts |
 | Big idea | `copy_ideas` (private to its owner) | Copy tools → Big Ideas |
 | Copy platform | `copy_platforms` (one row per version) | Copy tools → Copy platforms |
 | Promo project stages | `promo_project_stages` (per organization) | Organization Settings → Calendar (coming) |
@@ -63,7 +63,7 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 Copy tools (`modules/copy-tools/README.md`) writes ideas and platforms, and sending a platform creates the promo and
 its project. The Calendar's Promo projects pages show and change projects (board, project page, stages in
-Settings → Calendar); draft copy and Go Live come next. Registry and brand changes keep these links whole (below,
+Settings → Calendar, the Drafts card and Go Live). Registry and brand changes keep these links whole (below,
 "Keeping the links whole"). The path of a promo from idea to launch:
 
 1. **Big idea** (`copy_ideas`): a person's private note, about a paragraph (at most 2,000 characters), with the
@@ -116,8 +116,25 @@ Settings → Calendar); draft copy and Go Live come next. Registry and brand cha
    live promo with a project may be planned and may win a fold (its project stays with it), but it is never folded
    away or moved: the plan skips such lines and `foldPromo` / `applyDedupe` refuse them. Dedupe never repoints
    `promo_projects`.
-5. **Launch**: reaching the stage marked `is_launch` (one per list) turns the promo `live` (visibility back
-   to the default), makes the chosen draft its live `promo_versions` row, and teaches the Brain.
+   **Drafts** (`promo_drafts`, one row per upload): numbered per project (`label` Draft 1, 2…, never reused), with
+   `text` (the cleaned copy), `source` (pasted, docx, pdf), `note`, `created_by_id`, `word_count`. An uploaded file's
+   bytes are in `promo_draft_files` (one per draft, tied to the draft and its organization). Removal is a soft delete
+   (`deleted_at`, `deleted_by_id`); every reader leaves removed drafts out, and the draft that went live cannot be
+   removed. The **analysis** of a draft lives only on its row: `analysis_status` (none, queued, running, done,
+   failed), `analysis_trigger` (manual, stage, agent), `analysis` (JSON: score, band, group scores, what works, what to work
+   on), `score` (0-100), `analyzed_at`, `analysis_error`. It is never written to `promo_readings`, predictions,
+   `promo_versions` or the Brain. Every reader of draft text (project page, draft page, file download, agent tools,
+   console) applies the visibility rule above on the server (`features/promo-projects/draft-access.ts`); everyone
+   else gets the count only.
+5. **Launch** (Go Live, `features/promo-projects/go-live.ts`): choosing Go Live, or moving the project to the stage
+   marked `is_launch` (one per list), refuses when the project has no draft; otherwise, in one transaction, it turns
+   the promo `live` (visibility back to the default, `visibility_source = 'default'`), writes the chosen draft (the
+   newest when moved by stage) as the promo's copy and its live primary `promo_versions` row (an uploaded file becomes
+   the promo's source file), links them (`promo_drafts.promo_version_id`, `promo_projects.live_draft_id`), stamps
+   `launched_at` / `launched_by_id`, sets `copy_opened_at` if it was not set, and moves the project to the launch
+   stage. Only a draft reader launches. The live promo is then queued for the Promo Analyzer like an upload. Then the launch event is kept in step
+   and the Brain learns the promo. Moving the project out of the launch stage later keeps the promo live. A new
+   project cannot start in the launch stage.
 
 **Keeping the links whole.** Registry merges repoint the Copy tools links: a guru merge moves `copy_platform_gurus`
 to the kept guru (a platform naming both keeps one row), and removing a guru takes it off copy platforms (Undo puts
@@ -143,7 +160,8 @@ the project: everyone who can open the project may read it. Taking a project off
 (`copy_idea` is in `SNAPSHOT_SKIP_TARGETS`), an unsent copy platform, owner-only research or research on a draft
 promo. Research on a draft promo stays out of the Brain too; it is taught when the promo goes live (the project's
 `teachProject`). When research leaves the Brain, its brand note is removed and a Master Brain copy learned from it
-(`origin_source_ref = research-project:<id>`) is soft-deleted. Linking an idea turns the research's public link off,
+(`origin_source_ref = research-project:<id>`) is soft-deleted with a marker, and restored when the research teaches
+again (copies staff deleted stay deleted). Linking an idea turns the research's public link off,
 and unlinking never turns it back on. A super admin's view of someone's owner-only research is logged
 (`research_project.viewed`).
 

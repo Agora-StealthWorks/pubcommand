@@ -58,6 +58,15 @@ export const AI_FEATURES: AiFeatureInfo[] = [
     codeModel: OPUS,
     locked: "The Promo Model's readers are calibrated on their model. Try other models in Promo Model → Playground.",
   },
+  {
+    id: "promo-drafts.reader",
+    label: "Promo draft scores (Promo Model readers)",
+    area: "Calendar → Promo projects",
+    codeModel: OPUS,
+    locked: "Draft scores use the Promo Model's readers, which are calibrated on their model.",
+    // Draft copy is private to the project until it opens: only the numbers are kept.
+    noCopy: true,
+  },
 ];
 
 /** A few common choices for the model picker (any OpenRouter model id also works). */
