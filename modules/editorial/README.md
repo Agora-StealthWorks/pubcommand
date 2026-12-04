@@ -24,7 +24,13 @@ date; a promo project's launch or targeted date), `calendar_delete` (events and 
 taken off the Calendar as its page does), `calendar_trash` and `calendar_restore`. Kind `promo` is a **promo project**:
 a new one gets a draft promo, the brand's stages come from Settings → Calendar, its publication and gurus must be the
 brand's registry publications and the gurus linked to them (unknown names are refused, never created), and new
-projects can name copywriters (members). Draft copy is never exposed to agents. Organization agents need
+projects can name copywriters (members). `calendar_update` never moves a draft promo into the launch stage: that is
+Go Live (`promo_go_live`, below). Draft copy is only read through the promo draft tools
+(`features/agents/promo-draft-tools.ts`, organization agents): `promo_drafts_list` (drafts with their analysis; only
+the count when the agent's owner may not read them), `promo_draft_get` (one draft with its copy),
+`promo_draft_analyze` (write, `editorial.write`) and `promo_go_live` (write, `editorial.write`). An agent reads drafts
+only for the person it works for (`agent.ownerUserId`) under the draft visibility rule below; agents never hold
+View promo drafts. Organization agents need
 `editorial.read` to read and `editorial.write` to change, in their own organization's brands; platform agents name
 the organization and change only with "Can make admin changes". Events take `publication` (a registry
 publication: id, pub code or name) and `gurus` (host gurus: registry ids or names, the whole list), with `hosts` for
@@ -116,7 +122,7 @@ when shown; nothing keeps a copy.
 
 | Flag | What it hides | Also re-add |
 | --- | --- | --- |
-| `PROMO_DRAFTS_ENABLED` | Settings → Calendar's "Analyze the newest draft automatically" column (a saved setting is kept) | — |
+| `PROMO_DRAFTS_ENABLED` (on since step 4) | Settings → Calendar's "Analyze the newest draft automatically" column | `editorialDraftAnalysis` in `apps/web/src/jobs/index.ts` |
 | `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
 
 Nav now: List · Calendar · Timeline · Analytics · What's Working · Promo projects · Planner · Tickers (finance brands)
@@ -197,8 +203,8 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   the project with its **Move** button (no move on change: keyboard arrows change the list; audited
   `promo_project.stage_changed`, added to the history); the stage stepper; copy platform versions (open in Copy
   tools); research projects; launch
-  event, events and issues linked to it; dates; people (owner, copywriters, shared with; add and remove); history;
-  Drafts last (placeholder: "Draft copy (coming next)"). On phones Dates and People come before History. **Edit**
+  event, events and issues linked to it; dates; people (owner, copywriters, shared with; add and remove); history.
+  **Drafts** comes first (below). On phones Dates and People come before History. **Edit**
   and **Take this project off the Calendar** (soft delete; the promo stays). A project in another brand opens after switching brand
   (`/editorial/open`).
 - **Launch event**: one Sales event per project, made once when the project is past the Idea stage, open (or at the
@@ -225,7 +231,10 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   copies the default for one brand; **Use the organization's stage list again** maps its projects by name and asks
   for any that do not match. Projects taken off the Calendar are never asked about: they follow the chosen stage,
   or go to the first stage. Each save locks the list it changes (two saves never interleave) and answers a race with
-  a plain message. Code: `features/promo-projects/stage-settings.ts`.
+  a plain message. A project whose promo is not live yet never ends up on the launch stage (only Go Live puts it
+  there): a removed stage's projects cannot be sent to the launch stage ("Pick another stage: N projects aren't live
+  yet"), a stage cannot become the launch stage while such projects sit on it (the message names them), and switching
+  lists puts them on the stage before the launch stage. Code: `features/promo-projects/stage-settings.ts`.
 - **Publishing schedules** (Settings → Calendar → Publishing schedules, `#schedules`; same rule as the stages:
   `editorial.settings` or Settings management, org-wide, `canCalendarSettings` in
   `features/promo-projects/settings-context.ts`): for the brand picked in **Settings for**, a table of the brand's live
@@ -259,7 +268,59 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   each. **Big Ideas** inside it is for Super Admins only; each view is in the platform audit log (`copy_ideas.viewed`,
   counts only).
 - Permission `editorial.drafts.view_all` (View promo drafts, admin access) lets someone read every project's draft
-  copy before it opens at CUB (draft copy comes in the next step).
+  copy before it opens at CUB.
+
+## Drafts and Go Live
+
+The project page's **Drafts** card (`features/promo-projects/drafts-section.tsx`) holds the copy while the promo is a
+draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-analysis.ts` (the score),
+`go-live.ts`, `draft-access.ts` (who reads drafts), `draft-actions.ts` (server actions), `draft-viewer.ts`.
+
+- **Who reads draft copy**: the project owner, everyone on the project (copywriters, editors, people it is shared
+  with), people with **View promo drafts** (`editorial.drafts.view_all`) and platform admins. Once the project reaches
+  a stage marked "opens the copy" (default CUB), `copy_opened_at` is stamped and stays, and everyone who can read the
+  Calendar reads the drafts. Every reader applies the rule on the server: the project page, the draft page, the file
+  download route, the agent tools and the console. Everyone else sees the number of drafts and "🔒 Copy opens to the
+  team at CUB." Only people who may read the drafts upload, remove, analyze or launch (with `editorial.write`):
+  someone who may not read them can still move the project between the other stages, but the launch stage is left
+  out of their **Move to** list and refused on the server (actions and agent tools alike) while the promo is a draft.
+  Draft text, notes, scores and analyses stay out of everything others read: the project history says only "Draft 2
+  was analyzed", the audit log keeps no score, usage capture skips `promo_draft` and `promo_draft_file` targets
+  (`SNAPSHOT_SKIP_TARGETS`), and the AI calls log keeps only the numbers (feature `promo-drafts.reader`, no copy).
+- **Upload** (+ Upload draft): a Word (.docx) or PDF file (its text is read; a scanned PDF is refused) or pasted
+  copy, with an optional "what changed" note. Drafts are numbered Draft 1, 2… (never reused after a removal) with who
+  uploaded them and when. The file is kept in `promo_draft_files` (bytes, like the other apps' uploads) and downloads
+  from `/editorial/promos/<id>/drafts/<draftId>/file`. **Open** shows the draft page (copy, analysis, download).
+  **Remove a draft** is a soft delete (`assertAgentMay("delete", "editorial")`); the draft that went live stays.
+  Audited `promo_draft.created`, `promo_draft.deleted`; each also goes into the project history.
+- **Analyze newest draft** (shown while the newest draft has no score), **Analyze** on an older draft not yet
+  analyzed, and **Analyze again** on a draft's own page (each run is six reader calls): the Promo Analyzer's own model reads the cleaned draft (its
+  blind readers, two runs each of the full reading, second reading and opening, no web search) and `scorePromo`
+  scores the copy alone. The card shows the copy score out of 100 (its percentile among training promos of the same
+  type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof, Close, Flow) and, on the draft
+  page, what works, what to work on and the parts of the score. Each draft shows the change since the previous
+  analyzed draft (score and the factors that moved). The run starts after the click and takes a few minutes; the
+  card refreshes while it runs. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
+  `promo_readings`, predictions, `promo_versions` or the Brain. AI usage is logged as `promo_draft.analyze.*`; the calls run
+  under the AI feature `promo-drafts.reader` (the Promo Model's readers, locked to their model, no copy kept).
+  Questions where more is worse (hype, boring, confusing or unbelievable passages) count as 1 − level in the group
+  scores and in "better / worse". Audited `promo_draft.analysis_requested`, `promo_draft.analyzed`.
+- **Per-stage auto-analysis**: a stage with "Analyze the newest draft automatically" (Settings → Calendar) queues the
+  newest draft when a project enters it, once (a draft already analyzed, queued or running is left alone), without
+  holding up the move. The job `editorial.draft-analysis` (every 5 minutes) runs anything still queued and retries a
+  run a restart interrupted once.
+- **Go Live** ("Go Live…" on the card, pick the draft) or moving the project to the **launch stage** (the newest
+  draft): in one transaction the promo becomes `live` with the default visibility (no longer `draft`), the draft
+  becomes its live primary `promo_versions` row (the fields the Promo Analyzer's primary version gets) and the
+  promo's copy, input type and file; an uploaded file becomes its source file; the project records `live_draft_id`,
+  `launched_at`, `launched_by_id`, opens the copy (`copy_opened_at`) and moves to the launch stage (only from the
+  stage the person saw; an uploaded file is copied inside the database). The promo is queued for the Promo
+  Analyzer's own analysis, as an upload is (`runPromoAnalysis` after the response: review, Promo Model score and
+  Brain). The launch event stays on the calendar, the Brain learns the project (`teachProject`), and it is audited (`promo.went_live`, `promo_version.created`,
+  `promo_draft.published`, `promo_project.launched`). Refused with a plain message when the project has no draft, and
+  for people who may not read the drafts. A new project never starts in the launch stage. Moving out of the launch
+  stage keeps the promo live and says so (notice and history: "the promo stays live").
+- **Console → Promo projects → a project** lists its drafts with their copy for platform admins.
 
 ## Planner (`/editorial/planner`)
 

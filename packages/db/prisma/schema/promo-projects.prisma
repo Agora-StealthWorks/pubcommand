@@ -61,6 +61,10 @@ model PromoProject {
   launchEventId         String?                @map("launch_event_id") @db.Uuid
   launchEventCreated    Boolean                @default(false) @map("launch_event_created")
   launchedAt            DateTime?              @map("launched_at")
+  launchedById          String?                @map("launched_by_id") @db.Uuid
+  /// The draft that went live (Go Live).
+  liveDraftId           String?                @map("live_draft_id") @db.Uuid
+  liveDraft             PromoDraft?            @relation("PromoProjectLiveDraft", fields: [liveDraftId], references: [id], onDelete: SetNull)
   /// The calendar_promos row this project was made from (one-time switch-over; read only to send old links to the project).
   legacyCalendarPromoId String?                @unique @map("legacy_calendar_promo_id") @db.Uuid
   createdById           String?                @map("created_by_id") @db.Uuid
@@ -70,7 +74,7 @@ model PromoProject {
   deletedAt             DateTime?              @map("deleted_at")
   people                PromoProjectPerson[]
   activity              PromoProjectActivity[]
-  drafts                PromoDraft[]
+  drafts                PromoDraft[]           @relation("PromoProjectDrafts")
   platforms             CopyPlatform[]
   research              ResearchProject[]
 
@@ -126,7 +130,7 @@ model PromoDraft {
   id             String       @id @default(uuid()) @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
   projectId      String       @map("project_id") @db.Uuid
-  project        PromoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project        PromoProject @relation("PromoProjectDrafts", fields: [projectId], references: [id], onDelete: Cascade)
   versionNo      Int          @map("version_no")
   label          String
   /// docx | pdf_text | pasted | tool
@@ -139,10 +143,49 @@ model PromoDraft {
   createdById    String?      @map("created_by_id") @db.Uuid
   createdAt      DateTime     @default(now()) @map("created_at")
   deletedAt      DateTime?    @map("deleted_at")
+  deletedById    String?      @map("deleted_by_id") @db.Uuid
+  /// What changed in this draft (optional, typed by the uploader).
+  note           String?
+  /// none | queued | running | done | failed (CHECK). The analysis lives only here, never in the Promo Model or the Brain.
+  analysisStatus String       @default("none") @map("analysis_status")
+  /// manual (Analyze) | stage (a stage marked auto-analyze) | agent
+  analysisTrigger     String?   @map("analysis_trigger")
+  analysisRequestedAt DateTime? @map("analysis_requested_at")
+  analysisStartedAt   DateTime? @map("analysis_started_at")
+  /// The stored analysis (features/promo-projects/draft-analysis.ts DraftAnalysis).
+  analysis       Json?
+  analysisError  String?      @map("analysis_error")
+  /// The copy score out of 100 (CHECK 0-100).
+  score          Int?
+  analyzedAt     DateTime?    @map("analyzed_at")
+  analyzedById   String?      @map("analyzed_by_id") @db.Uuid
+  /// The live promo_versions row Go Live made from this draft.
+  promoVersionId String?      @map("promo_version_id") @db.Uuid
+  promoVersion   PromoVersion? @relation("PromoDraftVersion", fields: [promoVersionId], references: [id], onDelete: SetNull)
+  file           PromoDraftFile?
+  liveOf         PromoProject[] @relation("PromoProjectLiveDraft")
 
   @@unique([projectId, versionNo])
+  @@unique([id, organizationId])
   @@index([organizationId, projectId])
   @@map("promo_drafts")
+}
+
+/// The uploaded Word or PDF file of a draft (bytes kept like the other apps' uploads). Read only through the project
+/// page's download route, which applies the draft visibility rule.
+model PromoDraftFile {
+  id             String     @id @default(uuid()) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  draftId        String     @unique @map("draft_id") @db.Uuid
+  draft          PromoDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  filename       String
+  mimeType       String     @map("mime_type")
+  size           Int
+  data           Bytes
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  @@index([organizationId])
+  @@map("promo_draft_files")
 }
 
 /// Big Idea Tracker: a person's private idea (about a paragraph). Only its owner ever reads it.

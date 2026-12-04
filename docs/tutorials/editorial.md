@@ -131,8 +131,44 @@ A promo that starts from a copy platform gets its project by itself when the pla
 - **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
 - **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.
 - **Calendar** shows the launch date and the events and issues linked to this project. To link one, open the event or issue, click **Edit** and pick it under **Promo project**.
-- **Drafts:** draft copy comes next.
+- **Drafts:** the copy, draft by draft (see below).
 - **Take this project off the Calendar** removes the project. The promo itself is kept.
+
+## Upload a draft
+
+1. Open the promo project.
+2. In **Drafts**, click **+ Upload draft**.
+3. Pick a Word (.docx) or PDF file, or paste the copy into the box.
+4. If you like, type what changed in this draft.
+5. Click **Upload draft**.
+   *You'll see:* the draft in the list as Draft 1, 2, 3… with your name and the date.
+
+- Click **Open** to read a draft, see its full analysis or download the file.
+- To take a draft off, open **Remove a draft**, pick it and click **Remove**. The draft that went live can't be removed.
+
+**Who can read drafts?** The project's owner, the people on the project, people with **View promo drafts** and platform admins. Everyone else sees only how many drafts there are, until the project reaches the stage that opens the copy (CUB unless your admins chose another). After that, everyone on the Calendar can read them.
+
+## Get a score for a draft
+
+1. In **Drafts**, click **Analyze newest draft** (older drafts have their own **Analyze** button). To score a draft again, open it and click **Analyze again**.
+   *You'll see:* "Analyzing…". It takes a few minutes. The card updates by itself.
+2. When it's done you see a score out of 100 and scores out of 10 for **Big idea**, **Lead**, **Proof** and **Close** (the draft page also shows **Flow**).
+3. Under each draft you see what changed since the previous draft (for example "+6, Lead better").
+4. Click **Open** to see what works and what to work on.
+
+The score comes from the Promo Analyzer. It never changes the promo's results or the Brain. Some stages analyze the newest draft by themselves when a project gets there (your admins choose which in **Settings → Calendar**).
+
+## Make the promo live (Go Live)
+
+1. In **Drafts**, click **Go Live…**.
+2. Pick the draft that is going out (the newest is picked for you).
+3. Click **Go Live with this draft**.
+   *You'll see:* "Draft 3 is live and the project is in Complete." The project moves to the launch stage and the promo is live in the Promo Analyzer with that copy.
+
+- Moving the project to the launch stage with **Move to** does the same with the newest draft.
+- You need at least one draft first.
+- Only people who can read the drafts can make the promo live. Others can still move the project between the other stages.
+- Moving a live project back to an earlier stage keeps the promo live. You'll see a message saying so.
 
 **Tips**
 

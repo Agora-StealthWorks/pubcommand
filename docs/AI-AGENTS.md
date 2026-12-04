@@ -436,12 +436,21 @@ tool shows up in review.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
   overlaps, issues mailed, promo projects launching or targeted; filter by `kinds` and an issue `publication`.
 - `calendar_get`: one event (with its series), issue (body) or promo project (stage, publication, gurus, copywriters,
-  dates, links, sent copy platform versions). Draft copy is never returned. Send results are in Reporting (console
+  dates, links, sent copy platform versions). Draft copy is never returned here (the promo draft tools below). Send results are in Reporting (console
   agents: `mailings_report`, `mailing_send`).
 - `calendar_create` / `calendar_update`: `kind` plus `fields` (only the fields sent change on an update). A repeating
   event (`repeat`) becomes a series; `series_scope` `following` changes this and every later occurrence. A new
   promo project gets a draft promo in the first stage unless `stage` names another; `copywriters` (member names) only
   on create. Events and issues link to a project with `promo` (its id or title).
+  `calendar_update` never moves a draft promo into the launch stage: it says to use `promo_go_live`.
+- Promo drafts (`features/agents/promo-draft-tools.ts`, organization agents only): `promo_drafts_list` (read: a
+  project's drafts with uploader, date, note, score and the change since the previous draft; only the count and when
+  the copy opens when the agent may not read them), `promo_draft_get` (read: one draft with its copy and analysis),
+  `promo_draft_analyze` (write, `editorial.write`: queues the Promo Analyzer score for a draft, default the newest)
+  and `promo_go_live` (write, `editorial.write`: makes a draft the live promo, as Go Live on the project page). An
+  agent reads drafts only as the person it works for (its owner): the project owner, the people on the project, or
+  anyone once the copy has opened. It never holds View promo drafts, so it never reads other people's drafts. There
+  is no agent tool to upload or remove a draft: people do that on the project page.
 - `calendar_move`: reschedule an event (its whole window moves with the event date), an issue's mail date or a promo's
   launch or targeted date.
 - `calendar_delete`, `calendar_trash`, `calendar_restore`: events and issues go to the trash and come back; a promo

@@ -36,7 +36,11 @@ describe("AI Models: every AI call names a listed feature", () => {
     }
     expect(problems).toEqual([]);
     // The readers build their call object first; writing assist wraps runText.
-    expect(readFileSync(join(SRC, "features/promo-model/readers/run.ts"), "utf8")).toContain('feature: "promo-model.reader"');
+    // The readers build their call object first (promo drafts read under their own no-copy feature).
+    expect(readFileSync(join(SRC, "features/promo-model/readers/run.ts"), "utf8")).toContain('feature: opts.feature ?? "promo-model.reader"');
+    expect(readFileSync(join(SRC, "features/promo-projects/draft-analysis.ts"), "utf8")).toContain('feature: "promo-drafts.reader"');
+    expect(featureInfo("promo-drafts.reader")).toMatchObject({ noCopy: true });
+    expect(isLocked("promo-drafts.reader")).toBe(true);
     expect(readFileSync(join(SRC, "features/calendar/actions.ts"), "utf8")).toContain('feature: "editorial.writing-assist"');
     expect(used.size).toBeGreaterThan(20);
   });

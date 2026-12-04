@@ -182,6 +182,7 @@ model PromoVersion {
   brand          Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
   promo          Promo        @relation("PromoVersions", fields: [promoId], references: [id], onDelete: Cascade)
   currentOf      Promo[]      @relation("PromoCurrentVersion")
+  fromDrafts     PromoDraft[] @relation("PromoDraftVersion")
 
   @@index([organizationId, promoId])
   @@index([copyHash])
