@@ -1,0 +1,115 @@
+import { Input } from "@pubcommand/ui";
+import Link from "next/link";
+import type { IssueListChoices } from "./issue-publication-list";
+import { registryPublicationOf, shortListNames, type CalendarRegistry } from "./registry-links-core";
+import { Field } from "./ui";
+
+/**
+ * The event and issue forms' pickers for the organization's own Publications registry records. They offer only the
+ * registry (plus whatever the record already links), and the save checks the ids again (registry-links-core.ts).
+ */
+
+type Named = { id: string; name: string };
+
+const withCurrent = <T extends Named>(options: T[], current: T | null | undefined): T[] => (current && !options.some((o) => o.id === current.id) ? [...options, current] : options);
+
+export function PublicationPicker({ registry, value, hint }: { registry: CalendarRegistry; value?: { id: string; name: string; code: string | null } | null; hint?: string }) {
+  const options = withCurrent(registry.publications, value ?? null);
+  return (
+    <Field label="Publication" hint={hint}>
+      <select name="publicationId" className="pc-control w-full" defaultValue={value?.id ?? ""}>
+        <option value="">No publication</option>
+        {options.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.code ? `${p.code} · ${p.name}` : p.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+/** Host gurus as checkboxes (name guruIds), then the typed guest hosts (name hosts). */
+export function HostPicker({ registry, gurus, guestHosts, unreviewed }: { registry: CalendarRegistry; gurus: Named[]; guestHosts: string[]; unreviewed: boolean }) {
+  const options = gurus.reduce<Named[]>((all, g) => withCurrent(all, g), registry.gurus.map((g) => ({ id: g.id, name: g.name })));
+  const chosen = new Set(gurus.map((g) => g.id));
+  return (
+    <div className="space-y-3 sm:col-span-2">
+      <fieldset>
+        <legend className="text-sm font-medium">Hosts</legend>
+        {options.length ? (
+          <div className="mt-1 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+            {options.map((g) => (
+              <label key={g.id} className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-3 text-sm">
+                <input type="checkbox" name="guruIds" value={g.id} defaultChecked={chosen.has(g.id)} /> {g.name}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-muted">No gurus yet. Ask an admin to add them to your publications.</p>
+        )}
+      </fieldset>
+      <Field label="Guest hosts" hint="Hosts who are not your gurus. Separate names with commas.">
+        <Input name="hosts" defaultValue={guestHosts.join(", ")} maxLength={600} />
+      </Field>
+      {unreviewed && guestHosts.length ? <NotLinkedNote names={guestHosts} /> : null}
+    </div>
+  );
+}
+
+/** The issue's guru (name guruId) and the typed writer (name writer). Its list is IssueListSelect (it follows the Publication). */
+export function IssuePeoplePickers({ registry, guru, writer, unreviewed }: { registry: CalendarRegistry; guru: Named | null; writer: string | null; unreviewed: boolean }) {
+  const gurus = withCurrent(
+    registry.gurus.map((g) => ({ id: g.id, name: g.name })),
+    guru,
+  );
+  return (
+    <>
+      <Field label="Guru">
+        <select name="guruId" className="pc-control w-full" defaultValue={guru?.id ?? ""}>
+          <option value="">No guru</option>
+          {gurus.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Writer (if not a guru)">
+        <Input name="writer" maxLength={120} defaultValue={writer ?? ""} />
+      </Field>
+      {unreviewed && writer ? (
+        <div className="sm:col-span-2">
+          <NotLinkedNote names={[writer]} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Each Publication Setup publication's registry lists (short names), for IssueListSelect. */
+export function issueListChoices(registry: CalendarRegistry, publications: readonly { id: string; code: string }[], current: Named | null): IssueListChoices {
+  const byCode: IssueListChoices["byCode"] = {};
+  for (const p of publications) {
+    const reg = registryPublicationOf(registry, p.id);
+    if (!reg) {
+      byCode[p.code] = null;
+      continue;
+    }
+    const lists = registry.lists.filter((l) => l.publicationId === reg.id);
+    const short = shortListNames(lists, reg);
+    byCode[p.code] = lists.map((l) => ({ id: l.id, name: short.get(l.id) ?? l.name }));
+  }
+  return { byCode, current };
+}
+
+function NotLinkedNote({ names }: { names: string[] }) {
+  return (
+    <p className="rounded-lg bg-[#fff7e6] px-3 py-2 text-xs text-[#7a4b00]">
+      Not linked to a guru yet ({names.join(", ")}). If it is one of your gurus, pick the guru instead.{" "}
+      <Link href="/editorial/setup?tab=links" className="font-semibold underline">
+        See all names to link
+      </Link>
+    </p>
+  );
+}

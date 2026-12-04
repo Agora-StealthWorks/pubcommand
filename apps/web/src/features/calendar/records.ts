@@ -13,6 +13,8 @@ import { loadOptions } from "./options";
 import { findPromo, getPromoPickerOptions, logPromoActivity, setPromoEditors, syncLaunchEvent, teachPromo, type LoadedPromo } from "./promos";
 import { teachEvent, teachIssue } from "./teach";
 import { restoreFromTrash } from "./trash";
+import { eventGuruIds, loadCalendarRegistry, setEventGurus } from "./registry-links";
+import { pickEventLinks, pickIssueLinks, registryPublicationOf, reviewedAfterSave } from "./registry-links-core";
 import { syncCalendarsSoon } from "./sync/soon";
 
 /**
@@ -88,6 +90,15 @@ export function issueDataFrom(formData: FormData, options: OptionLists, current:
     ctaLink: url(formData, "ctaLink"),
     offer: optional(formData, "offer", 300),
     tickers: parseTickers(field(formData, "tickers", 400)),
+  };
+}
+
+/** The event form's registry pickers: publication, host gurus (ticked) and the typed guest hosts. */
+function eventLinkInput(formData: FormData, guestHosts: string[]) {
+  return {
+    publicationId: field(formData, "publicationId", 40),
+    guruIds: formData.getAll("guruIds").map((v) => String(v).trim()),
+    guestHosts,
   };
 }
 
@@ -175,10 +186,26 @@ export async function createEventRecord(scope: CalendarScope, formData: FormData
   if (errors.length) return { ok: false, error: errors.join(" ") };
   const repeat = parseRepeat(field(formData, "repeat", 20));
   if (repeat && !data.eventDate) return { ok: false, error: "A repeating event needs an event date." };
-  const { id, generated } = await createEvent({ organizationId: scope.organizationId, brandId: scope.brandId, actorId: scope.actorId, data, repeat, until: day(formData, "repeatUntil") });
+  // Publication and host gurus link the brand's own registry records by id; typed hosts naming a guru become links.
+  const links = pickEventLinks(eventLinkInput(formData, data.hosts), await loadCalendarRegistry(scope.organizationId, scope.brandId), null);
+  const { id, generated, generatedIds } = await createEvent({
+    organizationId: scope.organizationId,
+    brandId: scope.brandId,
+    actorId: scope.actorId,
+    data: { ...data, hosts: links.hosts, publicationId: links.publicationId },
+    repeat,
+    until: day(formData, "repeatUntil"),
+  });
+  if (links.guruIds.length) await setEventGurus(scope.organizationId, [id, ...generatedIds], links.guruIds);
   const calendarPromoId = await promoIdFrom(scope, formData);
   if (calendarPromoId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id }, data: { calendarPromoId } });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.event.created", targetType: "calendar_event", targetId: id });
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "calendar.event.created",
+    targetType: "calendar_event",
+    targetId: id,
+    metadata: { publicationId: links.publicationId, guruIds: links.guruIds, guestHosts: links.hosts.length },
+  });
   teachEventsLater(scope, [id]);
   return { ok: true, id, generated };
 }
@@ -192,16 +219,24 @@ export async function updateEventRecord(scope: CalendarScope, before: Row, formD
   if (errors.length) return { ok: false, error: errors.join(" ") };
   // In single scope the cadence controls are hidden and ignored: one edit never reshapes the series.
   const repeat = parseRepeat(field(formData, "repeat", 20));
+  const beforeGurus = (await eventGuruIds(scope.organizationId, [before.id])).get(before.id) ?? [];
+  const links = pickEventLinks(eventLinkInput(formData, data.hosts), await loadCalendarRegistry(scope.organizationId, scope.brandId), { publicationId: before.publicationId, guruIds: beforeGurus });
   const { touched, action } = await updateEvent({
     organizationId: scope.organizationId,
     brandId: scope.brandId,
     actorId: scope.actorId,
     before,
-    data,
+    data: { ...data, hosts: links.hosts, publicationId: links.publicationId },
     scope: seriesScope,
     repeat,
     until: day(formData, "repeatUntil"),
   });
+  // Host gurus go with the edit: this occurrence, or it and the later ones (new occurrences included).
+  await setEventGurus(scope.organizationId, touched, links.guruIds);
+  // Leftover host text an editor already kept as typed stays reviewed; new or changed text goes back on Needs linking.
+  const reviewed = reviewedAfterSave(before.hosts, links.hosts, before.linksReviewedAt);
+  await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id: { in: touched } }, data: { linksReviewedAt: reviewed } });
+  const linksChanged = before.publicationId !== links.publicationId || beforeGurus.join() !== links.guruIds.join();
   // The promo link belongs to this occurrence only.
   const calendarPromoId = await promoIdFrom(scope, formData);
   if (calendarPromoId !== before.calendarPromoId) await tenantDb(scope.organizationId).calendarEvent.updateMany({ where: { id: before.id }, data: { calendarPromoId } });
@@ -210,7 +245,12 @@ export async function updateEventRecord(scope: CalendarScope, before: Row, formD
     action: "calendar.event.updated",
     targetType: "calendar_event",
     targetId: before.id,
-    metadata: { scope: seriesScope, seriesAction: action, touched: touched.length },
+    metadata: {
+      scope: seriesScope,
+      seriesAction: action,
+      touched: touched.length,
+      ...(linksChanged ? { publicationId: links.publicationId, guruIds: links.guruIds } : {}),
+    },
   });
   teachEventsLater(scope, touched);
   return { ok: true, id: before.id, touched: touched.length, scope: seriesScope };
@@ -227,28 +267,66 @@ export async function deleteEventRecord(scope: CalendarScope, event: Row, scopeV
 
 // ── issues ──────────────────────────────────────────────────────────────────
 
-async function publicationExists(scope: CalendarScope, code: string): Promise<boolean> {
-  return Boolean(code && (await tenantDb(scope.organizationId).calendarPublication.findFirst({ where: { brandId: scope.brandId, code }, select: { id: true } })));
+/** The brand's Publication Setup record with this code (an issue's publication), or null. */
+async function publicationRecord(scope: CalendarScope, code: string): Promise<{ id: string } | null> {
+  if (!code) return null;
+  return tenantDb(scope.organizationId).calendarPublication.findFirst({ where: { brandId: scope.brandId, code }, select: { id: true } });
 }
 
 const NO_PUBLICATION = "Pick a publication. Add publications under Setup.";
 
+/**
+ * The issue's guru and list, from the brand's own registry records: the guru picker (or a typed writer naming one
+ * guru), and a list of the issue's registry publication (its Publication Setup record's publication).
+ */
+async function issueLinksFrom(scope: CalendarScope, formData: FormData, writer: string | null, setupRecordId: string, current: IssueRow | null) {
+  const registry = await loadCalendarRegistry(scope.organizationId, scope.brandId);
+  const registryPublicationId = registryPublicationOf(registry, setupRecordId)?.id ?? null;
+  const currentRecord = current ? await publicationRecord(scope, current.publicationCode) : null;
+  const currentPublicationId = registryPublicationOf(registry, currentRecord?.id)?.id ?? null;
+  // The publication changed and the list sent is still the old one (a save without a script, an AI update that only
+  // changed the publication): the old publication's list is cleared. A list picked for the new publication is kept.
+  const sentList = field(formData, "listId", 40).toLowerCase();
+  const publicationChanged = Boolean(current && currentRecord?.id !== setupRecordId);
+  const listId = publicationChanged && current?.listId && sentList === current.listId ? "" : sentList;
+  const links = pickIssueLinks(
+    { guruId: field(formData, "guruId", 40), listId, writer },
+    registry,
+    registryPublicationId,
+    current ? { guruId: current.guruId, listId: current.listId, registryPublicationId: currentPublicationId } : null,
+  );
+  // A list is only one of the issue's publication: say so rather than dropping the pick.
+  if (listId && !links.listId) return { ok: false as const, error: "That list is not a list of the issue's publication. Pick one of its lists, or No list." };
+  return { ok: true as const, links };
+}
+
 export async function createIssueRecord(scope: CalendarScope, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
   const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId)), calendarPromoId: await promoIdFrom(scope, formData) };
   if (!data.title) return { ok: false, error: "Give the issue a title." };
-  if (!(await publicationExists(scope, data.publicationCode))) return { ok: false, error: NO_PUBLICATION };
+  const record = await publicationRecord(scope, data.publicationCode);
+  if (!record) return { ok: false, error: NO_PUBLICATION };
+  const picked = await issueLinksFrom(scope, formData, data.writer, record.id, null);
+  if (!picked.ok) return picked;
+  const links = picked.links;
   const issue = await tenantDb(scope.organizationId).calendarIssue.create({
     data: {
       organizationId: scope.organizationId,
       brandId: scope.brandId,
       ...data,
+      ...links,
       mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null,
       createdById: scope.actorId,
       updatedById: scope.actorId,
     },
     select: { id: true },
   });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.created", targetType: "calendar_issue", targetId: issue.id });
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "calendar.issue.created",
+    targetType: "calendar_issue",
+    targetId: issue.id,
+    metadata: { guruId: links.guruId, listId: links.listId },
+  });
   issueSavedLater(scope, issue.id);
   return { ok: true, id: issue.id };
 }
@@ -256,12 +334,25 @@ export async function createIssueRecord(scope: CalendarScope, formData: FormData
 export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
   const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId), issue.status), calendarPromoId: await promoIdFrom(scope, formData) };
   if (!data.title) return { ok: false, error: "Give the issue a title." };
-  if (!(await publicationExists(scope, data.publicationCode))) return { ok: false, error: NO_PUBLICATION };
+  const record = await publicationRecord(scope, data.publicationCode);
+  if (!record) return { ok: false, error: NO_PUBLICATION };
+  const picked = await issueLinksFrom(scope, formData, data.writer, record.id, issue);
+  if (!picked.ok) return picked;
+  const links = picked.links;
+  // Leftover writer text an editor already kept as typed stays reviewed; new or changed text goes back on Needs linking.
+  const linksReviewedAt = reviewedAfterSave([issue.writer], [links.writer], issue.linksReviewedAt);
   await tenantDb(scope.organizationId).calendarIssue.updateMany({
     where: { id: issue.id },
-    data: { ...data, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
+    data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
   });
-  await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.updated", targetType: "calendar_issue", targetId: issue.id });
+  const linksChanged = issue.guruId !== links.guruId || issue.listId !== links.listId;
+  await appendOrgAudit(scope.organizationId, {
+    actorId: scope.actorId,
+    action: "calendar.issue.updated",
+    targetType: "calendar_issue",
+    targetId: issue.id,
+    ...(linksChanged ? { metadata: { guruId: links.guruId, listId: links.listId } } : {}),
+  });
   issueSavedLater(scope, issue.id);
   return { ok: true, id: issue.id };
 }

@@ -130,7 +130,11 @@ export default async function EventPage({
           </div>
           <div>
             <dt className="text-muted">Hosts</dt>
-            <dd className="font-medium">{e.hosts.join(", ") || "—"}</dd>
+            <dd className="font-medium">{[...loaded.gurus.map((g) => g.name), ...e.hosts].join(", ") || "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted">Publication</dt>
+            <dd className="font-medium">{loaded.publication ? (loaded.publication.code ? `${loaded.publication.code} · ${loaded.publication.name}` : loaded.publication.name) : "—"}</dd>
           </div>
           <div>
             <dt className="text-muted">Offer</dt>

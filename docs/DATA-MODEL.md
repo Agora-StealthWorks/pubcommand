@@ -453,6 +453,40 @@ publication and editors to Publication Setup by id:
 Code: `apps/web/src/features/calendar/promos.ts`, `modules/editorial/promos.ts` (`resolvePromoLinks`,
 `pickPromoLinks`), `modules/editorial/README.md`.
 
+## Calendar events and issues
+
+Calendar events and issues link the Publications registry by id, limited to the organization's own records (the
+publications of its linked publishers in the brand, the gurus under those publishers or on those publications, the
+lists of those publications; `features/calendar/registry-links.ts` `loadCalendarRegistry`):
+
+- **Event publication:** `calendar_events.publication_id` → `ispy_publications` (optional; ON DELETE SET NULL). A
+  repeating series keeps it in its profile like the other shared fields.
+- **Event hosts:** `calendar_event_gurus` (event, `ispy_gurus` id, order; organization table with tenant row-level
+  security, tied to its event's organization by a composite key). `calendar_events.hosts` keeps only guest hosts who
+  are not registry gurus.
+- **Issue publication:** unchanged: `calendar_issues.publication_code` names its Publication Setup record (kept in
+  step when a code changes, `setup-sync.ts` `repointPubCode`); the registry publication is the one linked to that
+  record (`ispy_publications.linked_calendar_publication_id`).
+- **Issue guru:** `calendar_issues.guru_id` → `ispy_gurus` (ON DELETE SET NULL). `calendar_issues.writer` keeps only a
+  writer who is not a guru.
+- **Issue list:** `calendar_issues.list_id` → `ispy_lists` (ON DELETE SET NULL), a list of the issue's registry
+  publication. Changing the issue's publication clears it, and so does a list moving to another publication or being
+  retired (`features/calendar/issue-lists.ts`).
+- **Typed text is input:** a guest host or writer naming exactly one of the organization's gurus (name or alias)
+  becomes the link on save. Text that names no guru, or several, stays as typed and goes on the Calendar's **Setup →
+  Needs linking** list until an editor picks the record or keeps the text (`links_reviewed_at`; changed text goes back
+  on the list). Issues whose code is none of the brand's Publication Setup publications are listed there too, until an
+  editor links a publication or ignores that code (`calendar_issues.ignored_publication_code`). Nothing creates a
+  registry record from this text.
+- **Registry upkeep:** guru, publication and list merges repoint these links (`features/ispy/merge.ts`); removing a
+  publication or guru clears them and Undo restores them (`features/publications/bulk.ts`); removing a list clears
+  `list_id`.
+- Migration `20261206110000_calendar_registry_links` linked the exact, unique host and writer matches and left the rest
+  as text for the review list.
+
+Code: `apps/web/src/features/calendar/registry-links.ts`, `registry-links-core.ts`, `needs-linking.ts`,
+`modules/editorial/README.md`.
+
 ## Guru roles and auto-mapping
 
 **Two roles.** A guru's link to a publication (`ispy_guru_publications`) has a `role`: **editor** (the publication's

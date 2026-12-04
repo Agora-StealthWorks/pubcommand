@@ -1,4 +1,5 @@
 import { tenantDb } from "@pubcommand/db";
+import { guruNames } from "./registry-links";
 import { toDay } from "../../../../../modules/editorial/dates";
 import { buildPlanner, type Planner, type PlannerPublication } from "../../../../../modules/editorial/planner";
 import { parseSchedule, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
@@ -24,7 +25,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
     db.calendarIssue.findMany({
       where: { brandId, deletedAt: null, mailDate: { gte: from, lte: to } },
       orderBy: [{ mailDate: "asc" }, { createdAt: "asc" }],
-      select: { id: true, publicationCode: true, mailDate: true, title: true, status: true, issueType: true, writer: true, subjectLines: true },
+      select: { id: true, publicationCode: true, mailDate: true, title: true, status: true, issueType: true, writer: true, guruId: true, subjectLines: true },
       take: 3000,
     }),
     db.editorialScheduleSkip.findMany({
@@ -51,6 +52,8 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       usualWriter: p.scheduleWriter && !p.scheduleWriter.deletedAt ? p.scheduleWriter.name : null,
     };
   });
+  // The writer is the linked registry guru's name (read now), else the typed writer.
+  const gurus = await guruNames(issues.map((i) => i.guruId));
   const planner = buildPlanner({
     publications,
     issues: issues.map((i) => ({
@@ -60,7 +63,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       title: i.title,
       status: i.status,
       issueType: i.issueType,
-      writer: i.writer,
+      writer: (i.guruId ? gurus.get(i.guruId) : null) ?? i.writer,
       subject: i.subjectLines[0] ?? null,
     })),
     skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, date: toDay(s.skipDate)!, reason: s.reason })),

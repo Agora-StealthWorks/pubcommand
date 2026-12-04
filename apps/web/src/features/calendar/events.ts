@@ -12,6 +12,7 @@ import {
   type SeriesScope,
 } from "../../../../../modules/editorial/recurrence";
 import type { EventDates } from "../../../../../modules/editorial/stages";
+import { copyEventGurus } from "./registry-links";
 
 /** The editable fields of an event, with dates as "YYYY-MM-DD". */
 export type EventInput = EventDates & {
@@ -22,7 +23,10 @@ export type EventInput = EventDates & {
   startTime: string | null;
   endTime: string | null;
   channels: string[];
+  /** Guest hosts: typed names that are not registry gurus (linked host gurus are calendar_event_gurus rows). */
   hosts: string[];
+  /** The registry publication (ispy_publications.id). Optional: left out, a save keeps the stored one. */
+  publicationId?: string | null;
   offer: string | null;
   promoCode: string | null;
   ctaLink: string | null;
@@ -113,7 +117,7 @@ export async function createEvent(input: {
   data: EventInput;
   repeat: Frequency | null;
   until: string | null;
-}): Promise<{ id: string; generated: number }> {
+}): Promise<{ id: string; generated: number; generatedIds: string[] }> {
   const db = tenantDb(input.organizationId);
   const event = await db.calendarEvent.create({
     data: {
@@ -126,7 +130,7 @@ export async function createEvent(input: {
     },
     select: { id: true },
   });
-  if (!input.repeat || !input.data.eventDate) return { id: event.id, generated: 0 };
+  if (!input.repeat || !input.data.eventDate) return { id: event.id, generated: 0, generatedIds: [] };
   const series = await db.calendarSeries.create({
     data: {
       organizationId: input.organizationId,
@@ -148,7 +152,7 @@ export async function createEvent(input: {
     input.data.eventDate,
     input.actorId,
   );
-  return { id: event.id, generated: ids.length };
+  return { id: event.id, generated: ids.length, generatedIds: ids };
 }
 
 /**
@@ -312,8 +316,11 @@ export async function extendOpenSeries(organizationId: string, today: string, mo
       months,
     });
     const profile = (series.profile ?? {}) as SeriesProfile;
+    // New occurrences take the host gurus of the latest live occurrence (the profile holds the rest).
+    const latest = plan.length ? await db.calendarEvent.findFirst({ where: { seriesId: series.id, deletedAt: null }, orderBy: [{ eventDate: "desc" }, { createdAt: "desc" }], select: { id: true } }) : null;
+    const made: string[] = [];
     for (const dates of plan) {
-      await db.calendarEvent.create({
+      const row = await db.calendarEvent.create({
         data: {
           organizationId,
           brandId: series.brandId,
@@ -323,9 +330,12 @@ export async function extendOpenSeries(organizationId: string, today: string, mo
           ...datesData(dates),
           seriesId: series.id,
         },
+        select: { id: true },
       });
+      made.push(row.id);
       created += 1;
     }
+    if (latest) await copyEventGurus(organizationId, latest.id, made);
     if (plan.length) touched += 1;
     await db.calendarSeries.updateMany({ where: { id: series.id }, data: { extendedAt: new Date() } });
   }

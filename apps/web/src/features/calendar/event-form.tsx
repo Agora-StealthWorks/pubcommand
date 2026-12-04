@@ -2,6 +2,7 @@ import { Button, Input, Textarea } from "@pubcommand/ui";
 import { FREQUENCIES, FREQUENCY_LABELS, type SeriesScope } from "../../../../../modules/editorial/recurrence";
 import type { ChannelView, LoadedEvent } from "./data";
 import type { FormExtras } from "./options";
+import { HostPicker, PublicationPicker } from "./registry-pickers";
 import { Field, OptionSelect, PromoSelect } from "./ui";
 
 type Props = {
@@ -49,7 +50,10 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
             <option key={t} value={t} />
           ))}
         </datalist>
-        <PromoSelect promos={extras.promos} value={e?.calendarPromoId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <PublicationPicker registry={extras.registry} value={loaded?.publication} />
+          <PromoSelect promos={extras.promos} value={e?.calendarPromoId} hint={inSeries ? "Linked to this occurrence only." : undefined} />
+        </div>
       </section>
 
       <section className="space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
@@ -115,9 +119,7 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
           <p className="text-xs text-muted">Add channels or rooms under Setup to tag where events run.</p>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Hosts" hint="Separate names with commas.">
-            <Input name="hosts" defaultValue={e?.hosts.join(", ") ?? ""} maxLength={600} />
-          </Field>
+          <HostPicker registry={extras.registry} gurus={loaded?.gurus ?? []} guestHosts={e?.hosts ?? []} unreviewed={Boolean(e && !e.linksReviewedAt)} />
           <Field label="Offer">
             <Input name="offer" defaultValue={e?.offer ?? ""} maxLength={300} />
           </Field>

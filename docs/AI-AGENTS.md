@@ -421,7 +421,14 @@ tool shows up in review.
 
 `features/agents/calendar-tools.ts`, for a brand's events, issues and promos:
 - `calendar_options`: the field keys of each kind, the brand's event stages, types and formats, issue statuses and
-  types, promo stages, publications (pub codes), channels, gurus and repeat choices.
+  types, promo stages, publications (pub codes), channels, gurus (Publication Setup editors, for promos), repeat
+  choices, and `registry`: the organization's own Publications registry publications, gurus and lists, which events
+  (`publication`, `gurus`) and issues (`guru`, `list`) link by id or name. Unknown registry names are refused, never
+  created. A guru name that matches several gurus is never guessed: it is kept as typed (a guest host, or the issue's
+  writer), goes on the Calendar's Setup → Needs linking list, and the tool's message says so (send the id to link it).
+  An issue's `list` must be a list of its publication (another publication's list is refused, naming the right ones),
+  and changing an issue's publication clears its old list. `hosts` (guest hosts) and an issue's `writer` are for
+  people who are not gurus, and a typed name that is one of the organization's gurus is linked to that guru.
 - `calendar_list`: what is on the calendar between `from` and `to` (default today plus 30 days): events whose window
   overlaps, issues mailed, promos launching or targeted; filter by `kinds` and an issue `publication`.
 - `calendar_get`: one event (with its series), issue (body) or promo. Send results are in Reporting (console agents: `mailings_report`, `mailing_send`).
@@ -436,7 +443,8 @@ Organization agents work only in their own organization's brands: `editorial.rea
 Platform agents name the `organization` and change things only at Platform Editor level or above (deletes and restores: Admin). Saves go through the
 calendar's own save functions (`features/calendar/records.ts`), so validation, the audit log, promo history, launch
 events and Brain notes are those of a person's save. Stages and statuses must be from the brand's lists; a promo's
-publication and gurus must match Publication Setup records (never created from text). See `modules/editorial/README.md`.
+publication and gurus must match Publication Setup records, and an event's or issue's registry links must be the
+organization's own records (never created from text). See `modules/editorial/README.md`.
 
 ### ChartBuilder (charts)
 

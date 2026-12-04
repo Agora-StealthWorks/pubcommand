@@ -4,6 +4,7 @@ import { fromDay, toDay } from "../../../../../modules/editorial/dates";
 import { eventFeedItem, issueFeedItem, type FeedItem } from "../../../../../modules/editorial/stages";
 import { eventDates } from "./events";
 import { UUID } from "./context";
+import { eventGurus, guruNames, listNames, publicationNames, registryPublicationForCode } from "./registry-links";
 
 export type PublicationView = { id: string; code: string; name: string; color: string; description: string | null; hasLogo: boolean; active: boolean; sortOrder: number };
 export type ChannelView = { id: string; name: string; color: string };
@@ -96,23 +97,33 @@ export async function loadRange(organizationId: string, brandId: string, from: s
     db.calendarEvent.findMany({ where: eventWhere, select: EVENT_LIST_SELECT, orderBy: [{ eventDate: "asc" }, { name: "asc" }], take: 2000 }),
     db.calendarIssue.findMany({
       where: { brandId, deletedAt: null, ...(f || t ? { mailDate: { ...(f ? { gte: f } : {}), ...(t ? { lte: t } : {}) } } : {}) },
-      select: { id: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true },
+      select: { id: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, guruId: true },
       orderBy: [{ mailDate: "asc" }, { title: "asc" }],
       take: 3000,
     }),
   ]);
-  const postStats = await statsForCalendarIssues(
-    organizationId,
-    issues.map((issue) => issue.id),
-  ).catch((error: unknown) => {
-    console.warn("[calendar] Mini-Blog stats not loaded", error);
-    return new Map<string, { views: number; uniqueViews: number; clicks: number; ctr: number | null }>();
-  });
+  const [postStats, hostGurus, writerGurus] = await Promise.all([
+    statsForCalendarIssues(
+      organizationId,
+      issues.map((issue) => issue.id),
+    ).catch((error: unknown) => {
+      console.warn("[calendar] Mini-Blog stats not loaded", error);
+      return new Map<string, { views: number; uniqueViews: number; clicks: number; ctr: number | null }>();
+    }),
+    eventGurus(organizationId, events.map((e) => e.id)),
+    guruNames(issues.map((i) => i.guruId)),
+  ]);
   return {
-    events: events.map(toEventListRow),
-    issues: issues.map(({ mailDate, ...row }): IssueListRow => {
+    // Names are read from the registry here: hosts = the linked gurus, then the guest hosts; writer = the linked guru.
+    events: events.map((e) => toEventListRow({ ...e, hosts: [...(hostGurus.get(e.id) ?? []).map((g) => g.name), ...e.hosts] })),
+    issues: issues.map(({ mailDate, guruId, ...row }): IssueListRow => {
       const post = postStats.get(row.id);
-      return { ...row, mailDate: toDay(mailDate), post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null };
+      return {
+        ...row,
+        writer: (guruId ? writerGurus.get(guruId) : null) ?? row.writer,
+        mailDate: toDay(mailDate),
+        post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null,
+      };
     }),
   };
 }
@@ -133,11 +144,16 @@ export async function loadEvent(organizationId: string, brandId: string, id: str
       : series
         ? await db.calendarEvent.count({ where: { seriesId: series.id, deletedAt: null, id: { not: event.id } } })
         : 0;
+  const [gurus, pubs] = await Promise.all([eventGurus(organizationId, [event.id]), publicationNames([event.publicationId])]);
+  const pub = event.publicationId ? pubs.get(event.publicationId) : undefined;
   return {
     event,
     dates: eventDates(event),
     series: series ? { id: series.id, frequency: series.frequency, until: toDay(series.until), active: series.active, startsOn: toDay(series.startsOn) } : null,
     followingCount,
+    /** Registry links, names read from the records. `event.hosts` holds only the guest hosts. */
+    gurus: gurus.get(event.id) ?? [],
+    publication: pub && event.publicationId ? { id: event.publicationId, ...pub } : null,
   };
 }
 
@@ -147,7 +163,15 @@ export async function loadIssue(organizationId: string, brandId: string, id: str
   if (!UUID.test(id)) return null;
   const issue = await tenantDb(organizationId).calendarIssue.findFirst({ where: { id, brandId, deletedAt: null } });
   if (!issue) return null;
-  return { issue, mailDate: toDay(issue.mailDate) };
+  const [gurus, lists, registryPublication] = await Promise.all([guruNames([issue.guruId]), listNames([issue.listId]), registryPublicationForCode(organizationId, brandId, issue.publicationCode)]);
+  return {
+    issue,
+    mailDate: toDay(issue.mailDate),
+    /** Registry links, names read from the records. `issue.writer` holds only a writer who is not a registry guru. */
+    guru: issue.guruId && gurus.has(issue.guruId) ? { id: issue.guruId, name: gurus.get(issue.guruId)! } : null,
+    list: issue.listId && lists.has(issue.listId) ? { id: issue.listId, name: lists.get(issue.listId)! } : null,
+    registryPublication,
+  };
 }
 
 export type LoadedIssue = NonNullable<Awaited<ReturnType<typeof loadIssue>>>;

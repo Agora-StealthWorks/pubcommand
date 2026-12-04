@@ -3,6 +3,7 @@ import { canonListName, sameRegistryName } from "../../../../../modules/ispy/ind
 import { ispyDb, type IspyTx } from "./db";
 import { movePublicationTo, syncListsToAssignments } from "./merge";
 import { reidentifyBrand } from "../publications/one-brand";
+import { clearIssueListsNotOfTheirPublication } from "../calendar/issue-lists";
 
 /**
  * How iSpy lines up with PubCommand (AGENTS.md, "Hierarchy and Alternative Terms"):
@@ -182,7 +183,7 @@ export async function restoreRecordPublications(): Promise<{ restored: number }>
   let restored = 0;
   for (const recordId of recordIds) {
     const done = await ispyDb(async (tx) => {
-      const record = await tx.calendarPublication.findUnique({ where: { id: recordId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true, deletedAt: true } });
+      const record = await tx.calendarPublication.findUnique({ where: { id: recordId }, select: { id: true, code: true, dedicatedCode: true, name: true, brandId: true, organizationId: true, deletedAt: true } });
       if (!record || record.deletedAt) return false;
       const lists = await tx.ispyList.findMany({ where: { deletedAt: null, linkedCalendarPublicationId: record.id }, select: { id: true, name: true, createdAt: true, publisherId: true, publication: { select: { linkedCalendarPublicationId: true } } } });
       const misplaced = lists.filter((l) => l.publication?.linkedCalendarPublicationId !== record.id);
@@ -213,6 +214,9 @@ export async function restoreRecordPublications(): Promise<{ restored: number }>
         await tx.ispyRoutingRule.updateMany({ where: { listId: own.id }, data: { listId: null } });
         await tx.ispyList.update({ where: { id: own.id }, data: { deletedAt: new Date() } });
       }
+      // Calendar issues keep only a list of their publication: the record's issues and those naming a moved list.
+      const issueLists = await tx.calendarIssue.findMany({ where: { organizationId: record.organizationId, brandId: record.brandId, publicationCode: record.code, listId: { not: null } }, select: { listId: true }, distinct: ["listId"] });
+      await clearIssueListsNotOfTheirPublication(tx, [...lists.map((l) => l.id), ...issueLists.map((i) => i.listId!)]);
       return true;
     }, { timeout: 120_000 });
     if (done) {
@@ -226,14 +230,15 @@ export async function restoreRecordPublications(): Promise<{ restored: number }>
     for (const p of made) {
       const brand = await tx.brand.findUnique({ where: { id: p.linkedBrandId! }, select: { name: true } });
       if (!brand || canonListName(brand.name) !== canonListName(p.name)) continue;
-      // Big ideas and copy platforms that name it keep it (a removed publication would leave them pointing at nothing).
-      const [lists, emails, ideas, platforms] = await Promise.all([
+      // Big ideas, copy platforms and calendar events that name it keep it (a removed publication would leave them pointing at nothing).
+      const [lists, emails, ideas, platforms, events] = await Promise.all([
         tx.ispyList.count({ where: { publicationId: p.id, deletedAt: null } }),
         tx.ispyEmail.count({ where: { publicationId: p.id } }),
         tx.copyIdea.count({ where: { publicationId: p.id } }),
         tx.copyPlatform.count({ where: { publicationId: p.id } }),
+        tx.calendarEvent.count({ where: { publicationId: p.id } }),
       ]);
-      if (!lists && !emails && !ideas && !platforms) await tx.ispyPublication.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
+      if (!lists && !emails && !ideas && !platforms && !events) await tx.ispyPublication.update({ where: { id: p.id }, data: { deletedAt: new Date() } });
     }
   });
   return { restored };

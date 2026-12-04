@@ -150,8 +150,12 @@ export async function deleteList(formData: FormData) {
   const back = backPath(formData, "/publications");
   const id = uuidOrNull(formData.get("id"));
   if (!id) go(back, { error: "Unknown list." });
-  await ispyDb((tx) => tx.ispyList.update({ where: { id }, data: { deletedAt: new Date() } }));
-  await audit(staff.userId, "ispy.list.deleted", "ispy_list", id);
+  // Calendar issues that mailed to it no longer name a removed list.
+  const issues = await ispyDb(async (tx) => {
+    await tx.ispyList.update({ where: { id }, data: { deletedAt: new Date() } });
+    return (await tx.calendarIssue.updateMany({ where: { listId: id }, data: { listId: null } })).count;
+  });
+  await audit(staff.userId, "ispy.list.deleted", "ispy_list", id, issues ? { calendarIssuesUnlinked: issues } : undefined);
   go(back, { notice: "List removed. Its emails stay in the feed." });
 }
 
