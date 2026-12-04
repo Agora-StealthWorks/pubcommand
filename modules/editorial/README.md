@@ -26,8 +26,8 @@ a new one gets a draft promo, the brand's stages come from Settings → Calendar
 brand's registry publications and the gurus linked to them (unknown names are refused, never created), and new
 projects can name copywriters (members). `calendar_update` never moves a draft promo into the launch stage: that is
 Go Live (`promo_go_live`, below). Draft copy is only read through the promo draft tools
-(`features/agents/promo-draft-tools.ts`, organization agents): `promo_drafts_list` (drafts with their analysis; only
-the count when the agent's owner may not read them), `promo_draft_get` (one draft with its copy),
+(`features/agents/promo-draft-tools.ts`, organization agents): `promo_drafts_list` (drafts with their last finished
+score and the analysis `status`/`error`; only the count when the agent's owner may not read them), `promo_draft_get` (one draft with its copy),
 `promo_draft_analyze` (write, `editorial.write`) and `promo_go_live` (write, `editorial.write`). An agent reads drafts
 only for the person it works for (`agent.ownerUserId`) under the draft visibility rule below; agents never hold
 View promo drafts. Organization agents need
@@ -314,7 +314,8 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   becomes its live primary `promo_versions` row (the fields the Promo Analyzer's primary version gets) and the
   promo's copy, input type and file; an uploaded file becomes its source file; the project records `live_draft_id`,
   `launched_at`, `launched_by_id`, opens the copy (`copy_opened_at`) and moves to the launch stage (only from the
-  stage the person saw; an uploaded file is copied inside the database). The promo is queued for the Promo
+  stage the person saw; an uploaded file is copied inside the database). If the chosen draft is removed while Go
+  Live runs, Go Live is refused ("Draft N was just removed") and nothing changes. The promo is queued for the Promo
   Analyzer's own analysis, as an upload is (`runPromoAnalysis` after the response: review, Promo Model score and
   Brain). The launch event stays on the calendar, the Brain learns the project (`teachProject`), and it is audited (`promo.went_live`, `promo_version.created`,
   `promo_draft.published`, `promo_project.launched`). Refused with a plain message when the project has no draft, and

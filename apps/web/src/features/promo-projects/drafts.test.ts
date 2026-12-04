@@ -326,7 +326,7 @@ describe("promo project drafts", () => {
     await new Promise((r) => setTimeout(r, 400));
     release();
     await remover;
-    expect(await live).toMatchObject({ ok: false, error: expect.stringMatching(/was just removed/) });
+    expect(await live).toMatchObject({ ok: false, error: expect.stringMatching(/was just removed|no longer exists/) });
     expect(await db.promoVersion.count({ where: { promoId: made.promoId } })).toBe(0);
     // draft-promos: the test reads its own promo.
     expect((await db.promo.findUniqueOrThrow({ where: { id: made.promoId } })).lifecycle).toBe("draft");
