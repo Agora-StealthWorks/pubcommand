@@ -7,7 +7,7 @@
  * (promos/record-scope.ts): platform staff with the console's promo permission, audited on the platform and the owner.
  */
 import { ownerWhere } from "./visibility";
-import { platformTx, tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { extractSource } from "../promos/server";
@@ -38,7 +38,7 @@ async function ownPromo(ctx: PromoActionContext, promoId: string) {
   const scope = await promoScope(ctx, promoId);
   if (!scope) redirect(isConsoleContext(ctx) ? "/promo-studio?error=That promo no longer exists, or you do not have permission." : "/promo-studio?error=That promo no longer exists.");
   const visible = scope.console ? {} : await ownerWhere(scope.organizationId);
-  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...visible } });
+  const promo = await tenantDb(scope.organizationId).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null, ...visible } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
   return { scope, promo };
 }

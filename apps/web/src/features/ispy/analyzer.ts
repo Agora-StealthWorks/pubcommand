@@ -1,4 +1,4 @@
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { runPromoAnalysis } from "../promos/server";
 import { handoffPromoLinkData, openHandoffGuruReviews } from "../promo-model/registry-links";
 import { capturePromoTitle, NAME_NEEDED } from "../promo-model/capture-title";
@@ -28,7 +28,7 @@ export async function sendIspyToAnalyzer(input: {
   const db = tenantDb(input.viewer.orgId);
   const existing = await db.ispyAnalyzerSend.findFirst({ where: { targetType: input.targetType, targetId: input.targetId } });
   if (existing) {
-    const promo = await db.promo.findFirst({ where: { id: existing.promoId, deletedAt: null }, select: { id: true } });
+    const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: existing.promoId, deletedAt: null }, select: { id: true } });
     if (promo) return { promoId: promo.id, created: false, start: async () => undefined };
     await db.ispyAnalyzerSend.deleteMany({ where: { id: existing.id } });
   }

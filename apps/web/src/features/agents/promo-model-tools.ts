@@ -1,4 +1,4 @@
-import { appendPlatformAudit, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendPlatformAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { scoringState, startScoring } from "../promo-model/pipeline";
 import { loadPromoModelView } from "../promo-model/view";
@@ -42,7 +42,7 @@ async function findPromo(ctx: AgentContext, args: Record<string, unknown>, promo
   }
   const db = tenantDb(org.id);
   // An organization agent never reads a "Platform admins only" promo, its own included.
-  const promo = await db.promo.findFirst({ where: { id: promoId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, brandId: true } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, brandId: true } });
   if (!promo) throw new ToolError(`No promo with that id in ${org.name}. Use promo_search.`);
   const wantedBrand = str(args, "brand", 100)?.trim().toLowerCase();
   if (wantedBrand) {

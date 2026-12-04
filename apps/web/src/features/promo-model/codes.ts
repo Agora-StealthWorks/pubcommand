@@ -48,6 +48,7 @@ export async function setCreativeCode(organizationId: string, promoId: string, c
   if (!key) return;
   const existing = await db.promoCode.findFirst({ where: { promoId, kind: "creative", codeKey: key } });
   if (!existing) await db.promoCode.create({ data: { organizationId, promoId, kind: "creative", code: clean, codeKey: key, source: "manual" } });
+  // draft-promos: write path by id: keeps promos.promo_code in step with the creative code just set
   const promo = await db.promo.findFirst({ where: { id: promoId }, select: { promoCode: true } });
   await db.promo.updateMany({ where: { id: promoId }, data: { promoCode: withCreativeFirst(promo?.promoCode ?? null, clean) } });
 }

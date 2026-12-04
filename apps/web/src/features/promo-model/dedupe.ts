@@ -21,7 +21,7 @@
  */
 import { createHash } from "node:crypto";
 import { askJev } from "@pubcommand/ai";
-import { appendPlatformAudit, platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendPlatformAudit, isDraftPromo, platformTx, rawPrisma, type Prisma } from "@pubcommand/db";
 import { cleanForModel } from "./pipeline";
 import { copyHash } from "./readers/run";
 
@@ -215,6 +215,8 @@ function bypassTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<
 
 type Row = {
   id: string;
+  /** It has a promo project: it may win a fold but is never folded, moved or merged away (refuseProjectPromo). */
+  hasProject: boolean;
   organizationId: string;
   brandId: string;
   title: string;
@@ -267,15 +269,16 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
       scopeIds = scopeIds ? scopeIds.filter((id) => pair.includes(id)) : pair;
     }
     const promos = await tx.promo.findMany({
-      where: { deletedAt: null, mergedIntoId: null, ...(scopeIds ? { organizationId: { in: scopeIds } } : {}) },
-      select: { id: true, organizationId: true, brandId: true, title: true, filename: true, publisher: true, promoCode: true, copiedFromId: true, ownership: true, createdAt: true, sourceText: true },
+      // Drafts are never deduped. A live promo with a project is planned, but only ever as a winner.
+      where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null, ...(scopeIds ? { organizationId: { in: scopeIds } } : {}) },
+      select: { project: { select: { id: true } }, id: true, organizationId: true, brandId: true, title: true, filename: true, publisher: true, promoCode: true, copiedFromId: true, ownership: true, createdAt: true, sourceText: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     // Originals of copies outside the planned organizations.
     const have = new Set(promos.map((p) => p.id));
     const missing = [...new Set(promos.flatMap((p) => (p.copiedFromId && !have.has(p.copiedFromId) ? [p.copiedFromId] : [])))];
     const originals = missing.length
-      ? await tx.promo.findMany({ where: { id: { in: missing } }, select: { id: true, organizationId: true, brandId: true, deletedAt: true, mergedIntoId: true } })
+      ? await tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: missing } }, select: { id: true, organizationId: true, brandId: true, deletedAt: true, mergedIntoId: true } })
       : [];
     const ids = promos.map((p) => p.id);
     const analyses = await tx.promoAnalysis.groupBy({ by: ["promoId"], where: { promoId: { in: ids } }, _count: { _all: true } });
@@ -299,7 +302,7 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
     const hash = textHash(cleaned);
     const set = hash ? shingles(cleaned) : null;
     return {
-      id: p.id, organizationId: p.organizationId, brandId: p.brandId, title: p.title, filename: p.filename, publisher: p.publisher, promoCode: p.promoCode,
+      id: p.id, hasProject: Boolean(p.project), organizationId: p.organizationId, brandId: p.brandId, title: p.title, filename: p.filename, publisher: p.publisher, promoCode: p.promoCode,
       copiedFromId: p.copiedFromId, ownership: p.ownership, createdAt: p.createdAt, analyses: analysisCount.get(p.id) ?? 0, creativeKeys: creative.get(p.id) ?? [], cleaned, hash, set,
       sketch: set ? sketchOf(set) : [],
     };
@@ -330,7 +333,8 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
   // a. Copies fold into their (live) original; a copy whose original is gone is an orphan and stays.
   const orphans = new Set<string>();
   for (const r of rows) {
-    if (!r.copiedFromId) continue;
+    // A promo with a project is never folded away (it stays where it is, even as a copy).
+    if (!r.copiedFromId || r.hasProject) continue;
     const inScope = byId.get(r.copiedFromId);
     const other = outside.get(r.copiedFromId);
     let winnerId: string | null = null;
@@ -361,7 +365,7 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
     };
     const ownerRows = rows.filter((r) => r.organizationId === ownerOrgId && !gone.has(r.id));
     for (const r of rows) {
-      if (r.organizationId !== consoleOrgId || gone.has(r.id) || orphans.has(r.id)) continue;
+      if (r.organizationId !== consoleOrgId || gone.has(r.id) || orphans.has(r.id) || r.hasProject) continue;
       if (!ownerPublisher(r.publisher)) continue;
       // Same promo already in the owner organization?
       let match: { row: Row; rule: string; rank: number } | null = null;
@@ -409,9 +413,10 @@ export async function planDedupe(options: PlanOptions = {}): Promise<DedupePlan>
   }
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    const winner = group.reduce((w, r) => better(w, r));
+    // A promo with a project wins (it can never be the one folded away); other project promos stay as they are.
+    const winner = group.find((r) => r.hasProject) ?? group.reduce((w, r) => better(w, r));
     for (const r of group) {
-      if (r === winner) continue;
+      if (r === winner || r.hasProject) continue;
       lines.push({ action: "fold_duplicate", promoId: r.id, title: r.title, from: placeNow(r.id), to: placeNow(winner.id), winnerId: winner.id, rule: "same_text" });
       gone.set(r.id, winner.id);
     }
@@ -540,6 +545,19 @@ const SAFE = /^[a-z_][a-z0-9_]*$/;
  */
 const NOT_REPOINTED = new Set(["promo_projects"]);
 
+/** Said when a fold or move meets a draft promo or a promo with a promo project. */
+export const PROJECT_PROMO_REFUSAL = "That promo belongs to a promo project (or is still a draft), so it cannot be merged or moved here. Change it from its promo project.";
+
+/**
+ * A fold or move never takes away or moves a draft promo or a promo with a promo project: the project is one-to-one
+ * with its promo and owns its people, drafts and platform (NOT_REPOINTED), so folding or moving the promo would orphan
+ * or split it. Checked on the loser of a fold and on a moved promo; a live promo with a project may win a fold (a
+ * draft never does).
+ */
+function refuseProjectPromo(promo: { lifecycle: string; project: { id: string } | null }): void {
+  if (isDraftPromo(promo) || promo.project) throw new Error(PROJECT_PROMO_REFUSAL);
+}
+
 type TableInfo = { table: string; brand: boolean };
 
 async function promoTables(): Promise<TableInfo[]> {
@@ -626,12 +644,16 @@ function freeName(name: string, taken: Set<string>): string {
 
 /** Fold `loserId` into `winnerId`: children the winner lacks move over, the loser is soft-deleted with merged_into_id. */
 async function foldInto(tx: Prisma.TransactionClient, loserId: string, winnerId: string, promoCode: string | null | undefined, tables: TableInfo[], result: ApplyResult): Promise<Change | null> {
-  const loser = await tx.promo.findUnique({ where: { id: loserId }, select: { id: true, mergedIntoId: true, promoCode: true, organizationId: true } });
+  // draft-promos: selects lifecycle and project; refuseProjectPromo refuses a draft or project loser.
+  const loser = await tx.promo.findUnique({ where: { id: loserId }, select: { id: true, mergedIntoId: true, promoCode: true, organizationId: true, lifecycle: true, project: { select: { id: true } } } });
   if (!loser || loser.mergedIntoId) return null;
-  const pick = { id: true, organizationId: true, brandId: true, promoCode: true, deletedAt: true, mergedIntoId: true } as const;
+  refuseProjectPromo(loser);
+  const pick = { id: true, organizationId: true, brandId: true, promoCode: true, deletedAt: true, mergedIntoId: true, lifecycle: true } as const;
+  // draft-promos: `pick` selects lifecycle; a draft winner is refused below (a live winner with a project is fine).
   let winner = await tx.promo.findUnique({ where: { id: winnerId }, select: pick });
   for (let i = 0; i < 10 && winner?.mergedIntoId; i += 1) winner = await tx.promo.findUnique({ where: { id: winner.mergedIntoId }, select: pick });
   if (!winner || winner.deletedAt) throw new Error(`winner ${winnerId} is gone`);
+  if (isDraftPromo(winner)) throw new Error(PROJECT_PROMO_REFUSAL);
   if (winner.id === loser.id) return null;
   const w = winner;
   const change: Change = { ...emptyChange(), winnerId: w.id, versionMap: {}, renamedFiles: {}, promoCodeSet: null };
@@ -755,8 +777,10 @@ export async function foldPromo<T>(
 
 /** Move a promo and every row that belongs to it into another organization and brand. Any failure rolls it all back. */
 async function moveTo(tx: Prisma.TransactionClient, promoId: string, to: Place, tables: TableInfo[], result: ApplyResult): Promise<Change | null> {
-  const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true, brandId: true, mergedIntoId: true, deletedAt: true, ownership: true } });
+  // draft-promos: selects lifecycle and project; refuseProjectPromo refuses moving a draft or project promo.
+  const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { id: true, organizationId: true, brandId: true, mergedIntoId: true, deletedAt: true, ownership: true, lifecycle: true, project: { select: { id: true } } } });
   if (!promo || promo.mergedIntoId || promo.deletedAt) return null;
+  refuseProjectPromo(promo);
   if (promo.organizationId === to.orgId && promo.brandId === to.brandId) return null;
   const change: Change = { ...emptyChange(), previousOwnership: promo.ownership };
   await tx.promo.update({ where: { id: promoId }, data: { organizationId: to.orgId, brandId: to.brandId, ownership: "internal" } });
@@ -803,7 +827,7 @@ export async function applyDedupe(plan: Pick<DedupePlan, "lines">, options: Appl
         auditAction = "promo.moved";
       } else if (line.action === "set_ownership" && line.ownership) {
         const previous = await bypassTx(async (tx) => {
-          const row = await tx.promo.findUnique({ where: { id: line.promoId }, select: { ownership: true, deletedAt: true, mergedIntoId: true } });
+          const row = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: line.promoId }, select: { ownership: true, deletedAt: true, mergedIntoId: true } });
           if (!row || row.deletedAt || row.mergedIntoId || row.ownership === line.ownership) return null;
           await tx.promo.update({ where: { id: line.promoId }, data: { ownership: line.ownership! } });
           return row.ownership;
@@ -873,7 +897,7 @@ export async function scoreNewFlags(flagIds: string[], judge: SameCreativeJudge,
     const pair = await platformTx(async (tx) => {
       const flag = await tx.promoDuplicateFlag.findUnique({ where: { id }, select: { leftPromoId: true, rightPromoId: true } });
       if (!flag) return null;
-      const promos = await tx.promo.findMany({ where: { id: { in: [flag.leftPromoId, flag.rightPromoId] } }, select: { sourceText: true } });
+      const promos = await tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: [flag.leftPromoId, flag.rightPromoId] } }, select: { sourceText: true } });
       return promos.length === 2 ? promos.map((p) => dedupeText(p.sourceText)) : null;
     });
     if (!pair || !pair.every(enoughText)) continue;
@@ -916,11 +940,11 @@ export type MergedPromo = { winnerId: string; organizationId: string; organizati
 export async function resolveMergedPromo(promoId: string): Promise<MergedPromo | null> {
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;
   return platformTx(async (tx) => {
-    let row = await tx.promo.findUnique({ where: { id: promoId }, select: { id: true, mergedIntoId: true } });
+    let row = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { id: true, mergedIntoId: true } });
     if (!row?.mergedIntoId) return null;
-    for (let i = 0; i < 20 && row?.mergedIntoId; i += 1) row = await tx.promo.findUnique({ where: { id: row.mergedIntoId }, select: { id: true, mergedIntoId: true } });
+    for (let i = 0; i < 20 && row?.mergedIntoId; i += 1) row = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: row.mergedIntoId }, select: { id: true, mergedIntoId: true } });
     if (!row) return null;
-    const winner = await tx.promo.findUnique({ where: { id: row.id }, select: { id: true, organizationId: true, brandId: true, deletedAt: true, organization: { select: { slug: true } } } });
+    const winner = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: row.id }, select: { id: true, organizationId: true, brandId: true, deletedAt: true, organization: { select: { slug: true } } } });
     if (!winner || winner.deletedAt) return null;
     return { winnerId: winner.id, organizationId: winner.organizationId, organizationSlug: winner.organization.slug, brandId: winner.brandId };
   });

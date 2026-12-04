@@ -6,7 +6,7 @@
  *
  * Server-only. The pure part (countRegistryLinks, standardRecordsView) is unit-tested; loadStandardRecords reads.
  */
-import { platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb } from "@pubcommand/db";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
 import { loadRegistryIndex, orgRegistry, type RegistryIndex } from "../promo-model/registry-links";
 
@@ -72,10 +72,10 @@ export async function loadStandardRecords(organizationId: string | null, options
     loadRegistryIndex(),
     organizationId
       ? tenantDb(organizationId).promo.findMany({
-          where: { organizationId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE], ...(options.brandIds ? { brandId: { in: [...options.brandIds] } } : {}) },
+          where: { ...NOT_DRAFT_PROMO, organizationId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE], ...(options.brandIds ? { brandId: { in: [...options.brandIds] } } : {}) },
           select,
         })
-      : platformTx((tx) => tx.promo.findMany({ where: { deletedAt: null, mergedIntoId: null }, select })),
+      : platformTx((tx) => tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null }, select })),
   ]);
   const index = organizationId ? orgRegistry(fullIndex, organizationId) : fullIndex;
   const counts = countRegistryLinks(promos.map((p) => ({ publisherRefId: p.publisherRefId, guruIds: p.guruLinks.map((g) => g.guruId) })));

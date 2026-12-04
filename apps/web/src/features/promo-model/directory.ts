@@ -8,7 +8,7 @@
  * (revenue, orders, price): each row carries the real-results tier and the prediction band only.
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
-import { platformTx, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, tenantDb } from "@pubcommand/db";
 import { promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
@@ -132,7 +132,7 @@ export async function brandDirectoryRows(organizationId: string, brandId: string
 /** This brand's promos (not deleted, not merged); enrichRows puts the registry's publisher and guru names on them. */
 async function ourRows(organizationId: string, brandId: string, platform: boolean): Promise<BaseRow[]> {
   const rows = await tenantDb(organizationId).promo.findMany({
-    where: { brandId, deletedAt: null, mergedIntoId: null, ...(platform ? {} : { AND: [OWNER_VISIBLE] }) },
+    where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null, ...(platform ? {} : { AND: [OWNER_VISIBLE] }) },
     orderBy: { createdAt: "desc" },
     take: MAX_ROWS,
     select: {

@@ -1,4 +1,4 @@
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb, type Prisma } from "@pubcommand/db";
 import type { EmailExtraction, EmailLink, RadarNarrative, RadarSummary } from "../../../../../modules/intel/index";
 import { loadNameMaps, withCaptureNames } from "./names";
 import { isStale } from "./server";
@@ -156,7 +156,7 @@ export async function loadEmail(organizationId: string, brandId: string, emailId
   if (!email) return null;
   const stale = isStale(email.extractionStatus, email.updatedAt);
   const promo = email.analyzerPromoId
-    ? await db.promo.findFirst({ where: { id: email.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } })
+    ? await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: email.analyzerPromoId, deletedAt: null }, select: { id: true, analysisStatus: true, effectivenessScore: true } })
     : null;
   const [named] = await withCaptureNames([email]);
   return {

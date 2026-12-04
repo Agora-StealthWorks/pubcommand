@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import { getOrgContext } from "@/lib/org";
 import { ownerWhere } from "@/features/promo-model/visibility";
 import { promoScope } from "@/features/promos/record-scope";
@@ -12,7 +12,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const scope = await promoScope(ctx, promoId);
   if (!scope) return new Response("Not found", { status: 404 });
   const db = tenantDb(scope.organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) }, select: { id: true } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) }, select: { id: true } });
   if (!promo) return new Response("Not found", { status: 404 });
   const file = await db.promoFile.findFirst({ where: { id: fileId, promoId } });
   if (!file) return new Response("Not found", { status: 404 });

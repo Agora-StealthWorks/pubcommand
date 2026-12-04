@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, withOrgContext } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, isDraftPromo, appendOrgAudit, appendPlatformAudit, platformTx, rawPrisma, withOrgContext } from "@pubcommand/db";
 import { normalizeCode, promoCodeKeys } from "../../../../../modules/promo-studio/performance";
 import { ensureConsoleOrganization } from "@/lib/console-workspace";
 import { CONSOLE_SLUG, NEAR_MIN, OWNER_SLUG, dedupeText, jaccard, normalizeTitle, shingles, sketchJaccard, sketchOf, textHash } from "./dedupe";
@@ -112,13 +112,16 @@ async function buildDupIndex(consoleBrandId: string | null, ownerOrgId: string |
   const index: DupIndex = { hashes: new Map(), codes: new Set(), near: [] };
   let cursor: string | null = null;
   for (;;) {
-    const page: { id: string; organizationId: string; brandId: string; title: string; promoCode: string | null; sourceText: string; versions: { text: string }[]; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
+    // "Does a promo already own this code or text" includes drafts (an import never makes a second promo for a draft's
+    // code); drafts are left out of the near-duplicate flags below.
+    // draft-promos: includes drafts on purpose (see above).
+    const page: { id: string; lifecycle: string; organizationId: string; brandId: string; title: string; promoCode: string | null; sourceText: string; versions: { text: string }[]; codes: { codeKey: string }[] }[] = await platformTx((tx) =>
       tx.promo.findMany({
         where: { deletedAt: null, mergedIntoId: null },
         orderBy: { id: "asc" },
         take: 100,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        select: { id: true, organizationId: true, brandId: true, title: true, promoCode: true, sourceText: true, versions: { select: { text: true } }, codes: { select: { codeKey: true } } },
+        select: { id: true, lifecycle: true, organizationId: true, brandId: true, title: true, promoCode: true, sourceText: true, versions: { select: { text: true } }, codes: { select: { codeKey: true } } },
       }),
     );
     if (!page.length) break;
@@ -134,7 +137,7 @@ async function buildDupIndex(consoleBrandId: string | null, ownerOrgId: string |
         if (hash && !index.hashes.has(hash)) index.hashes.set(hash, p.id);
         if (cleaned.length > longest.length) longest = cleaned;
       }
-      if (p.brandId === consoleBrandId || p.organizationId === ownerOrgId) {
+      if (!isDraftPromo(p) && (p.brandId === consoleBrandId || p.organizationId === ownerOrgId)) {
         index.near.push({ id: p.id, orgId: p.organizationId, title: p.title, sketch: textHash(longest) ? sketchOf(shingles(longest)) : [] });
       }
     }
@@ -144,7 +147,7 @@ async function buildDupIndex(consoleBrandId: string | null, ownerOrgId: string |
 
 /** Exact similarity with a promo's longest copy (re-read: the index keeps sketches only). */
 async function exactSimilarity(promoId: string, set: Set<number>): Promise<number> {
-  const row = await platformTx((tx) => tx.promo.findUnique({ where: { id: promoId }, select: { sourceText: true, versions: { select: { text: true } } } }));
+  const row = await platformTx((tx) => tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { sourceText: true, versions: { select: { text: true } } } }));
   let best = 0;
   for (const text of [row?.sourceText ?? "", ...(row?.versions.map((v) => v.text) ?? [])]) {
     const cleaned = dedupeText(text);
@@ -155,6 +158,8 @@ async function exactSimilarity(promoId: string, set: Set<number>): Promise<numbe
 
 type Canonical = {
   id: string;
+  /** A draft promo owns its code too: the import skips it (never adds copy to a draft, never makes a second promo). */
+  lifecycle: string;
   organizationId: string;
   brandId: string;
   title: string;
@@ -171,7 +176,7 @@ async function findCreativePromos(keys: string[]): Promise<Map<string, { promos:
   return platformTx(async (tx) => {
     const rows = await tx.promoCode.findMany({ where: { kind: "creative", codeKey: { in: keys } }, select: { codeKey: true, promoId: true } });
     const select = {
-      id: true, organizationId: true, brandId: true, title: true, filename: true, promoCode: true, sourceText: true, mailMonth: true, currentVersionId: true,
+      id: true, lifecycle: true, organizationId: true, brandId: true, title: true, filename: true, promoCode: true, sourceText: true, mailMonth: true, currentVersionId: true,
       deletedAt: true, mergedIntoId: true, copiedFromId: true, versions: { select: { copyHash: true, text: true, isPrimary: true } },
     } as const;
     const out = new Map<string, { promos: Canonical[]; merged: number; gone: number }>();
@@ -180,8 +185,10 @@ async function findCreativePromos(keys: string[]): Promise<Map<string, { promos:
       let merged = 0;
       let gone = 0;
       for (const r of rows.filter((x) => x.codeKey === key)) {
+        // draft-promos: `select` reads lifecycle; a code held by a draft is skipped by the caller, never re-created.
         let promo = await tx.promo.findUnique({ where: { id: r.promoId }, select });
         if (promo?.mergedIntoId) merged++;
+        // draft-promos: following merges, as above.
         for (let i = 0; i < 20 && promo?.mergedIntoId; i += 1) promo = await tx.promo.findUnique({ where: { id: promo.mergedIntoId }, select });
         if (!promo || promo.deletedAt || promo.mergedIntoId) {
           gone++;
@@ -317,6 +324,12 @@ async function importCopy(options: CopyImportOptions): Promise<CopyImportResult>
         const meta = (p: { promoCode: string | null; filename: string | null; title: string }) => ({ promoCode: p.promoCode, fileName: p.filename, title: p.title });
         const sameAs = textHash(dedupeText(entry.text));
 
+        // A draft promo (a promo project's promo before launch) holds the code: nothing is added or created.
+        if (found.promos.some((p) => isDraftPromo(p))) {
+          result.skippedCodeElsewhere++;
+          list(result.codeElsewhereCodes, entry.code);
+          continue;
+        }
         if (found.promos.length > 1) {
           result.skippedAmbiguous++;
           continue;

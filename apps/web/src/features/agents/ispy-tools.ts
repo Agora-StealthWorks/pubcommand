@@ -1,4 +1,4 @@
-import { appendPlatformAudit, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendPlatformAudit, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { weekStartOf } from "../../../../../modules/intel/index";
 import { describeConditions, EMAIL_TYPES, FEEDS, parseConditions, type Feed } from "../../../../../modules/ispy/index";
@@ -468,7 +468,7 @@ const platformOnly: Tool[] = [
       // returns its first promo and creates nothing, so it needs neither.
       const targetType = target === "promo" ? "PROMO" : "COPY";
       const earlier = await analyzerPromoFor(ctx.organization.id, targetType, id);
-      const alreadySent = earlier ? Boolean(await tenantDb(ctx.organization.id).promo.findFirst({ where: { id: earlier, deletedAt: null }, select: { id: true } })) : false;
+      const alreadySent = earlier ? Boolean(await tenantDb(ctx.organization.id).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: earlier, deletedAt: null }, select: { id: true } })) : false;
       const index = await loadRegistryIndex({ fresh: true });
       const checked = checkNewPromoLinks(index, {
         publisherId: typeof args.publisher_id === "string" ? args.publisher_id.trim().toLowerCase() : null,

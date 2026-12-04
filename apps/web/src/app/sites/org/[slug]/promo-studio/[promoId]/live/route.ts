@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import { isStale } from "@/features/promos/server";
 import { getOrgContext } from "@/lib/org";
 import { ownerWhere } from "@/features/promo-model/visibility";
@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (!scope) return Response.json({ error: "Not found" }, { status: 404 });
   const promo = await tenantDb(scope.organizationId).promo.findFirst({
     // "Platform admins only" promos are hidden from their organization (the console reads them).
-    where: { id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) },
+    where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) },
     select: { analysisStatus: true, analysisError: true, analysisLive: true, analysisStartedAt: true, updatedAt: true },
   });
   if (!promo) return Response.json({ error: "Not found" }, { status: 404 });

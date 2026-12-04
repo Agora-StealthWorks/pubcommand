@@ -225,6 +225,7 @@ export async function importBrainVault(input: { dir: string; orgSlug?: string | 
     group.files.push(file);
     groups.set(key, group);
   }
+  // draft-promos: import bookkeeping by source; a draft never has a vault: source
   const existingPromos = new Set((await db.promo.findMany({ where: { source: { startsWith: "vault:" } }, select: { source: true } })).map((p) => p.source!));
   const newGroups = [...groups.values()].filter((g) => !existingPromos.has(`vault:${g.key}`));
   log(`Promos: ${groups.size} in the library, ${newGroups.length} new.`);

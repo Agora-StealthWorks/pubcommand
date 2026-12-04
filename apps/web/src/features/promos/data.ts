@@ -1,4 +1,4 @@
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import { currentAnalysis, isIncomplete, isStoredV2 } from "../../../../../modules/promo-studio/stored";
 import { isStale } from "./server";
 import { OWNER_VISIBLE } from "../promo-model/visibility";
@@ -17,6 +17,7 @@ export async function listPromos(organizationId: string, brandId: string, q: str
   const query = q.trim();
   const rows = await tenantDb(organizationId).promo.findMany({
     where: {
+      ...NOT_DRAFT_PROMO,
       brandId,
       deletedAt: null,
       mergedIntoId: null,
@@ -56,7 +57,7 @@ export async function listPromos(organizationId: string, brandId: string, q: str
 export async function loadPromo(organizationId: string, brandId: string, promoId: string, options: { console?: boolean } = {}) {
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;
   const db = tenantDb(organizationId);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId, deletedAt: null, ...(options.console ? {} : { AND: [OWNER_VISIBLE] }) } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId, deletedAt: null, ...(options.console ? {} : { AND: [OWNER_VISIBLE] }) } });
   if (!promo) return null;
   const [analyses, files] = await Promise.all([
     db.promoAnalysis.findMany({ where: { promoId }, orderBy: { version: "desc" }, select: { id: true, version: true, model: true, score: true, createdAt: true, result: true } }),

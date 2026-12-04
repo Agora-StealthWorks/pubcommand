@@ -2,7 +2,7 @@
 
 import { assertAgentMay } from "@/lib/auth";
 import { aiConfigured } from "@pubcommand/ai";
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import {
@@ -160,7 +160,7 @@ export async function assignVideoPublisher(formData: FormData) {
  * text. Only this organization's own live promo; audited as promo.updated.
  */
 async function relinkAnalyzerPromo(scope: IntelScope, promoId: string, value: PublisherAssignment) {
-  const own = await tenantDb(scope.organizationId).promo.findFirst({ where: { id: promoId, deletedAt: null }, select: { id: true } });
+  const own = await tenantDb(scope.organizationId).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null }, select: { id: true } });
   if (!own) return;
   const links = await relinkHandoffPromo(own.id, { publisherId: value.ispyPublisherId, calendarPublicationId: value.assignedPublicationId }, scope.actorId);
   if (!links) return;

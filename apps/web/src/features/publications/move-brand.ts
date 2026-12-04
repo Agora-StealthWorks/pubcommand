@@ -199,7 +199,25 @@ const TABLE_WORDS: Record<string, string> = {
   promos: "promos", calendar_promos: "calendar promos", calendar_events: "calendar events", testimonials: "testimonials",
   track_calls: "Track Record calls", track_portfolios: "Track Record portfolios", support_records: "Support articles", intel_videos: "Intel videos",
   intel_emails: "Intel emails", research_projects: "research projects", custom_domains: "custom domains", memberships: "members limited to it", roles: "roles limited to it",
+  copy_platforms: "sent copy platforms (promo projects)",
 };
+
+/**
+ * Copy tools rows that move with a folded brand (same organization, so nothing private is exposed and no one's work is
+ * lost): every big idea, and every copy platform not yet sent (no promo project). A sent platform belongs to its promo
+ * project, which is one-to-one with its promo (its brand follows the promo's); promos block a fold, so those stay put
+ * and are named. Promo drafts belong to their project (no brand of their own).
+ */
+async function looseCopyPlatforms(tx: IspyTx, brandId: string): Promise<number> {
+  return tx.copyPlatform.count({ where: { brandId, projectId: null } });
+}
+function withoutCopyFollowers(left: { table: string; rows: number }[], loosePlatforms: number): { table: string; rows: number }[] {
+  return left.flatMap((l) => {
+    if (l.table === "copy_ideas") return [];
+    if (l.table === "copy_platforms") return l.rows > loosePlatforms ? [{ table: l.table, rows: l.rows - loosePlatforms }] : [];
+    return [l];
+  });
+}
 
 /**
  * The organization side of folding a brand of an organization into another brand of the same organization: its
@@ -220,7 +238,10 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
   if (!intoBrand) return refuse(`${intoName}'s organization brand no longer exists.`);
   if (fromBrand.organizationId !== intoBrand.organizationId) return refuse(`${fromName} and ${intoName} are brands of different organizations.`);
   // What would be left once Setup records, notes and editors move: refused before anything moves.
-  const leftBefore = (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => l.table !== "calendar_publications" && !SETUP_FOLLOWERS.has(l.table));
+  const leftBefore = withoutCopyFollowers(
+    (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => l.table !== "calendar_publications" && !SETUP_FOLLOWERS.has(l.table)),
+    await looseCopyPlatforms(tx, fromBrandId),
+  );
   const [members, roles] = await Promise.all([tx.membership.count({ where: { brandId: fromBrandId } }), tx.role.count({ where: { brandId: fromBrandId } })]);
   const blocking = [...leftBefore.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows })), ...(members ? [{ what: "members limited to it", n: members }] : []), ...(roles ? [{ what: "roles limited to it", n: roles }] : [])];
   if (blocking.length) return refuse(`${fromName} still has ${blocking.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);
@@ -237,6 +258,9 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
     await tx.pubEditor.update({ where: { id: e.id }, data: { brandId: intoBrandId, slug } });
   }
   await tx.mainBrainNote.updateMany({ where: { originBrandId: fromBrandId }, data: { originBrandId: intoBrandId } });
+  // Big ideas and unsent copy platforms move to the kept brand (withoutCopyFollowers); never deleted with the brand.
+  await tx.copyIdea.updateMany({ where: { brandId: fromBrandId }, data: { brandId: intoBrandId } });
+  await tx.copyPlatform.updateMany({ where: { brandId: fromBrandId, projectId: null }, data: { brandId: intoBrandId } });
   const left = await orgBrandLeftovers(tx, fromBrandId);
   const rows = left.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows }));
   if (rows.length) return refuse(`${fromName} still has ${rows.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);

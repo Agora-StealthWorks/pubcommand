@@ -1,4 +1,4 @@
-import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 import { computeStats, statsByPeriod, todayNY, type Stats } from "../../../../../modules/performance/record-stats";
 import { TIER_LABELS, type TierKey } from "../../../../../modules/promo-studio/performance";
 import { analysisDigest } from "../../../../../modules/promo-studio/stored";
@@ -185,7 +185,7 @@ const predictedJson = (r: DirectoryRow) => (r.prediction ? { band: r.prediction.
 /** Legacy Promo Analyzer fields (the retired 1-10 score and the star), for the promos given. */
 async function legacyFields(organizationId: string, ids: string[]) {
   if (!ids.length) return new Map<string, { score: number | null; star: boolean }>();
-  const rows = await tenantDb(organizationId).promo.findMany({ where: { id: { in: ids } }, select: { id: true, effectivenessScore: true, isBestPerformer: true } });
+  const rows = await tenantDb(organizationId).promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: ids } }, select: { id: true, effectivenessScore: true, isBestPerformer: true } });
   return new Map(rows.map((r) => [r.id, { score: r.effectivenessScore, star: r.isBestPerformer }]));
 }
 
@@ -194,9 +194,10 @@ async function irisResults(organizationId: string, brandId: string, type: string
   const db = tenantDb(organizationId);
   const [rows, merged, hidden] = await Promise.all([
     listPerformance(organizationId, brandId),
+    // draft-promos: an exclusion list (merged promos); drafts are excluded by the next query
     db.promo.findMany({ where: { brandId, NOT: { mergedIntoId: null } }, select: { id: true } }),
-    // An organization agent never sees rows of "Platform admins only" promos.
-    platform ? Promise.resolve([]) : db.promo.findMany({ where: { brandId, visibility: "platform" }, select: { id: true } }),
+    // Rows of draft promos are never shown; an organization agent never sees rows of "Platform admins only" promos.
+    db.promo.findMany({ where: { brandId, OR: [{ lifecycle: "draft" }, ...(platform ? [] : [{ visibility: "platform" }])] }, select: { id: true } }),
   ]);
   const mergedIds = new Set([...merged, ...hidden].map((m) => m.id));
   return rows.filter((r) => (!type || (r.sheetType ?? "").toLowerCase().includes(type)) && !(r.promoId && mergedIds.has(r.promoId)));
@@ -260,7 +261,7 @@ const PROMO_TOOLS: Tool[] = [
       const promoId = (str(args, "promo_id", 60) ?? "").trim().toLowerCase();
       if (!UUID.test(promoId)) throw new ToolError("promo_id must be a promo id from promo_search.");
       const db = tenantDb(t.organizationId);
-      const promo = await db.promo.findFirst({ where: { id: promoId, brandId: t.brandId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, title: true, publisher: true, product: true, gurus: true, mergedIntoId: true } });
+      const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: t.brandId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, title: true, publisher: true, product: true, gurus: true, mergedIntoId: true } });
       if (!promo) throw new ToolError("No promo with that id in this brand. Use promo_search.");
       if (promo.mergedIntoId) throw new ToolError(`This promo was merged into ${promo.mergedIntoId} (a duplicate). Read that one with promo_get.`);
       const [view, analysis, performance] = await Promise.all([

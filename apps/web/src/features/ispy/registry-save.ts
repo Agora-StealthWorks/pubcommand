@@ -90,8 +90,10 @@ export async function saveRegistryPublication(input: PublicationSaveInput, actor
     await tx.ispyRoutingRule.updateMany({ where: { publicationId: saved.id }, data: move });
     await tx.ispyEmail.updateMany({ where: { publicationId: saved.id }, data: move });
     // Promos linked to it: its publisher comes with it, and their front-end/back-end follows its funnel.
+    // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
     const moved = await tx.promo.findMany({ where: { publicationRefId: saved.id, NOT: { publisherRefId: owner } }, select: { id: true, organizationId: true } });
     await tx.promo.updateMany({ where: { publicationRefId: saved.id }, data: { publisherRefId: owner } });
+    // draft-promos: registry upkeep: a draft promo's links must follow the registry change too
     const linked = await tx.promo.findMany({ where: { publicationRefId: saved.id }, select: { id: true } });
     await refreshPromoTypes(tx, linked.map((p) => p.id), actorId);
     return { ...saved, moved };

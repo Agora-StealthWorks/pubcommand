@@ -1,5 +1,5 @@
 import { brandProfile } from "@pubcommand/core";
-import { tenantDb } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb } from "@pubcommand/db";
 import type { AnalysisDigest } from "../../../../../modules/promo-studio/stored";
 import { exampleFromBestPerformer, exampleFromComponent, type TrainingExample } from "../../../../../modules/promo-studio/training";
 import { bestPerformers, latestResults } from "../promos/insights";
@@ -52,7 +52,7 @@ export async function syncBestPerformers(input: { organizationId: string; brand:
   const niche = brandProfile(input.brand).niche;
   const best = await bestPerformers(input.organizationId, input.brand.id, 60);
   const results = await latestResults(input.organizationId, best.map((b) => b.id));
-  const promos = best.length ? await db.promo.findMany({ where: { id: { in: best.map((b) => b.id) } }, select: { id: true, publisher: true, publicationRefId: true } }) : [];
+  const promos = best.length ? await db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: best.map((b) => b.id) } }, select: { id: true, publisher: true, publicationRefId: true } }) : [];
   const publisher = new Map(promos.map((p) => [p.id, p.publisher]));
   const publicationRef = new Map(promos.map((p) => [p.id, p.publicationRefId]));
   let added = 0;

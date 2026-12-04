@@ -2,7 +2,7 @@
 
 import { assertAgentMay } from "@/lib/auth";
 import { brandProfile, can } from "@pubcommand/core";
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { getOrgContext, requestOrgSlug } from "@/lib/org";
@@ -83,7 +83,7 @@ export async function createPackage(formData: FormData) {
   const newPath = `/promo-studio/${promoId}/package/new`;
   const ctx = await scopedContext("promo.write", newPath, promoId);
   const db = tenantDb(ctx.resolved.id);
-  const promo = await db.promo.findFirst({ where: { id: promoId, brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true } });
+  const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: ctx.brand.id, deletedAt: null }, select: { id: true, title: true } });
   if (!promo) redirect("/promo-studio?error=That promo no longer exists.");
 
   const direction = parseDirection({

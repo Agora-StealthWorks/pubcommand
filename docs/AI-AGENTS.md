@@ -72,10 +72,12 @@ bridge (`getOrgContext` in `lib/org.ts`):
   access and groups, **minus** `AGENT_NEVER_PERMISSIONS` (an agent that copied an Owner or Admin
   role still never manages people, roles, agents or domains).
 - Never, at any level: `agents.manage`, `settings.users.manage`, `settings.roles.manage`,
-  `domains.manage` (`AGENT_NEVER_PERMISSIONS`, taken out of every agent's subject). `AGENT_NEVER`
-  says it in words: no agent changes people's passwords, 2FA or sign-ins, changes people's roles
-  or removes people, impersonates, manages platform staff, agents or agent users, domains or
-  billing, or purges organizations or users. Inviting a person into an organization is a
+  `domains.manage`, `editorial.drafts.view_all` (`AGENT_NEVER_PERMISSIONS`, taken out of every
+  agent's subject). `AGENT_NEVER` says it in words: no agent changes people's passwords, 2FA or
+  sign-ins, changes people's roles or removes people, impersonates, manages platform staff, agents
+  or agent users, domains or billing, purges organizations or users, or reads other people's promo
+  drafts. Draft promos (`promos.lifecycle = 'draft'`) are also left out of every promo tool
+  (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`, the Promo Model tools). Inviting a person into an organization is a
   Platform Admin tool only (`add_organization_member`: audited, needs a reason); no
   organization agent manages people.
 

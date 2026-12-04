@@ -1,4 +1,4 @@
-import { platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, type Prisma } from "@pubcommand/db";
 import { mainBrain } from "../main-brain/db";
 import { uniqueMainSlug } from "../main-brain/learn";
 import {
@@ -117,7 +117,7 @@ export async function loadPastResults(): Promise<PastVersionResults[]> {
     const hashes = [...new Set(past.map((row) => row.copyHash))];
     const [pulls, promos, testbedCopies] = await Promise.all([
       tx.promoPull.findMany({ where: { kind: "frozen30", source: "reporting", codeKey: { in: keys } }, select: { codeKey: true, bucket: true, pullRank: true, isRerun: true } }),
-      promoIds.length ? tx.promo.findMany({ where: { id: { in: promoIds } }, select: { id: true, source: true } }) : Promise.resolve([]),
+      promoIds.length ? tx.promo.findMany({ where: { ...NOT_DRAFT_PROMO, id: { in: promoIds } }, select: { id: true, source: true } }) : Promise.resolve([]),
       tx.promoReading.findMany({ where: { readerModel: "claude-testbed", copyHash: { in: hashes } }, select: { copyHash: true }, distinct: ["copyHash"] }),
     ]);
     const result = new Map(pulls.map((pull) => [`${pull.bucket}:${pull.codeKey}`, pull]));

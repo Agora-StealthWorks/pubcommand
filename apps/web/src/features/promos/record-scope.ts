@@ -11,7 +11,7 @@
  * organization, with the same action, targetType and targetId as the organization's own action, plus `via: "console"`.
  */
 import { PLATFORM_PERMISSIONS, platformCan } from "@pubcommand/core";
-import { appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, appendOrgAudit, appendPlatformAudit, platformTx, type Prisma } from "@pubcommand/db";
 import { readStaff } from "@/lib/auth";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import type { AiChargeTo } from "../ai/usage";
@@ -60,7 +60,7 @@ export async function promoScope(ctx: ScopeContext, promoId: string): Promise<Pr
   const userId = ctx.auth?.user?.id;
   if (!userId || !(await consolePromoAllowed(userId))) return null;
   const found = await platformTx(async (tx) => {
-    const promo = await tx.promo.findFirst({ where: { id: promoId, deletedAt: null, mergedIntoId: null }, select: { organizationId: true, brandId: true } });
+    const promo = await tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, mergedIntoId: null }, select: { organizationId: true, brandId: true } });
     if (!promo) return null;
     const brand = await tx.brand.findUnique({ where: { id: promo.brandId } });
     return brand ? { promo, brand } : null;

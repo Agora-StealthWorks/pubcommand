@@ -11,7 +11,7 @@
  * or revenue, and the record view has scoring off. The owner organization's name is shown.
  * Another organization never sees draft versions (nor a draft's factors or prediction), nor registry records hidden from it.
  */
-import { platformTx } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx } from "@pubcommand/db";
 import { hiddenFromViewer } from "./collection";
 import { directoryRowOf, type DirectoryRow } from "./directory";
 import { loadPromoRegistryFor, loadRegistryIndex, orgRegistry } from "./registry-links";
@@ -41,7 +41,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 async function sharedVersion(promoId: string, asked: string | null | undefined): Promise<{ versionId: string | null; drafts: Set<string> }> {
   const { versions, currentVersionId } = await platformTx(async (tx) => {
-    const promo = await tx.promo.findUnique({ where: { id: promoId }, select: { currentVersionId: true } });
+    const promo = await tx.promo.findUnique({ where: { ...NOT_DRAFT_PROMO, id: promoId }, select: { currentVersionId: true } });
     const versions = await tx.promoVersion.findMany({ where: { promoId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, status: true, isPrimary: true } });
     return { versions, currentVersionId: promo?.currentVersionId ?? null };
   });

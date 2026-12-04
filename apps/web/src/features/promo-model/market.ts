@@ -9,14 +9,14 @@
  * Server-only, read-only. Reads cross organizations, so they go through platformTx (bypass RLS) and are always
  * filtered to external promos that are not deleted and not merged into another promo.
  */
-import { platformTx, type Prisma } from "@pubcommand/db";
+import { NOT_DRAFT_PROMO, platformTx, type Prisma } from "@pubcommand/db";
 import { DISPLAY_SELECT, displayNamesOf, loadRegistryIndex, orgRegistry } from "./registry-links";
 import { loadPromoModelView } from "./view";
 import { MARKET_VISIBLE } from "./visibility";
 import type { PromoModelView } from "./view-types";
 
 /** The rows every market read starts from. */
-export const MARKET_WHERE = { ownership: "external", deletedAt: null, mergedIntoId: null } as const satisfies Prisma.PromoWhereInput;
+export const MARKET_WHERE = { ...NOT_DRAFT_PROMO, ownership: "external", deletedAt: null, mergedIntoId: null } as const satisfies Prisma.PromoWhereInput;
 
 export type MarketPromoView = { view: PromoModelView; title: string; publisher: string | null; gurus: string[] };
 
