@@ -79,8 +79,9 @@ and `to` (`analytics.ts` `statsRedirect`).
   its stats are their sum, with rates from the counts (opens ÷ mailed, clicks ÷ mailed).
 - **Bounded reads:** issue stats (issue page, List chip, What's Working) read only the sends on those issues' own
   (publication, day) keys; Analytics' charts are summed in SQL by day and publication (`brandDailyTotals`); its Sends
-  table (`matchedRange`) reads at most the newest 5,000 sends of the period (with a note when that cap is hit) and
-  shows 100 per page.
+  table (`matchedRange` → `loadBrandSends`) is paged in SQL (COUNT plus LIMIT/OFFSET, 100 per page, newest first)
+  and matches only that page's (publication, day) keys (all sends and issues of each key, for the tie-breaker). The
+  brand's registry publications are looked up once per request and passed to both reads.
 - **Access:** Reporting's rules (`send-stats-access.ts` → `reportingAccess()`): the organization has Reporting, the
   person has `reporting.read`, the brand is a finance or health brand (set in organization Settings → Brands). The
   market is locked to the brand's (a health send never shows to a finance brand). Without access the tabs are hidden,
@@ -88,7 +89,8 @@ and `to` (`analytics.ts` `statsRedirect`).
 - **Where:** the issue page's **Send stats** box (totals plus each matched send, linking to its Reporting send page);
   the List's green chip (open · click) on mailed issues; **Analytics** (one period control for the whole page: last
   30 or 90 days, 6 or 12 months (the default) or 2 years, or a typed `?from=&to=` range of up to two years; charts and
-  totals by week, month or quarter; under them the **Sends** table: each send of the period with the issue it matched,
+  totals by week, month or quarter, the chart starting at the whole week, month or quarter that holds the period's
+  first day while totals keep the exact period; under them the **Sends** table: each send of the period with the issue it matched,
   or "No issue" with an **Add issue** link for people who can edit, 100 per page); **What's Working** (the last 30
   days of issues ranked by their sends, explained by AI, feature id `editorial.whats-working`).
 - **Not editorial stats:** the Mini-Blog chip (web views and CTR of an issue's blog post, from the Mini-Blog stat

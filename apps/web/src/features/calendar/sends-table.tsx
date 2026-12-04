@@ -2,26 +2,22 @@ import Link from "next/link";
 import { TableScroll } from "@/components/table-scroll";
 import { formatStat } from "../../../../../modules/editorial/analytics";
 import { fmtDay } from "../../../../../modules/editorial/dates";
-import { MAX_LISTED_SENDS, type MatchedRange } from "./send-stats";
+import type { MatchedPage } from "./send-stats";
 import { PubChip, Section } from "./ui";
 
-export const SENDS_PAGE_SIZE = 100;
-
 /**
- * Analytics → Sends: the brand's publications' sends from Reporting → Mailings in the page's period, newest first,
+ * Analytics → Sends: the brand's publications' sends from Reporting → Mailings in the page's period, newest first (paged in SQL),
  * each with the issue it matched (mail date + publication, subject line as the tie-breaker), 100 per page. A send with
  * no issue shows "No issue" and, for people who can edit, an "Add issue" link with the date and publication filled in.
  */
 export function SendsTable({
   range,
-  page: requested,
   pageHref,
   canWrite,
   brandName,
   publications,
 }: {
-  range: MatchedRange;
-  page: number;
+  range: MatchedPage;
   pageHref: (page: number) => string;
   canWrite: boolean;
   brandName: string;
@@ -31,23 +27,15 @@ export function SendsTable({
   // The send's code is upper case; "Add issue" needs the Calendar's own spelling.
   const setupCode = new Map(publications.map((p) => [p.code.toUpperCase(), p.code]));
   const issues = new Map(range.issues.map((i) => [i.id, i]));
-  const all = range.sends; // newest first
-  const matched = all.filter((s) => range.bySend.has(s.id)).length;
-  const pages = Math.max(1, Math.ceil(all.length / SENDS_PAGE_SIZE));
-  const page = Math.min(pages, Math.max(1, requested));
-  const sends = all.slice((page - 1) * SENDS_PAGE_SIZE, page * SENDS_PAGE_SIZE);
+  const { sends, page, pages } = range; // this page, newest first
+  const matched = sends.filter((s) => range.bySend.has(s.id)).length;
 
   return (
-    <Section title={`Sends · ${all.length.toLocaleString("en-US")}`}>
+    <Section title={`Sends · ${range.total.toLocaleString("en-US")}`}>
       <p className="mb-3 text-sm text-muted">
-        {matched.toLocaleString("en-US")} matched to an issue. A send belongs to an issue when it went out on the issue&apos;s mail date for the issue&apos;s
+        {sends.length ? `${matched.toLocaleString("en-US")} of the ${sends.length.toLocaleString("en-US")} on this page matched an issue. ` : ""}A send belongs to an issue when it went out on the issue&apos;s mail date for the issue&apos;s
         publication; when a publication mails twice in a day, the subject line decides.
       </p>
-      {range.capped ? (
-        <p className="mb-3 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-          Showing the latest {MAX_LISTED_SENDS.toLocaleString("en-US")} sends. Pick a shorter period to see older ones.
-        </p>
-      ) : null}
       <TableScroll>
         <table className="w-full text-left text-sm sm:min-w-[760px]">
           <thead className="text-xs uppercase tracking-wide text-muted">

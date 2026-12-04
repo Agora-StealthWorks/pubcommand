@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyticsHref, analyticsPeriod, bucketOf, formatStat, niceTicks, rollup, statsRedirect, totals, type SendRow } from "./analytics";
+import { analyticsHref, analyticsPeriod, bucketOf, bucketStart, chartDataFrom, chartRows, formatStat, niceTicks, rollup, statsRedirect, totals, type SendRow } from "./analytics";
 import { averageScores, defaultDeadline, parseScore, toZonedInput, zipEntryNames, zonedToUtc } from "./cub";
 import { addMonths, monthGrid } from "./dates";
 import { manifest } from "./manifest";
@@ -299,6 +299,21 @@ describe("analytics", () => {
     expect(analyticsPeriod({ from: "2026-11-01", to: "2026-10-01" }, today).days).toBe(365);
     expect(analyticsPeriod({ from: "2020-01-01" }, today).days).toBe(365);
     expect(analyticsPeriod({ days: "abc", from: "nope" }, today).days).toBe(365);
+  });
+
+  it("starts charts at a whole week, month or quarter, so the first point is not a partial dip", () => {
+    // 2026-02-18 is a Wednesday.
+    expect(bucketStart("2026-02-18", "week")).toBe("2026-02-16");
+    expect(bucketStart("2026-02-18", "month")).toBe("2026-02-01");
+    expect(bucketStart("2026-02-18", "quarter")).toBe("2026-01-01");
+    expect(bucketStart("2026-12-04", "quarter")).toBe("2026-10-01");
+    // Rows load from the earliest start; a week can start before its quarter.
+    expect(chartDataFrom("2026-02-18")).toBe("2026-01-01");
+    expect(chartDataFrom("2026-01-01")).toBe("2025-12-29");
+    const rows: SendRow[] = ["2025-12-30", "2026-01-05", "2026-02-10", "2026-02-20"].map((day) => ({ day, pub: "A", sends: 1, mailed: 100, opens: 10, clicks: 1, revenue: 1 }));
+    expect(chartRows(rows, "2026-02-18", "month").map((r) => r.day)).toEqual(["2026-02-10", "2026-02-20"]);
+    expect(chartRows(rows, "2026-02-18", "quarter").map((r) => r.day)).toEqual(["2026-01-05", "2026-02-10", "2026-02-20"]);
+    expect(rollup(chartRows(rows, "2026-02-18", "month"), "month")[0]).toMatchObject({ bucket: "2026-02", sends: 2 });
   });
 
   it("links pages of the Sends table with the same period", () => {

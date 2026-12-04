@@ -4,10 +4,10 @@ import { calendarPage } from "@/features/calendar/context";
 import { listPublications } from "@/features/calendar/data";
 import { PeriodSelect } from "@/features/calendar/period-select";
 import { SendsTable } from "@/features/calendar/sends-table";
-import { brandDailyTotals, matchedRange } from "@/features/calendar/send-stats";
+import { brandDailyTotals, brandRegistryPublications, matchedRange } from "@/features/calendar/send-stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { NoSendData } from "@/features/calendar/ui";
-import { analyticsPeriod, ANALYTICS_PERIODS, analyticsHref } from "../../../../../../../../../modules/editorial/analytics";
+import { analyticsPeriod, ANALYTICS_PERIODS, analyticsHref, chartDataFrom } from "../../../../../../../../../modules/editorial/analytics";
 import { fmtDayFull, todayIn } from "../../../../../../../../../modules/editorial/dates";
 
 type Query = { days?: string; from?: string; to?: string; page?: string };
@@ -24,9 +24,16 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
   const access = await sendStatsAccess(slug);
   if (!access.ok) return <NoSendData reason={access.reason} fix={access.fix} />;
   const period = analyticsPeriod(query, todayIn());
-  const scope = { organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: access.market, from: period.from, to: period.to };
-  const [daily, range, publications] = await Promise.all([brandDailyTotals(scope), matchedRange(scope), listPublications(ctx.resolved.id, ctx.brand.id, true)]);
   const page = Number.parseInt(query.page ?? "", 10) || 1;
+  // The brand's registry publications once per request, for both reads.
+  const registry = await brandRegistryPublications(ctx.resolved.id, ctx.brand.id);
+  const scope = { organizationId: ctx.resolved.id, brandId: ctx.brand.id, market: access.market, registry, from: period.from, to: period.to };
+  const [daily, range, publications] = await Promise.all([
+    // Charts start at the first whole week, month or quarter holding `from`; totals keep the exact period.
+    brandDailyTotals({ ...scope, from: chartDataFrom(period.from) }),
+    matchedRange({ ...scope, page }),
+    listPublications(ctx.resolved.id, ctx.brand.id, true),
+  ]);
   const options = [
     ...ANALYTICS_PERIODS.map((p) => ({ value: String(p.days), label: p.label })),
     ...(period.days == null ? [{ value: "custom", label: `${fmtDayFull(period.from)} to ${fmtDayFull(period.to)}` }] : []),
@@ -48,10 +55,9 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
           keep={{ from: period.days == null ? period.from : undefined, to: query.to && period.to === query.to ? period.to : undefined }}
         />
       </div>
-      <AnalyticsView rows={daily} publications={publications.map((p) => ({ code: p.code.toUpperCase(), name: p.name, color: p.color }))} />
+      <AnalyticsView rows={daily} from={period.from} publications={publications.map((p) => ({ code: p.code.toUpperCase(), name: p.name, color: p.color }))} />
       <SendsTable
         range={range}
-        page={page}
         pageHref={(n) => analyticsHref(period, query.to, n)}
         canWrite={ctx.canWrite}
         brandName={ctx.brand.name}

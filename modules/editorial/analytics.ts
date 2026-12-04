@@ -71,6 +71,25 @@ export function bucketOf(day: string, grain: Grain): string {
   return addDays(day, -((weekday(day) + 6) % 7));
 }
 
+/** The first day of the week (Monday), month or quarter that holds `day`. */
+export function bucketStart(day: string, grain: Grain): string {
+  if (grain === "week") return bucketOf(day, "week");
+  if (grain === "month") return `${day.slice(0, 7)}-01`;
+  const month = Math.floor((Number(day.slice(5, 7)) - 1) / 3) * 3 + 1;
+  return `${day.slice(0, 4)}-${String(month).padStart(2, "0")}-01`;
+}
+
+/** Chart rows load from here, so the first bucket of every grain is whole (the earliest week, month or quarter start). */
+export function chartDataFrom(from: string): string {
+  return GRAINS.map((g) => bucketStart(from, g)).sort()[0]!;
+}
+
+/** The rows a chart of this grain draws: from the start of the bucket that holds `from`, so its first point is a whole bucket. */
+export function chartRows(rows: SendRow[], from: string, grain: Grain): SendRow[] {
+  const start = bucketStart(from, grain);
+  return rows.filter((r) => r.day >= start);
+}
+
 export function bucketLabel(bucket: string, grain: Grain): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   if (grain === "quarter") return bucket.replace("-", " ");
