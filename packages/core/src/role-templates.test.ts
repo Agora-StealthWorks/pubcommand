@@ -111,13 +111,14 @@ describe("guards", () => {
     expect(templateGrantChangeBlocked({ slug: "owner", remove: [] })).toMatch(/Owner/);
     expect(templateGrantChangeBlocked({ slug: "admin", remove: ["settings.users.manage"] })).toMatch(/Admin/);
     expect(templateGrantChangeBlocked({ slug: "admin", remove: ["forms.write"] })).toBeNull();
-    expect(templateGrantChangeBlocked({ slug: "copywriter", remove: ["settings.users.manage"] })).toBeNull();
+    expect(templateGrantChangeBlocked({ slug: "copy-chief", remove: ["settings.users.manage"] })).toBeNull();
   });
 
   it("built-in templates cannot be deleted", () => {
     expect(templateDeleteBlocked({ slug: "user", isSystem: true })).toMatch(/Built-in/);
     expect(templateDeleteBlocked({ slug: "editor", isSystem: false })).toMatch(/Built-in/);
-    expect(templateDeleteBlocked({ slug: "copywriter", isSystem: false })).toBeNull();
+    expect(templateDeleteBlocked({ slug: "copywriter", isSystem: false })).toMatch(/Built-in/);
+    expect(templateDeleteBlocked({ slug: "copy-chief", isSystem: false })).toBeNull();
   });
 
   it("validates names", () => {

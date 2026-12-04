@@ -20,8 +20,8 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 | Promo results | `promo_pulls` (computed from sales) | Computed by the Promo Model |
 | Promo project (a promo's planning: stage, dates, people) | `promo_projects`, one-to-one with its promo (`promo_id`) | Calendar → Promo projects (coming: tables only so far) |
 | Draft copy of a promo | `promo_drafts` (the project's versions until launch) | The promo project page (coming) |
-| Big idea | `copy_ideas` (private to its owner) | Copy tools → Big Ideas (coming) |
-| Copy platform | `copy_platforms` (one row per version) | Copy tools → Copy platforms (coming) |
+| Big idea | `copy_ideas` (private to its owner) | Copy tools → Big Ideas |
+| Copy platform | `copy_platforms` (one row per version) | Copy tools → Copy platforms |
 | Promo project stages | `promo_project_stages` (per organization) | Organization Settings → Calendar (coming) |
 | Staff and users | `users` (with `platform_staff` and organization memberships) | Console → Users; organization Settings |
 
@@ -61,8 +61,9 @@ The rule for coding agents is in `AGENTS.md` ("One record per real thing").
 
 ## Promo projects, drafts and Copy tools
 
-The tables below exist; the pages that use them are being built (Copy tools first, then the Calendar's Promo projects).
-Until then nothing in the app reads or writes them. The path of a promo from idea to launch:
+Copy tools (`modules/copy-tools/README.md`) writes ideas and platforms, and sending a platform creates the promo and
+its project. The Calendar's Promo projects pages (stages, drafts, launch) are being built next. The path of a promo
+from idea to launch:
 
 1. **Big idea** (`copy_ideas`): a person's private note, about a paragraph (at most 2,000 characters), with the
    registry publication it is for (`publication_id`). Only its owner (and a platform super admin) reads it: never other

@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
+import { copyToolsContext } from "@/features/copy-tools/context";
+import { CopyToolsTabs } from "@/features/copy-tools/tabs";
 import { researchContext } from "@/features/research/context";
 
 export default async function ResearchLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
@@ -9,5 +11,12 @@ export default async function ResearchLayout({ children, params }: { children: R
     if (context.status === 404) notFound();
     return <Denied title={context.error} />;
   }
-  return <div className="mx-auto max-w-6xl">{children}</div>;
+  // Research Extractor sits under Copy tools: its pages carry the Copy tools tabs when the person can open Copy tools.
+  const copy = await copyToolsContext(slug);
+  return (
+    <div className="mx-auto max-w-6xl">
+      {copy.ok ? <CopyToolsTabs research settings={copy.viewer.canSettings} /> : null}
+      {children}
+    </div>
+  );
 }

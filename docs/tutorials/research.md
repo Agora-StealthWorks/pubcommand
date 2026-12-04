@@ -9,7 +9,9 @@ summary: Turn a pile of articles, PDFs, Word files and videos into index cards w
 
 # Organize your research with Research Extractor
 
-**Who it's for:** copywriters and researchers · **Where:** left menu → **Research Extractor** (`/research`)
+**Who it's for:** copywriters and researchers · **Where:** left menu → **Copy tools** → **Research Extractor** (`/research`)
+
+Research Extractor sits under **Copy tools** in the left menu, next to **Big Ideas** and **Copy platforms**, and its pages show the Copy tools tabs at the top. You can also start a research project from a big idea with **Create research project**.
 
 It organizes research. It doesn't write copy.
 
@@ -20,7 +22,7 @@ It organizes research. It doesn't write copy.
 
 ## Start a project
 
-1. Open **Research Extractor**.
+1. Open **Copy tools** → **Research Extractor**.
    *You'll see:* **New project** on the right.
 2. Type a **Name** and, if you like, a **Brief**.
 3. Click **Create project**. It's private to you until you share it.
@@ -54,3 +56,4 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can add sources,
 | A YouTube video didn't work | Paste its transcript as text instead. |
 | A site wouldn't load | Use the bookmarklet from your own browser. |
 | My manager can see my private project | Admins can see every project in the brand. |
+| I can't find Research Extractor in the menu | It's under **Copy tools**. |

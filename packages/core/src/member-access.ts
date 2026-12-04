@@ -25,6 +25,11 @@ export function classifyPermissions(manifests: readonly ModuleManifest[]): Class
 export const BUILT_IN_MEMBER_ROLES = [
   { slug: "user", name: "User", description: "Can look at every app the organization has. The only change it allows is closing, updating and adding Track Record positions." },
   { slug: "editor", name: "Editor", description: "Everything a User has, plus writing and editing website posts, pages, media, categories and tags." },
+  {
+    slug: "copywriter",
+    name: "Copywriter",
+    description: "Everything an Editor has, plus Copy tools (private big ideas, copy platforms and sending them) and Research Extractor projects.",
+  },
 ] as const;
 
 export type BuiltInMemberRoleSlug = (typeof BUILT_IN_MEMBER_ROLES)[number]["slug"];
@@ -35,12 +40,16 @@ export const DEFAULT_MEMBER_ROLE_SLUG: BuiltInMemberRoleSlug = "user";
 /** Extra permissions the Editor role adds on top of User. Not publishing, site settings, members or products. */
 export const EDITOR_EXTRA_PERMISSIONS: readonly string[] = ["websites.write", "websites.publish", "miniblog.write", "miniblog.publish"];
 
+/** Extra permissions the Copywriter role adds on top of Editor: writing in Copy tools and Research Extractor. */
+export const COPYWRITER_EXTRA_PERMISSIONS: readonly string[] = ["copy-tools.write", "research.write"];
+
 export function builtInRolePermissions(slug: BuiltInMemberRoleSlug, manifests: readonly ModuleManifest[]): string[] {
   const all = classifyPermissions(manifests);
   const read = all.filter((permission) => permission.access === "read").map((permission) => permission.key);
   if (slug === "user") return read.sort();
   const known = new Set(all.map((permission) => permission.key));
-  return [...new Set([...read, ...EDITOR_EXTRA_PERMISSIONS.filter((key) => known.has(key))])].sort();
+  const extra = slug === "copywriter" ? [...EDITOR_EXTRA_PERMISSIONS, ...COPYWRITER_EXTRA_PERMISSIONS] : EDITOR_EXTRA_PERMISSIONS;
+  return [...new Set([...read, ...extra.filter((key) => known.has(key))])].sort();
 }
 
 /** Pick the default role for a new member from an org's roles: User, else the first role that is not owner/admin. */

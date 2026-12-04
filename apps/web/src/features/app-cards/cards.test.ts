@@ -73,4 +73,16 @@ describe("app cards", () => {
     // Not on the plan: no card, whatever staff chose.
     expect(dashboardCards(visibleApps(subject(["wiki"]), scope, "general", settings), settings).map((card) => card.moduleId)).toEqual([]);
   });
+
+  it("shows Research Extractor under Copy tools, and on its own when Copy tools is not there", () => {
+    const both = visibleApps(subject(["research", "copy-tools"]), scope, "general");
+    expect(both.map((app) => app.moduleId)).toContain("copy-tools");
+    expect(both.map((app) => app.moduleId)).not.toContain("research");
+    expect(both.find((app) => app.moduleId === "copy-tools")?.subnav.map((item) => item.label)).toEqual(["Big Ideas", "Copy platforms", "Research Extractor"]);
+    expect(dashboardCards(both).map((card) => card.moduleId)).not.toContain("research");
+    const researchOnly = visibleApps(subject(["research"]), scope, "general");
+    expect(researchOnly.map((app) => app.moduleId)).toContain("research");
+    const copyOnly = visibleApps(subject(["copy-tools"]), scope, "general");
+    expect(copyOnly.find((app) => app.moduleId === "copy-tools")?.subnav.map((item) => item.label)).toEqual(["Big Ideas", "Copy platforms"]);
+  });
 });
