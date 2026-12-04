@@ -2,7 +2,7 @@ import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { canManage, type ProjectAccess } from "../../../../../modules/research/access";
 import { projectPicks, type ProjectPick } from "../promo-projects/data";
 import { refreshBrainNote, removeBrainNote } from "./server";
-import { accessFor, LINK_SELECT, rowOwnerOnly, visibleResearchWhere, type ResearchVisibilityViewer } from "./visibility";
+import { accessFor, LINK_SELECT, rowOwnerOnly, superAdminLook, visibleResearchWhere, type ResearchVisibilityViewer } from "./visibility";
 
 /**
  * Research links (docs/DATA-MODEL.md "Promo projects, drafts and Copy tools"): a research project can point at one
@@ -15,7 +15,13 @@ type LinkViewer = ResearchVisibilityViewer & { actorId: string; canIdeas: boolea
 type LinkProject = { id: string; brandId: string; ownerId: string; ideaId: string | null; promoProjectId: string | null; shareWithBrain: boolean };
 
 export type LinkChange = { ideaId?: string | null; promoProjectId?: string | null };
-export type LinkResult = { ok: true; changed: string[]; ownerOnly: boolean } | { ok: false; error: string };
+/**
+ * `reopened`: the research was owner-only and no longer is (its Big Idea was unlinked), so the usual rules are back:
+ * its shares (how many), the workspace admins, and the Brain when its switch is on. Said plainly in the notice.
+ */
+export type LinkResult = { ok: true; changed: string[]; ownerOnly: boolean; reopened: { shares: number; brain: boolean } | null } | { ok: false; error: string };
+/** The checked links to write (planResearchLinks), or why not. */
+export type LinkPlan = { ok: true; ideaId: string | null; promoProjectId: string | null; changed: string[] } | { ok: false; error: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,10 +30,13 @@ export function removesLink(project: Pick<LinkProject, "ideaId" | "promoProjectI
   return (change.ideaId === null && Boolean(project.ideaId)) || (change.promoProjectId === null && Boolean(project.promoProjectId));
 }
 
-/** Set or clear a research project's idea and promo project links, with every check and the audit log. */
-export async function setResearchLinks(viewer: LinkViewer, found: { project: LinkProject; access: ProjectAccess }, change: LinkChange): Promise<LinkResult> {
-  const { project } = found;
-  if (!canManage(found.access)) return { ok: false, error: "Only the owner or an admin can change what this research is linked to." };
+/**
+ * Check a link change and work out the links to write, without writing anything. Used by setResearchLinks and by
+ * New project (which checks first and then creates the research with its links in one step, so a refused link creates
+ * nothing). For a project that does not exist yet pass `{ id: "", brandId, ownerId: viewer.userId, ideaId: null, promoProjectId: null }`.
+ */
+export async function planResearchLinks(viewer: LinkViewer, project: Omit<LinkProject, "shareWithBrain">, access: ProjectAccess, change: LinkChange): Promise<LinkPlan> {
+  if (!canManage(access)) return { ok: false, error: "Only the owner or an admin can change what this research is linked to." };
   for (const value of [change.ideaId, change.promoProjectId]) if (value && !UUID.test(value)) return { ok: false, error: "Pick from the list." };
   const db = tenantDb(viewer.organizationId);
   let ideaId = project.ideaId;
@@ -65,16 +74,65 @@ export async function setResearchLinks(viewer: LinkViewer, found: { project: Lin
   const changed: string[] = [];
   if (ideaId !== project.ideaId) changed.push(ideaId ? "research.idea.linked" : "research.idea.unlinked");
   if (promoProjectId !== project.promoProjectId) changed.push(promoProjectId ? "research.promo_project.linked" : "research.promo_project.unlinked");
-  if (!changed.length) return { ok: true, changed, ownerOnly: await ownerOnlyNow(viewer.organizationId, project.id) };
+  return { ok: true, ideaId, promoProjectId, changed };
+}
 
-  await db.researchProject.updateMany({ where: { id: project.id, deletedAt: null }, data: { ideaId, promoProjectId } });
-  for (const action of changed) {
-    const metadata = action.startsWith("research.idea.") ? { ideaId: ideaId ?? project.ideaId } : { promoProjectId: promoProjectId ?? project.promoProjectId };
-    await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action, targetType: "research_project", targetId: project.id, metadata: metadata as Prisma.InputJsonValue });
+/** Audit each link change on a research project (ids only, never idea or research text). */
+export async function auditLinkChanges(viewer: LinkViewer, projectId: string, before: { ideaId: string | null; promoProjectId: string | null }, plan: Extract<LinkPlan, { ok: true }>): Promise<void> {
+  for (const action of plan.changed) {
+    const metadata = action.startsWith("research.idea.") ? { ideaId: plan.ideaId ?? before.ideaId } : { promoProjectId: plan.promoProjectId ?? before.promoProjectId };
+    await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action, targetType: "research_project", targetId: projectId, metadata: metadata as Prisma.InputJsonValue });
   }
-  // The Brain note follows: removed while owner-only, written again once on a live promo project.
+}
+
+/** Set or clear a research project's idea and promo project links, with every check and the audit log. */
+export async function setResearchLinks(viewer: LinkViewer, found: { project: LinkProject; access: ProjectAccess }, change: LinkChange): Promise<LinkResult> {
+  const { project } = found;
+  const plan = await planResearchLinks(viewer, project, found.access, change);
+  if (!plan.ok) return plan;
+  const db = tenantDb(viewer.organizationId);
+  const wasOwnerOnly = await ownerOnlyNow(viewer.organizationId, project.id);
+  if (!plan.changed.length) return { ok: true, changed: [], ownerOnly: wasOwnerOnly, reopened: null };
+
+  // Linking a Big Idea makes the research owner-only: its public link is turned off (and stays off after an unlink,
+  // so unlinking never quietly republishes it).
+  const ideaLinked = plan.changed.includes("research.idea.linked");
+  await db.researchProject.updateMany({ where: { id: project.id, deletedAt: null }, data: { ideaId: plan.ideaId, promoProjectId: plan.promoProjectId, ...(ideaLinked ? { publicEnabled: false } : {}) } });
+  await auditLinkChanges(viewer, project.id, project, plan);
+  // The Brain note follows: removed while owner-only (or on a draft promo), written again once on a live promo.
   if (project.shareWithBrain) await refreshBrainNote({ organizationId: viewer.organizationId, projectId: project.id, brand: viewer.brand, actorId: viewer.actorId });
-  return { ok: true, changed, ownerOnly: await ownerOnlyNow(viewer.organizationId, project.id) };
+  const ownerOnly = await ownerOnlyNow(viewer.organizationId, project.id);
+  const reopened = wasOwnerOnly && !ownerOnly ? { shares: await db.researchShare.count({ where: { projectId: project.id } }), brain: project.shareWithBrain } : null;
+  return { ok: true, changed: plan.changed, ownerOnly, reopened };
+}
+
+/**
+ * New project with its optional Big idea and Promo project picks: every link is checked first, then the research is
+ * created with its links in one write. A refused link means nothing is created.
+ */
+export async function createResearchWithLinks(
+  viewer: LinkViewer,
+  input: { name: string; description: string },
+  change: LinkChange,
+): Promise<{ ok: true; id: string; ownerOnly: boolean } | { ok: false; error: string }> {
+  const draft = { id: "", brandId: viewer.brandId, ownerId: viewer.userId, ideaId: null, promoProjectId: null };
+  const plan = change.ideaId || change.promoProjectId ? await planResearchLinks(viewer, draft, "owner", change) : { ok: true as const, ideaId: null, promoProjectId: null, changed: [] as string[] };
+  if (!plan.ok) return plan;
+  const project = await tenantDb(viewer.organizationId).researchProject.create({
+    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: input.name, description: input.description, ideaId: plan.ideaId, promoProjectId: plan.promoProjectId },
+    select: { id: true },
+  });
+  await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.project.created", targetType: "research_project", targetId: project.id });
+  await auditLinkChanges(viewer, project.id, draft, plan);
+  return { ok: true, id: project.id, ownerOnly: await ownerOnlyNow(viewer.organizationId, project.id) };
+}
+
+/** The plain-language notice after an unlink that reopened sharing (what turns back on, and that admins now see it). */
+export function reopenedNotice(reopened: { shares: number; brain: boolean }): string {
+  const parts = ["workspace admins can see it"];
+  if (reopened.shares) parts.push(`the ${reopened.shares === 1 ? "person" : `${reopened.shares} people`} it is shared with can open it again`);
+  if (reopened.brain) parts.push("it teaches the Brain again (Share with the Brain is on)");
+  return `This research is no longer owner-only and keeps its name: ${parts.join("; ")}. The public link stays off until you turn it on.`;
 }
 
 /**
@@ -86,6 +144,9 @@ export async function unlinkResearchFromRemovedProject(organizationId: string, p
   const rows = await db.researchProject.findMany({ where: { promoProjectId }, select: { id: true, ideaId: true, shareWithBrain: true } });
   if (!rows.length) return 0;
   await db.researchProject.updateMany({ where: { id: { in: rows.map((r) => r.id) }, promoProjectId }, data: { promoProjectId: null } });
+  // Research of an idea is owner-only again: its public link goes off.
+  const withIdea = rows.filter((r) => r.ideaId).map((r) => r.id);
+  if (withIdea.length) await db.researchProject.updateMany({ where: { id: { in: withIdea } }, data: { publicEnabled: false } });
   for (const r of rows) {
     await appendOrgAudit(organizationId, { actorId, action: "research.promo_project.unlinked", targetType: "research_project", targetId: r.id, metadata: { promoProjectId, reason: "project_removed" } });
     if (r.ideaId && r.shareWithBrain) await removeBrainNote(organizationId, r.id);
@@ -104,8 +165,9 @@ export type LinkedResearch = {
   ownerId: string;
   cards: number;
   sources: number;
-  shared: boolean;
   ownerOnly: boolean;
+  /** A platform super admin is looking at someone's owner-only research (shown as such, and audited). */
+  superAdminView: boolean;
   access: ProjectAccess;
 };
 
@@ -121,12 +183,12 @@ export async function linkedResearch(viewer: ResearchVisibilityViewer, link: { i
     select: { id: true, name: true, ownerId: true, ...LINK_SELECT, shares: { select: { email: true, permission: true } }, _count: { select: { cards: true, sources: true } } },
   });
   return rows.map((row) => ({
+    superAdminView: superAdminLook(viewer, row),
     id: row.id,
     name: row.name,
     ownerId: row.ownerId,
     cards: row._count.cards,
     sources: row._count.sources,
-    shared: row.shares.length > 0,
     ownerOnly: rowOwnerOnly(row),
     access: accessFor(viewer, row),
   }));

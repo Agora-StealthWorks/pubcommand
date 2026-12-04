@@ -532,7 +532,7 @@ agents reach only forms and projects of their own organization's brands they may
   order through `outlineAction` (an `as` name on `addSection` / `addBullet` can be used by later
   changes in the same call). Endpoint: `/agent-api/research/<id>`.
 - **Research links.** `get_research_project` shows `links` (the Big Idea id only to its owner, the
-  promo project, `owner_only`). `list_linked_research` (read) lists the research linked to a Big Idea
+  promo project, `owner_only`). `list_linked_research` (read) lists the research linked to a Big Idea (only an idea the agent user owns)
   or a promo project that the agent may open; `link_research` (write, `research.write`) links a
   research project to the agent user's own Big Idea and/or a promo project in its brand;
   `unlink_research` (delete, `research.write`, undo with `link_research`) takes one link away and keeps

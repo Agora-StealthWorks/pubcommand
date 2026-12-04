@@ -39,7 +39,7 @@ Once a platform from the idea has been sent, the idea shows **Platform created**
 ## See an idea and its research
 
 1. Click the idea's title.
-   *You'll see:* the idea, its copy platform, and a **Research projects** box.
+   *You'll see:* the idea, its copy platform (or a **Create copy platform** button if it has none yet), and a **Research projects** box.
 2. In **Research projects**, click **+ Link** to link one of your research projects, or click **New research for this idea**.
 3. Click **✕** next to a research project to unlink it. The research itself is kept.
 

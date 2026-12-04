@@ -2,7 +2,7 @@ import { Badge } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
-import { researchFromIdea } from "@/features/copy-tools/actions";
+import { newPlatform, researchFromIdea } from "@/features/copy-tools/actions";
 import { copyToolsContext } from "@/features/copy-tools/context";
 import { brandPublications, findIdea, listIdeas } from "@/features/copy-tools/data";
 import { shortDay } from "@/features/copy-tools/tabs";
@@ -63,6 +63,13 @@ export default async function BigIdeaPage({ params, searchParams }: { params: Pr
                 <Link href={`/copy-tools/platforms/${(sent[0] ?? platforms[0]).id}`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
                   {sent.length ? `Open copy platform v${sent[0]!.versionNo}` : "Continue copy platform"}
                 </Link>
+              ) : viewer.canWrite ? (
+                <form action={newPlatform}>
+                  <input type="hidden" name="ideaId" value={idea.id} />
+                  <button type="submit" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+                    Create copy platform
+                  </button>
+                </form>
               ) : null}
             </div>
             {sent.length ? <p className="mt-2 text-sm text-muted">Copy platform sent {shortDay(sent[0]!.sentAt)}: its research is on the promo project now.</p> : null}

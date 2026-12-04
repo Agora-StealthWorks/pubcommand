@@ -7,6 +7,7 @@ import type { LinkedResearch } from "./links";
 /**
  * The "Research projects" card on a Big Idea and on a promo project: the research linked to it (only what the viewer
  * may open), "+ Link" (research the viewer can link here) and "New research for this …". Unlinking keeps the research.
+ * The page says once that idea research is owner-only (the Big Idea page's note), so rows carry no "Only you" badge.
  */
 export function ResearchCard({
   items,
@@ -34,9 +35,10 @@ export function ResearchCard({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Research projects</h2>
         {canLink || canCreate ? (
-          <details className="relative">
+          // On phones the panel opens inside the card (full width, under the heading); from sm up it floats.
+          <details className="open:basis-full sm:relative sm:open:basis-auto">
             <summary className="inline-flex min-h-9 cursor-pointer list-none items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">+ Link</summary>
-            <div className="absolute right-0 z-10 mt-1 w-[min(20rem,85vw)] space-y-3 rounded-lg border border-line bg-white p-3 shadow-lg">
+            <div className="mt-2 w-full space-y-3 rounded-lg border border-line bg-white p-3 sm:absolute sm:right-0 sm:z-10 sm:mt-1 sm:w-80 sm:shadow-lg">
               {canLink ? (
                 <form action={linkResearch} className="space-y-2">
                   {hidden}
@@ -101,7 +103,7 @@ export function ResearchCard({
                 </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-muted">
-                <span>{r.ownerOnly ? "🔒 Only you" : onIdea ? "On the promo project" : "Shared with the team"}</span>
+                {r.superAdminView ? <span>Owner-only (you are viewing as super admin)</span> : r.ownerOnly ? null : <span>{onIdea ? "On the promo project" : "Shared with the team"}</span>}
                 {canManage(r.access) ? (
                   <form action={unlinkResearch}>
                     <input type="hidden" name="researchId" value={r.id} />
@@ -116,9 +118,10 @@ export function ResearchCard({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : null}
+      {items.length ? null : (
         <p className="text-sm text-muted">
-          {onIdea ? "No research linked yet. Only you will see it until this idea's copy platform is sent." : "No research linked yet. Research linked to the Big Idea moves here when its copy platform is sent."}
+          {onIdea ? "No research linked yet." : "No research linked yet. Research linked to the Big Idea moves here when its copy platform is sent."}
         </p>
       )}
     </section>

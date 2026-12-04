@@ -12,7 +12,7 @@ import { canEdit, canManage, projectFor, researchContext, type ResearchViewer } 
 import { CAPTURE_MAX_CHARS, CAPTURE_MIN_CHARS } from "../../../../../modules/research/capture";
 import { ingestFile, ingestPasted, ingestUrl, ingestX, ingestYoutube, type IngestOutcome } from "./ingest";
 import { refreshBrainNote, removeBrainNote, runCondense, runExtraction, runGrouping } from "./server";
-import { setResearchLinks } from "./links";
+import { createResearchWithLinks } from "./links";
 
 function text(formData: FormData, key: string, max = 300): string {
   return String(formData.get(key) ?? "").trim().slice(0, max);
@@ -64,19 +64,13 @@ export async function createProject(formData: FormData) {
   if (!viewer.canWrite) go("/research", { error: "You need research.write to start a project." });
   const name = text(formData, "name", 160);
   if (!name) go("/research", { error: "Give the project a name." });
-  const project = await tenantDb(viewer.organizationId).researchProject.create({
-    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name, description: text(formData, "description", 2000) },
-  });
-  await audit(viewer, "research.project.created", project.id);
-  // The optional "Big idea" and "Promo project" pickers: linked with the same checks and audit as later changes.
+  // The optional "Big idea" and "Promo project" pickers: checked first, then created with the links in one step.
   const ideaId = text(formData, "ideaId", 40) || undefined;
   const promoProjectId = text(formData, "promoProjectId", 40) || undefined;
-  if (ideaId || promoProjectId) {
-    const result = await setResearchLinks(viewer, { project, access: "owner" }, { ideaId, promoProjectId });
-    if (!result.ok) go(`/research/${project.id}?tab=settings`, { error: `Project created, but not linked: ${result.error}` });
-    if (result.ownerOnly) go(`/research/${project.id}`, { notice: "Project created for your Big Idea. Only you can see it until the idea's copy platform is sent." });
-  }
-  go(`/research/${project.id}`);
+  const result = await createResearchWithLinks(viewer, { name, description: text(formData, "description", 2000) }, { ideaId, promoProjectId });
+  if (!result.ok) go("/research", { error: `Not created: ${result.error}` });
+  if (result.ownerOnly) go(`/research/${result.id}`, { notice: "Project created for your Big Idea. Only you can see it until the idea's copy platform is sent." });
+  go(`/research/${result.id}`);
 }
 
 export async function updateProject(formData: FormData) {

@@ -247,7 +247,7 @@ export async function sendPlatform(
   }
   for (const r of moved) {
     await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.promo_project.linked", targetType: "research_project", targetId: r.id, metadata: { promoProjectId: projectId, from: "copy_platform_sent" } });
-    // Research that opted in to the Brain teaches it now that it is no longer owner-only.
+    // The new project's promo is a draft, so research stays out of the Brain (any old note goes); it is taught at launch.
     if (r.shareWithBrain) await refreshBrainNote({ organizationId: viewer.organizationId, projectId: r.id, brand: { name: viewer.brand.name }, actorId: viewer.actorId }).catch((error) => console.error("[copy-tools] research Brain note", error));
   }
   await appendOrgAudit(viewer.organizationId, {

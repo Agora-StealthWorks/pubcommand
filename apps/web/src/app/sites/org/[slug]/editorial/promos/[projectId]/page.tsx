@@ -6,7 +6,7 @@ import { calendarPage } from "@/features/calendar/context";
 import { LinkButton, PubChip, Section } from "@/features/calendar/ui";
 import { addProjectPersonAction, removeProjectAction, removeProjectPersonAction } from "@/features/promo-projects/actions";
 import { StageSelect } from "@/features/promo-projects/stage-select";
-import { loadProject, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
+import { loadProject, memberNames, projectForCalendarPromo, projectMembers } from "@/features/promo-projects/data";
 import { historyLine } from "@/features/promo-projects/history";
 import { researchContext } from "@/features/research/context";
 import { linkableResearch, linkedResearch } from "@/features/research/links";
@@ -43,6 +43,9 @@ export default async function PromoProjectPage({ params, searchParams }: { param
   const research = researchCtx.ok
     ? { viewer: researchCtx.viewer, items: await linkedResearch(researchCtx.viewer, { promoProjectId: p.id }), linkable: await linkableResearch(researchCtx.viewer, { promoProjectId: p.id }) }
     : null;
+  // Owners of the research this person may see (only those: names of research they cannot open are never loaded).
+  const researchNames = research ? await memberNames(research.viewer.organizationId, research.items.map((r) => r.ownerId)) : new Map<string, string>();
+  if (research) for (const r of research.items) if (r.ownerId === research.viewer.userId) researchNames.set(r.ownerId, "You");
   const name = (id: string | null | undefined) => (id ? (names.get(id) ?? "Someone") : "Someone");
   const copywriters = p.people.filter((x) => x.role === "copywriter");
   const shared = p.people.filter((x) => x.role !== "copywriter");
@@ -144,7 +147,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
               linkable={research.linkable}
               target={{ promoProjectId: p.id }}
               back={`/editorial/promos/${p.id}`}
-              names={names}
+              names={researchNames}
               canCreate={research.viewer.canWrite && research.viewer.canCalendar}
             />
           ) : null}

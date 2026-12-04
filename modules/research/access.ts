@@ -58,7 +58,8 @@ export function projectAccess(input: {
   const share = input.shares.find((row) => normalizeEmail(row.email) === email);
   if (share) return share.permission === "edit" ? readOnly("edit") : "view";
   if (input.link?.projectLive && input.canOpenProject) return "view";
-  return input.isSuperAdmin ? "view" : "none";
+  // The super admin bypass is for owner-only research only (above); otherwise they get what their role gives.
+  return "none";
 }
 
 export const canView = (access: ProjectAccess) => access !== "none";

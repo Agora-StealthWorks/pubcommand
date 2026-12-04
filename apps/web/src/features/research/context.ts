@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { tenantDb } from "@pubcommand/db";
+import { appendPlatformAudit, tenantDb } from "@pubcommand/db";
 import { readAgentPassFromRequest, readStaff, staffReady } from "@/lib/auth";
 import { getOrgContext } from "@/lib/org";
 import { currentRequest } from "@/lib/request";
@@ -59,8 +59,20 @@ export async function researchContext(slug?: string): Promise<ResearchContext> {
 export type LoadedProject = NonNullable<Awaited<ReturnType<typeof findVisibleProject>>>["project"];
 
 /** Load a project in the current brand with the viewer's access, or null when they may not see it. */
-export async function projectFor(viewer: ResearchViewer, projectId: string): Promise<{ project: LoadedProject; access: ProjectAccess; ownerOnly: boolean } | null> {
-  return findVisibleProject(viewer, projectId);
+export async function projectFor(
+  viewer: ResearchViewer,
+  projectId: string,
+): Promise<{ project: LoadedProject; access: ProjectAccess; ownerOnly: boolean; superAdminView: boolean } | null> {
+  const found = await findVisibleProject(viewer, projectId);
+  // A super admin reading someone's owner-only research (page, export, agent route): logged on the platform, ids only.
+  if (found?.superAdminView) await auditSuperAdminViews(viewer, [found.project.id]);
+  return found;
+}
+
+export async function auditSuperAdminViews(viewer: ResearchViewer, projectIds: string[]): Promise<void> {
+  for (const id of projectIds) {
+    await appendPlatformAudit({ actorId: viewer.actorId, action: "research_project.viewed", targetType: "research_project", targetId: id, metadata: { organizationId: viewer.organizationId, ownerOnly: true } });
+  }
 }
 
 export { canEdit, canManage, canView };

@@ -40,8 +40,9 @@ You can also do it from the other side: on a big idea's page or a promo project'
 
 **Who can see linked research?**
 
-- **Linked to your big idea, before its copy platform is sent:** only you. Your admins, people you shared it with and the Brain can't see it, and the public link is paused. *You'll see:* "🔒 Only you · Big Idea".
-- **When you send the idea's copy platform:** the research moves to the new promo project by itself.
+- **Linked to your big idea, before its copy platform is sent:** only you. Your admins, people you shared it with and the Brain can't see it, and the public link is turned off. *You'll see:* "🔒 Only you · Big Idea", and in **Sharing & settings**: "Sharing opens when the copy platform is sent."
+- **When you send the idea's copy platform:** the research moves to the new promo project by itself. It goes into the Brain (if you turned that on) only once the promo goes live.
+- **If you unlink the big idea:** the research keeps its name, and your admins and the people you shared it with can see it again. The message tells you exactly what turned back on. The public link stays off until you turn it on.
 - **Linked to a promo project:** everyone who can open that promo project can read it. Only you, people with edit rights and admins can change it.
 - **If the promo project is taken off the Calendar:** the research stays linked to your big idea, so it's only yours again.
 

@@ -42,7 +42,7 @@ export default async function ResearchProjectPage({
   const { viewer } = context;
   const found = await projectFor(viewer, projectId);
   if (!found) notFound();
-  const { project, access, ownerOnly } = found;
+  const { project, access, ownerOnly, superAdminView } = found;
   // The idea's title only for its owner (ideas are private); the project's title for anyone who can open the Calendar.
   const ideaMine = Boolean(project.ideaId && project.idea?.ownerId === viewer.userId);
   const [ideas, linkedProject] = await Promise.all([
@@ -81,7 +81,7 @@ export default async function ResearchProjectPage({
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
             <span>Owned by {owner}</span>
             <Badge>{ACCESS_LABEL[access]}</Badge>
-            {ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
+            {superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : project.shares.length ? <Badge>Shared with {project.shares.length}</Badge> : <Badge>Private</Badge>}
             {project.publicEnabled && !ownerOnly ? <Badge tone="warn">Public link on</Badge> : null}
             {project.shareWithBrain && !ownerOnly ? <Badge tone="accent">Teaches the Brain</Badge> : null}
           </p>
@@ -99,7 +99,7 @@ export default async function ResearchProjectPage({
               ) : null}
             </p>
           ) : null}
-          {ownerOnly ? <p className="mt-1 text-xs text-muted">Linked to your Big Idea: only you can see this research until the idea&apos;s copy platform is sent. Then it moves to the promo project.</p> : null}
+          {ownerOnly && !superAdminView ? <p className="mt-1 text-xs text-muted">Linked to your Big Idea: only you can see this research until the idea&apos;s copy platform is sent. Then it moves to the promo project.</p> : null}
           {project.description ? <p className="pc-break mt-2 max-w-3xl text-sm">{project.description}</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -368,11 +368,11 @@ function SettingsTab({
           </Button>
         </form>
       </section>
+      {/* While owner-only, shares, the public link and the Brain are off: one line instead of their cards. */}
       {ownerOnly ? (
-        <p className="rounded-md border border-[#c7d7fe] bg-[#eef4ff] px-3 py-2 text-sm text-[#3538cd] lg:col-span-2">
-          🔒 Only you can see this research while it is linked to your Big Idea. Sharing, the public link and Brain sharing are paused (admins cannot see it either) until the idea&apos;s copy platform is sent or you unlink the idea.
-        </p>
-      ) : null}
+        <p className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-muted lg:col-span-2">Sharing opens when the copy platform is sent.</p>
+      ) : (
+        <>
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
         <h2 className="font-semibold">Share with teammates</h2>
         <p className="text-sm text-muted">Projects are private to the owner. Workspace admins can always see them. Share by email, even before a teammate first signs in.</p>
@@ -459,6 +459,8 @@ function SettingsTab({
           </Button>
         </form>
       </section>
+        </>
+      )}
 
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
         <h2 className="font-semibold">Project</h2>

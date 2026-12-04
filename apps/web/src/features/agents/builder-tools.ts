@@ -223,8 +223,8 @@ export const BUILDER_TOOLS: Tool[] = [
       if (!UUID.test(idea) && !UUID.test(project)) throw new ToolError("Send idea or promo_project (an id).");
       const agent = await bridgeAgent(ctx, { ...args, brand: undefined }, false);
       const db = tenantDb(agent.organizationId);
-      // The record's own brand (an idea's text is never read here).
-      const row = UUID.test(idea) ? await db.copyIdea.findFirst({ where: { id: idea, deletedAt: null }, select: { brandId: true } }) : await db.promoProject.findFirst({ where: { id: project, deletedAt: null }, select: { brandId: true } });
+      // The record's own brand (an idea's text is never read here). An idea is private: only one the acting user owns.
+      const row = UUID.test(idea) ? await db.copyIdea.findFirst({ where: { id: idea, ownerId: agent.userId, deletedAt: null }, select: { brandId: true } }) : await db.promoProject.findFirst({ where: { id: project, deletedAt: null }, select: { brandId: true } });
       if (!row || (!agent.anyBrand && !ctx.brands.some((b) => b.id === row.brandId))) throw new ToolError("Nothing with that id you can work on.");
       const query = UUID.test(idea) ? `idea=${idea}` : `promo_project=${project}`;
       return { data: await callAgentApi({ ...agent, brandId: row.brandId }, `/agent-api/research/linked?${query}`), targetType: UUID.test(idea) ? "copy_idea" : "promo_project", targetId: UUID.test(idea) ? idea : project };

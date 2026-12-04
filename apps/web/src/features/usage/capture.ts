@@ -1,5 +1,6 @@
 import { SNAPSHOT_SKIP_TARGETS, activityParts, activitySummary, contentSnapshot, isAgentEmail } from "@pubcommand/core";
 import { Prisma, platformTx, rawPrisma } from "@pubcommand/db";
+import { LINK_SELECT, rowKeptFromBrain } from "../research/visibility";
 
 /**
  * Turns organization audit entries into usage activities: who did what, in which app, and a
@@ -65,8 +66,9 @@ type Delegate = { findUnique: (args: unknown) => Promise<Record<string, unknown>
  */
 async function privateNow(targetType: string, targetId: string): Promise<boolean> {
   if (targetType === "research_project") {
-    const row = await platformTx((tx) => tx.researchProject.findUnique({ where: { id: targetId }, select: { ideaId: true, promoProject: { select: { deletedAt: true } } } }));
-    return Boolean(row?.ideaId) && !(row?.promoProject && !row.promoProject.deletedAt);
+    // Owner-only research, and research on a promo project whose promo is still a draft, stay out of Usage.
+    const row = await platformTx((tx) => tx.researchProject.findUnique({ where: { id: targetId }, select: LINK_SELECT }));
+    return row ? rowKeptFromBrain(row) : false;
   }
   if (targetType === "copy_platform") {
     const row = await platformTx((tx) => tx.copyPlatform.findUnique({ where: { id: targetId }, select: { status: true } }));

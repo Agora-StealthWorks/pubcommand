@@ -2,6 +2,7 @@ import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { projectBrainNote } from "../../../../../modules/editorial/brain";
 import { teachBrain } from "../brain/teach";
+import { refreshProjectResearchNotes } from "../research/server";
 import { loadProject } from "./data";
 
 /**
@@ -40,6 +41,8 @@ export async function teachProject(input: { organizationId: string; projectId: s
     if (!loaded) return "skipped";
     const p = loaded.project;
     const ref = projectNoteRef(p);
+    // The project's research follows the promo: kept out of the Brain while it is a draft, taught once it is live.
+    await refreshProjectResearchNotes(input.organizationId, input.projectId, input.actorId).catch((error) => console.error("[promo-projects] research notes", error));
     if (loaded.promo.lifecycle === "draft") {
       await retireNotes(input.organizationId, [ref], input.actorId, "draft promo");
       return "retired";

@@ -4,7 +4,7 @@ import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { assertAgentMay } from "@/lib/auth";
 import { projectFor, researchContext, type ResearchViewer } from "./context";
-import { removesLink, setResearchLinks, type LinkChange } from "./links";
+import { removesLink, reopenedNotice, setResearchLinks, type LinkChange } from "./links";
 
 /** Research links from the research form, a Big Idea's Research card and a promo project's Research card. */
 
@@ -44,7 +44,9 @@ async function apply(viewer: ResearchViewer, projectId: string, change: LinkChan
   if (removesLink(found.project, change)) await assertAgentMay("delete", "research");
   const result = await setResearchLinks(viewer, found, change);
   if (!result.ok) go(back, { error: result.error });
-  go(back, { notice: result.changed.length ? `${done}${result.ownerOnly ? " Only you can see it until the idea's copy platform is sent." : ""}` : "Nothing changed." });
+  if (!result.changed.length) go(back, { notice: "Nothing changed." });
+  const extra = result.ownerOnly ? " Only you can see it until the idea's copy platform is sent." : result.reopened ? ` ${reopenedNotice(result.reopened)}` : "";
+  go(back, { notice: `${done}${extra}` });
 }
 
 /** The research form's "Big idea" and "Promo project" pickers (Sharing & settings). */

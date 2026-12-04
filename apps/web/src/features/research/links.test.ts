@@ -130,6 +130,87 @@ describe("research links and the owner-only rule", () => {
     expect(JSON.stringify(audits)).not.toContain("SECRET");
   });
 
+  it("lists linked and linkable research by the research rules (Calendar viewers and not)", async () => {
+    const { linkedResearch, linkableResearch } = await import("./links");
+    // ids.open is now on the (live) promo project: a Calendar viewer sees it there, someone without Calendar does not.
+    expect((await linkedResearch(viewer("mate"), { promoProjectId: ids.promoProject })).map((r) => r.id)).toContain(ids.open);
+    expect((await linkedResearch(viewer("mate", { canCalendar: false }), { promoProjectId: ids.promoProject })).map((r) => r.id)).not.toContain(ids.open);
+    // On the idea: the owner sees both; an admin never sees the owner-only one.
+    const onIdea = (await linkedResearch(viewer("owner"), { ideaId: ids.idea })).map((r) => r.id);
+    expect(onIdea).toEqual(expect.arrayContaining([ids.open, ids.sealed]));
+    expect((await linkedResearch(viewer("admin"), { ideaId: ids.idea })).map((r) => r.id)).not.toContain(ids.sealed);
+    // A super admin sees it, marked as a super admin view.
+    expect((await linkedResearch(viewer("super"), { ideaId: ids.idea })).find((r) => r.id === ids.sealed)).toMatchObject({ superAdminView: true });
+    // Linkable to the project: only research the viewer manages (the owner's sealed research, not for the teammate).
+    expect((await linkableResearch(viewer("owner"), { promoProjectId: ids.promoProject })).map((r) => r.id)).toContain(ids.sealed);
+    expect(await linkableResearch(viewer("mate"), { promoProjectId: ids.promoProject })).toEqual([]);
+    expect(await linkableResearch(viewer("mate", { canCalendar: false }), { promoProjectId: ids.promoProject })).toEqual([]);
+    expect(await linkableResearch({ ...viewer("owner"), canWrite: false }, { promoProjectId: ids.promoProject })).toEqual([]);
+  });
+
+  it("creates research with its idea in one step, and creates nothing when a link is refused", async () => {
+    const { createResearchWithLinks } = await import("./links");
+    const t = tenantDb(ids.org);
+    const made = await createResearchWithLinks(viewer("owner"), { name: `From idea ${suffix}`, description: "" }, { ideaId: ids.idea });
+    expect(made).toMatchObject({ ok: true, ownerOnly: true });
+    const id = (made as { id: string }).id;
+    expect(await t.researchProject.findFirst({ where: { id }, select: { ideaId: true, publicEnabled: true } })).toEqual({ ideaId: ids.idea, publicEnabled: false });
+    expect((await t.auditLog.findMany({ where: { targetId: id }, select: { action: true } })).map((a) => a.action).sort()).toEqual(["research.idea.linked", "research.project.created"]);
+    // Someone else's idea, or a promo project without Calendar access: refused, and no research is created.
+    expect(await createResearchWithLinks(viewer("owner"), { name: `Refused ${suffix}`, description: "" }, { ideaId: ids.otherIdea })).toMatchObject({ ok: false });
+    expect(await createResearchWithLinks(viewer("owner", { canCalendar: false }), { name: `Refused ${suffix}`, description: "" }, { promoProjectId: ids.promoProject })).toMatchObject({ ok: false });
+    expect(await t.researchProject.count({ where: { name: `Refused ${suffix}` } })).toBe(0);
+  });
+
+  it("turns the public link off when an idea is linked, and says what reopens on unlink", async () => {
+    const { setResearchLinks, reopenedNotice } = await import("./links");
+    const { findVisibleProject } = await import("./visibility");
+    const { projectByPublicToken } = await import("./data");
+    const t = tenantDb(ids.org);
+    const id = (await t.researchProject.create({ data: { organizationId: ids.org, brandId: ids.brand, ownerId: ids.owner, name: "Public research", publicToken: "p".repeat(32), publicEnabled: true } })).id;
+    await t.researchShare.create({ data: { organizationId: ids.org, projectId: id, email: `mate-${suffix}@example.com`, permission: "view" } });
+    const found = async () => (await findVisibleProject(viewer("owner"), id))!;
+    expect(await setResearchLinks(viewer("owner"), await found(), { ideaId: ids.idea })).toMatchObject({ ok: true, ownerOnly: true, reopened: null });
+    expect((await t.researchProject.findFirst({ where: { id }, select: { publicEnabled: true } }))?.publicEnabled).toBe(false);
+    const unlinked = await setResearchLinks(viewer("owner"), await found(), { ideaId: null });
+    expect(unlinked).toMatchObject({ ok: true, ownerOnly: false, reopened: { shares: 1, brain: false } });
+    // The public link stays off (never quietly republished); the name is kept; admins and the share see it again.
+    expect(await projectByPublicToken(ids.org, "p".repeat(32))).toBeNull();
+    expect((await t.researchProject.findFirst({ where: { id }, select: { name: true } }))?.name).toBe("Public research");
+    expect(await opens("admin", id)).toBe(true);
+    expect(await opens("mate", id)).toBe(true);
+    const notice = reopenedNotice({ shares: 1, brain: true });
+    expect(notice).toContain("admins");
+    expect(notice).toContain("keeps its name");
+    expect(notice).toContain("Brain");
+  });
+
+  it("keeps research on a draft promo out of the Brain (and Usage) and its Master Brain copy, and teaches it at launch", async () => {
+    const { refreshBrainNote, refreshProjectResearchNotes, brainSourceRef } = await import("./server");
+    const { snapshotTarget } = await import("../usage/capture");
+    const t = tenantDb(ids.org);
+    const id = (await t.researchProject.create({ data: { organizationId: ids.org, brandId: ids.brand, ownerId: ids.owner, name: "Draft promo research", shareWithBrain: true, promoProjectId: ids.promoProject } })).id;
+    const ref = brainSourceRef(id);
+    await t.knowledgePage.create({ data: { organizationId: ids.org, brandId: ids.brand, title: "Old draft note", slug: `draft-${suffix}`, body: "old", sourceRef: ref, source: "research-extractor" } });
+    const master = await rawPrisma().mainBrainNote.create({
+      data: { key: `learned:${ids.org}:${ref}`, title: "Learned copy", slug: `learned-${suffix}`, body: "old", origin: "LEARNED", source: "research-extractor", originOrganizationId: ids.org, originSourceRef: ref },
+    });
+    // The promo is a draft: no note, the Master Brain copy is soft-deleted, nothing in Usage.
+    await refreshBrainNote({ organizationId: ids.org, projectId: id, brand: { name: "Links Brand" }, actorId: ids.owner });
+    expect(await t.knowledgePage.count({ where: { sourceRef: ref } })).toBe(0);
+    expect((await rawPrisma().mainBrainNote.findUnique({ where: { id: master.id }, select: { deletedAt: true } }))?.deletedAt).not.toBeNull();
+    expect(await snapshotTarget("research_project", id)).toEqual({ title: null, content: null });
+    expect(await refreshProjectResearchNotes(ids.org, ids.promoProject, ids.owner)).toBeGreaterThan(0);
+    expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(0);
+    // The promo goes live: the project's Brain teaching brings the research note in.
+    await t.promo.updateMany({ where: { id: ids.promo }, data: { lifecycle: "live", visibility: null, visibilitySource: "default" } });
+    await refreshProjectResearchNotes(ids.org, ids.promoProject, ids.owner);
+    expect(await t.knowledgePage.count({ where: { sourceRef: ref, deletedAt: null } })).toBe(1);
+    expect((await snapshotTarget("research_project", id)).title).toBe("Draft promo research");
+    await t.promo.updateMany({ where: { id: ids.promo }, data: { lifecycle: "draft", visibility: "organization", visibilitySource: "draft" } });
+    await t.researchProject.updateMany({ where: { id }, data: { deletedAt: new Date() } });
+  });
+
   it("keeps the idea link when the promo project is taken off the Calendar (owner-only again)", async () => {
     const { removeProject } = await import("../promo-projects/records");
     const { loadProject } = await import("../promo-projects/data");

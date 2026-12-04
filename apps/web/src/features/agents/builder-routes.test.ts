@@ -15,12 +15,16 @@ const pending: (() => unknown)[] = [];
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), after: (fn: () => unknown) => void pending.push(fn) }));
 
 type Org = { id: string; slug: string; brandId: string };
-const state: { pass: boolean; actingAs: Org | null; perms: Set<string> } = { pass: true, actingAs: null, perms: new Set() };
+const state: { pass: boolean; actingAs: Org | null; perms: Set<string>; mayDelete: boolean } = { pass: true, actingAs: null, perms: new Set(), mayDelete: true };
 const ALL = ["forms.read", "forms.write", "forms.export", "research.read", "research.write"];
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   readAgentPassFromRequest: async () => (state.pass ? { u: ids.user, o: state.actingAs?.id, b: state.actingAs?.brandId, l: "org_editor" } : null),
+  // As the real check does for a page-bridge call: back with ?error= when the agent's level does not allow deletes.
+  assertAgentMay: async (effect: string) => {
+    if (effect === "delete" && !state.mayDelete) (await import("next/navigation")).redirect("/research?error=This%20agent%20may%20not%20remove%20things.");
+  },
 }));
 vi.mock("@/lib/request", () => ({ currentRequest: async () => ({ site: { kind: "org", slug: state.actingAs!.slug }, origin: "http://localhost", host: "localhost", pathname: "/" }) }));
 vi.mock("@/lib/org", () => ({
@@ -32,7 +36,7 @@ vi.mock("@/lib/org", () => ({
       request: { host: `${org.slug}.localhost`, site: { kind: "org", slug: org.slug } },
       resolved: { id: org.id, slug: org.slug },
       auth: { user: { id: ids.user, email: ids.email } },
-      subject: { entitledModuleIds: ["forms", "research"] },
+      subject: { entitledModuleIds: ["forms", "research", "copy-tools", "editorial"] },
       scope: { organizationId: org.id, brandId: org.brandId },
       brand,
       brands: [brand],
@@ -46,7 +50,8 @@ const formRoute = await import("../../app/sites/org/[slug]/agent-api/forms/[form
 const researchRoute = await import("../../app/sites/org/[slug]/agent-api/research/[projectId]/route");
 
 const tag = randomUUID().slice(0, 8);
-const ids = { plan: "", user: "", email: `agent-${tag}@agents.pubcommand.invalid`, form: "", project: "", card: "" };
+const ids = { plan: "", user: "", email: `agent-${tag}@agents.pubcommand.invalid`, form: "", project: "", card: "", idea: "", otherIdea: "" };
+const extraUsers: string[] = [];
 const orgs: { a: Org; b: Org } = { a: { id: "", slug: `agent-api-a-${tag}`, brandId: "" }, b: { id: "", slug: `agent-api-b-${tag}`, brandId: "" } };
 
 const params = <T extends Record<string, string>>(org: Org, rest: T) => ({ params: Promise.resolve({ slug: org.slug, ...rest }) });
@@ -56,6 +61,7 @@ const as = (org: Org, perms = ALL) => {
   state.pass = true;
   state.actingAs = org;
   state.perms = new Set(perms);
+  state.mayDelete = true;
 };
 
 beforeAll(async () => {
@@ -78,11 +84,15 @@ beforeAll(async () => {
   const project = await db.researchProject.create({ data: { organizationId: orgs.a.id, brandId: orgs.a.brandId, ownerId: user.id, name: "Gold" } });
   ids.project = project.id;
   ids.card = (await db.researchCard.create({ data: { organizationId: orgs.a.id, projectId: project.id, topic: "Central banks", summary: "They buy gold." } })).id;
+  ids.idea = (await db.copyIdea.create({ data: { organizationId: orgs.a.id, brandId: orgs.a.brandId, ownerId: user.id, title: "Gold idea" } })).id;
+  const someone = await rawPrisma().user.create({ data: { email: `someone-${tag}@example.com`, name: "Someone" } });
+  extraUsers.push(someone.id);
+  ids.otherIdea = (await db.copyIdea.create({ data: { organizationId: orgs.a.id, brandId: orgs.a.brandId, ownerId: someone.id, title: "Not yours" } })).id;
 });
 
 afterAll(async () => {
   for (const org of [orgs.a, orgs.b]) if (org.id) await rawPrisma().organization.deleteMany({ where: { id: org.id } });
-  if (ids.user) await rawPrisma().user.deleteMany({ where: { id: ids.user } });
+  if (ids.user) await rawPrisma().user.deleteMany({ where: { id: { in: [ids.user, ...extraUsers] } } });
   if (ids.plan) await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
 });
 
@@ -196,6 +206,38 @@ describe("/agent-api/research/<id>", () => {
     expect(project.sources.map((s: { title: string }) => s.title)).toContain("Gold report");
     expect(project.cards.map((c: { id: string }) => c.id)).toContain(ids.card);
     expect(project.markdown).toContain("Why gold");
+  });
+
+  it("links and unlinks through PATCH (saveResearchLinks), and a read-only agent cannot unlink", async () => {
+    const IDEAS = [...ALL, "copy-tools.read"];
+    as(orgs.a, IDEAS);
+    state.pass = false;
+    expect((await researchRoute.PATCH(call("PATCH", "/x", { idea: ids.idea }), params(orgs.a, { projectId: ids.project }))).status).toBe(404);
+    as(orgs.a, IDEAS);
+    expect((await researchRoute.PATCH(call("PATCH", "/x", {}), params(orgs.a, { projectId: ids.project }))).status).toBe(400);
+    // Someone else's idea is refused.
+    const refused = await researchRoute.PATCH(call("PATCH", "/x", { idea: ids.otherIdea }), params(orgs.a, { projectId: ids.project }));
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/your own Big Ideas/);
+    // The agent's own idea: linked, owner-only, audited.
+    const linked = await researchRoute.PATCH(call("PATCH", "/x", { idea: ids.idea }), params(orgs.a, { projectId: ids.project }));
+    expect(linked.status).toBe(200);
+    const project = await (await researchRoute.GET(call("GET", "/x"), params(orgs.a, { projectId: ids.project }))).json();
+    expect(project.project.links).toEqual({ idea: ids.idea, promo_project: null, owner_only: true });
+    expect(await tenantDb(orgs.a.id).auditLog.count({ where: { targetId: ids.project, action: "research.idea.linked" } })).toBe(1);
+    // An agent whose level does not allow deletes cannot unlink: refused, the link stays.
+    as(orgs.a, IDEAS);
+    state.mayDelete = false;
+    const blocked = await researchRoute.PATCH(call("PATCH", "/x", { idea: null }), params(orgs.a, { projectId: ids.project }));
+    expect(blocked.status).toBe(400);
+    expect((await blocked.json()).error).toMatch(/may not remove/);
+    expect((await tenantDb(orgs.a.id).researchProject.findFirst({ where: { id: ids.project }, select: { ideaId: true } }))?.ideaId).toBe(ids.idea);
+    // Allowed: unlinked, and the notice says what reopens.
+    as(orgs.a, IDEAS);
+    const unlinked = await researchRoute.PATCH(call("PATCH", "/x", { idea: null }), params(orgs.a, { projectId: ids.project }));
+    expect(unlinked.status).toBe(200);
+    expect((await unlinked.json()).message).toMatch(/admins can see it/);
+    expect((await tenantDb(orgs.a.id).researchProject.findFirst({ where: { id: ids.project }, select: { ideaId: true } }))?.ideaId).toBeNull();
   });
 
   it("never reaches another organization's project", async () => {

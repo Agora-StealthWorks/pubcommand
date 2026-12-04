@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Flash, PageHeader } from "@/components/ui";
 import { createProject } from "@/features/research/actions";
 import { researchContext } from "@/features/research/context";
+import { auditSuperAdminViews } from "@/features/research/context";
 import { listProjects } from "@/features/research/data";
 import { LinkFields } from "@/features/research/link-fields";
 import { ideaOptions, projectOptions } from "@/features/research/links";
@@ -23,6 +24,8 @@ export default async function ResearchHome({
   const { viewer } = context;
   const q = (query.q ?? "").slice(0, 100);
   const [projects, ideas, promoProjects] = await Promise.all([listProjects(viewer, q), viewer.canWrite ? ideaOptions(viewer) : [], viewer.canWrite ? projectOptions(viewer) : []]);
+  // A super admin listing someone's owner-only research: each one is logged on the platform (ids only).
+  await auditSuperAdminViews(viewer, projects.filter((p) => p.superAdminView).map((p) => p.id));
 
   return (
     <div>
@@ -60,7 +63,7 @@ export default async function ResearchHome({
                       {project._count.shares ? <Badge>Shared</Badge> : null}
                       {project.publicEnabled ? <Badge tone="warn">Public link</Badge> : null}
                       {project.shareWithBrain && !project.ownerOnly ? <Badge tone="accent">Brain</Badge> : null}
-                      {project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
+                      {project.superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
                       {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
                     </div>
                     <p className="mt-2 text-xs text-muted">Updated {project.updatedAt.toISOString().slice(0, 10)}</p>

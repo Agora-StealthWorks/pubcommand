@@ -316,6 +316,9 @@ describe("project access", () => {
     expect(projectAccess({ ...base, canOpenProject: true, link: sealed })).toBe("none");
     // A platform super admin may look (read-only).
     expect(projectAccess({ ...base, isSuperAdmin: true, link: sealed })).toBe("view");
+    // ... and only there: ordinary private research follows their role.
+    expect(projectAccess({ ...base, isSuperAdmin: true })).toBe("none");
+    expect(projectAccess({ ...base, isSuperAdmin: true, link: { ideaId: "i1", ideaOwnerId: "u1", projectLive: true } })).toBe("none");
   });
 
   it("opens to people who can open the promo project once it is linked to a live one", () => {

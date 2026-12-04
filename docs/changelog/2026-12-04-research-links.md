@@ -20,8 +20,14 @@ Research Extractor projects link to a Big Idea and/or a promo project, by id (`r
   `features/research/visibility.ts` (list and search, page, exports, agent routes, capture page, public page, Brain).
   Usage now never snapshots a Big Idea or an unsent copy platform either.
 - **Moving the link**: sending the idea's copy platform sets the promo project on the idea's research in the same
-  transaction; the research then follows the project (everyone who can open the project may read it) and, if it
-  shares with the Brain, teaches it. Taking a project off the Calendar clears its research's project link and keeps
+  transaction; the research then follows the project (everyone who can open the project may read it). While the
+  promo is a draft the research stays out of the Brain and Usage; it is taught when the promo goes live (hooked into
+  the project's `teachProject`). A Master Brain copy of a removed research note is soft-deleted.
+- **Sharing safety**: linking an idea turns the public link off; unlinking says plainly what turns back on (admins,
+  shares, the Brain) and leaves the public link off. New project with a picked link checks first and creates the
+  research with its links in one step. A super admin's view of owner-only research is labelled "Owner-only (you are
+  viewing as super admin)" and logged on the platform audit log (`research_project.viewed`); the bypass covers
+  owner-only research only. Taking a project off the Calendar clears its research's project link and keeps
   the idea link (owner-only again). Linking an idea whose platform was already sent puts the research on its project.
 - **AI agents**: `list_linked_research`, `link_research`, `unlink_research`; `get_research_project` shows the links
   and `owner_only`.
