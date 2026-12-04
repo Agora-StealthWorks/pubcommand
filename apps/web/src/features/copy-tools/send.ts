@@ -163,7 +163,7 @@ export async function sendPlatform(
       // The brand's own stage list when it has one, else the organization default (never mixed).
       const stageRows = await tx.promoProjectStage.findMany({
         where: { organizationId: viewer.organizationId },
-        select: { id: true, brandId: true, name: true, sortOrder: true, isClosed: true },
+        select: { id: true, brandId: true, name: true, sortOrder: true, isClosed: true, isLaunch: true },
       });
       const stage = startStage(effectiveStages(stageRows, viewer.brandId));
       if (!stage) throw new Refused("This organization has no open promo project stages. An admin can add them in Settings → Calendar.");

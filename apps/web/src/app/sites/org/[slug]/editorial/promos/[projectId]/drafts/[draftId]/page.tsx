@@ -29,7 +29,8 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   if (!draft) notFound();
   const all = await listDrafts(ctx.resolved.id, projectId);
   const older = all.filter((d) => d.versionNo < draft.versionNo).find((d) => d.analysis) ?? null;
-  const analysis = draft.analysisStatus === "done" ? readDraftAnalysis(draft.analysis) : null;
+  // The last finished analysis stays shown while a new run waits, runs or after it fails.
+  const analysis = readDraftAnalysis(draft.analysis);
   const change = compareDrafts(older?.analysis ?? null, analysis);
   const names = await memberNames(ctx.resolved.id, [draft.createdById]);
   const day = fmtDayFull(todayIn("America/New_York", draft.createdAt));
@@ -81,6 +82,11 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
       </header>
 
       <Section title="Analysis" action={analyzeButton}>
+        {analysis && (busy || draft.analysisStatus === "failed") ? (
+          <p className="mb-2 text-xs text-muted">
+            {busy ? "Analyzing again… this score stays until the new one is ready." : `The new analysis did not finish (${draft.analysisError ?? "try again"}). This is the last score.`}
+          </p>
+        ) : null}
         {analysis ? (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center gap-3">

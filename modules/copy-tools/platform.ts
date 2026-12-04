@@ -296,8 +296,11 @@ export function platformDocLines(doc: PlatformDoc): DocLine[] {
   return lines;
 }
 
-/** The stage a new promo project starts in: the stage named "Copy platform", else the first open stage. */
-export function startStage<T extends { id: string; name: string; sortOrder: number; isClosed: boolean }>(stages: readonly T[]): T | null {
-  const sorted = [...stages].sort((a, b) => a.sortOrder - b.sortOrder);
+/**
+ * The stage a new promo project starts in: the stage named "Copy platform", else the first open stage. Never the
+ * launch stage: a new project's promo is a draft, and only Go Live puts it there (as createProject refuses it).
+ */
+export function startStage<T extends { id: string; name: string; sortOrder: number; isClosed: boolean; isLaunch: boolean }>(stages: readonly T[]): T | null {
+  const sorted = [...stages].filter((s) => !s.isLaunch).sort((a, b) => a.sortOrder - b.sortOrder);
   return sorted.find((s) => s.name.trim().toLowerCase() === "copy platform") ?? sorted.find((s) => !s.isClosed) ?? null;
 }

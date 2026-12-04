@@ -253,7 +253,6 @@ async function moveProjectStageOnce(scope: ProjectScope, loaded: LoadedProject, 
     if (!(await countDrafts(scope.organizationId, loaded.project.id))) return { ok: false, error: `Upload a draft first: moving to ${to.name} makes the promo live with its newest draft.` };
     const live = await goLive(scope, loaded, { draftId: null, moveToLaunch: true, who: options.who ?? "Someone", draftsVisible: true });
     if (!live.ok) return live;
-    if (to.opensCopy && !loaded.project.copyOpenedAt) await tenantDb(scope.organizationId).promoProject.updateMany({ where: { id: loaded.project.id, copyOpenedAt: null }, data: { copyOpenedAt: new Date() } });
     return { ok: true, changed: true, stage: to, wentLive: live.label, stillLive: false, analyzing: false };
   }
   const now = new Date();

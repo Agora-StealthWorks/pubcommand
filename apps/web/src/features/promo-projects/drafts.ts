@@ -69,7 +69,8 @@ const ROW_SELECT = {
 /** A project's drafts, newest first, without their text. Only call after the visibility check. */
 export async function listDrafts(organizationId: string, projectId: string): Promise<DraftRow[]> {
   const rows = await tenantDb(organizationId).promoDraft.findMany({ where: { projectId, deletedAt: null }, select: ROW_SELECT, orderBy: { versionNo: "desc" }, take: 200 });
-  const analyses = rows.map((r) => (r.analysisStatus === "done" ? readDraftAnalysis(r.analysis) : null));
+  // The last finished analysis stays while a new run waits, runs or after it fails (status says which).
+  const analyses = rows.map((r) => readDraftAnalysis(r.analysis));
   return rows.map((r, i) => {
     const previous = analyses.slice(i + 1).find((a) => a !== null) ?? null;
     return {

@@ -26,8 +26,8 @@ a new one gets a draft promo, the brand's stages come from Settings → Calendar
 brand's registry publications and the gurus linked to them (unknown names are refused, never created), and new
 projects can name copywriters (members). `calendar_update` never moves a draft promo into the launch stage: that is
 Go Live (`promo_go_live`, below). Draft copy is only read through the promo draft tools
-(`features/agents/promo-draft-tools.ts`, organization agents): `promo_drafts_list` (drafts with their analysis; only
-the count when the agent's owner may not read them), `promo_draft_get` (one draft with its copy),
+(`features/agents/promo-draft-tools.ts`, organization agents): `promo_drafts_list` (drafts with their last finished
+score and the analysis `status`/`error`; only the count when the agent's owner may not read them), `promo_draft_get` (one draft with its copy),
 `promo_draft_analyze` (write, `editorial.write`) and `promo_go_live` (write, `editorial.write`). An agent reads drafts
 only for the person it works for (`agent.ownerUserId`) under the draft visibility rule below; agents never hold
 View promo drafts. Organization agents need
@@ -300,7 +300,7 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   type: green from 75, amber from 50), group scores out of 10 (Big idea, Lead, Proof, Close, Flow) and, on the draft
   page, what works, what to work on and the parts of the score. Each draft shows the change since the previous
   analyzed draft (score and the factors that moved). The run starts after the click and takes a few minutes; the
-  card refreshes while it runs. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
+  card refreshes while it runs; the last score stays shown while a new run waits or runs, and after it fails. Results are stored only on the draft (`promo_drafts.analysis`, `score`): never
   `promo_readings`, predictions, `promo_versions` or the Brain. AI usage is logged as `promo_draft.analyze.*`; the calls run
   under the AI feature `promo-drafts.reader` (the Promo Model's readers, locked to their model, no copy kept).
   Questions where more is worse (hype, boring, confusing or unbelievable passages) count as 1 − level in the group
@@ -314,7 +314,8 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   becomes its live primary `promo_versions` row (the fields the Promo Analyzer's primary version gets) and the
   promo's copy, input type and file; an uploaded file becomes its source file; the project records `live_draft_id`,
   `launched_at`, `launched_by_id`, opens the copy (`copy_opened_at`) and moves to the launch stage (only from the
-  stage the person saw; an uploaded file is copied inside the database). The promo is queued for the Promo
+  stage the person saw; an uploaded file is copied inside the database). If the chosen draft is removed while Go
+  Live runs, Go Live is refused ("Draft N was just removed") and nothing changes. The promo is queued for the Promo
   Analyzer's own analysis, as an upload is (`runPromoAnalysis` after the response: review, Promo Model score and
   Brain). The launch event stays on the calendar, the Brain learns the project (`teachProject`), and it is audited (`promo.went_live`, `promo_version.created`,
   `promo_draft.published`, `promo_project.launched`). Refused with a plain message when the project has no draft, and
