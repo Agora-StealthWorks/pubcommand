@@ -1,5 +1,6 @@
 "use server";
 
+import { revokeCalendarGrants } from "@/features/calendar/sync/connections";
 import {
   PLATFORM_PERMISSIONS,
   assignablePlatformRoles,
@@ -211,11 +212,13 @@ export async function removeOrganizationMember(formData: FormData) {
     href.startsWith("/users/") ? PLATFORM_PERMISSIONS.manageUsers : PLATFORM_PERMISSIONS.manageOrgs,
   );
   try {
-    await removeOrganizationMemberRecord({
+    const removed = await removeOrganizationMemberRecord({
       organizationId,
       membershipId: String(formData.get("membershipId") ?? ""),
       actorId: auth.user.id,
     });
+    // Their Calendar sync connections are gone; revoke the Google grants too (best effort).
+    await revokeCalendarGrants(removed.calendarGrants);
   } catch (error) {
     redirect(`${href}?error=${encodeURIComponent(failureMessage(error, "Could not remove that member."))}`);
   }
@@ -646,6 +649,7 @@ export async function deleteUser(formData: FormData) {
   let notice = "";
   try {
     const result = await deleteUserAccount({ actorId: auth.user.id, userId, confirm: String(formData.get("confirm") ?? "") });
+    await revokeCalendarGrants(result.calendarGrants);
     notice = `${result.email} was deleted: signed out, removed from ${result.memberships} organization${result.memberships === 1 ? "" : "s"}, email and name scrubbed.`;
   } catch (error) {
     redirect(`${href}?error=${encodeURIComponent(failureMessage(error, "Could not delete that account."))}`);
