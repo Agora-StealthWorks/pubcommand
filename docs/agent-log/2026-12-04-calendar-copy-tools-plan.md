@@ -59,7 +59,10 @@ This note is the plan as agreed over the conversation; each step ships as its ow
 
 1. Database: lifecycle, projects, stages, people, activity, drafts, ideas, platforms, research and calendar links,
    permission. No app behaviour change.
-2. Copy tools app: Big Ideas, Copy platforms, Send (creates project + draft promo), Copywriter role, Brain guards
+2. Copy tools app: Big Ideas, Copy platforms, Research Extractor (Stephen 2026-12-04: Research Extractor goes under
+   Copy tools: in the sidebar it is a sub-item of Copy tools, and its pages carry the Copy tools tabs; it keeps its own
+   module id `research`, permissions, plan entitlement and `/research` URLs, and its own dashboard card goes),
+   Send (creates project + draft promo), Copywriter role, Brain guards
    for draft promos (every Brain writer that reads promos skips `lifecycle = 'draft'`).
 3. Settings → Calendar (stages, lists), brand/organization switch, backfill `calendar_promos` → projects (run at the
    switch-over so nothing diverges), Promo projects board + project page, console Promo projects.
