@@ -221,7 +221,7 @@ Livestream, each optional) are read with `get_publishing_schedule` (read: `sched
 monthly nth weekday or day / custom dates / none (on an update or livestream, none removes it), holiday rule skip /
 next / keep, send time, plan-ahead weeks (`ahead_weeks` 1–26 or "indefinite": always the next one, a rolling schedule with no end), start and end, notes, usual writer by guru name or id (one per publication;
 left alone unless `writer` is sent, "" clears it); it saves through Publication Setup's own schedule save, replaces
-only that category's schedule, and the frequency word follows the Issue schedule).
+only that category's schedule, and the frequency word follows the Issue schedule; `add_to_calendar` (or `addToCalendar`) true/false turns Add to Calendar on or off, left out keeps it: the slots become linked calendar items that follow the schedule).
 `set_publishing_schedule` follows the same rule as Settings → Calendar → Publishing schedules: an organization agent
 may use it with `pubsetup.manage` in the brand **or** Calendar settings (`canCalendarSettings`: `settings.manage` or
 `editorial.settings`, org-wide, Calendar app on). With two doors it has no single `permission`; `run` checks both,
@@ -448,7 +448,10 @@ tool shows up in review.
   on create. Events and issues link to a project with `promo` (its id or title). An issue's `issueType` is its type:
   `issue` (default), `update` or `livestream` (labels such as "Livestream" are accepted; anything else is refused);
   it fills the matching slot in Calendar → Planner. `calendar_get` and `calendar_list` return it, `calendar_list`
-  filters by it (`issueType`), and `calendar_options` lists the three.
+  filters by it (`issueType`), and `calendar_options` lists the three. `calendar_get` returns `schedule` (the slot an
+  item was put on the Calendar for by a schedule's Add to Calendar: publication id, category, date, `editedByPerson`)
+  and `offSchedule`; `calendar_list` returns `fromSchedule` and `offSchedule` per issue. Removing a linked item skips
+  its slot.
   `calendar_update` never moves a draft promo into the launch stage: it says to use `promo_go_live`.
 - Promo drafts (`features/agents/promo-draft-tools.ts`, organization agents only): `promo_drafts_list` (read: a
   project's drafts with uploader, date, note, score and the change since the previous draft; only the count and when

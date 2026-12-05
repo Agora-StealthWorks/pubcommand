@@ -304,6 +304,17 @@ export function ScheduleEditor({
               </div>
             )}
           </div>
+          {kind !== "none" ? (
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
+              <input type="checkbox" name="addToCalendar" value="on" defaultChecked={start.addToCalendar} className="mt-0.5" />
+              <span>
+                <span className="block font-semibold">Add to Calendar</span>
+                <span className="block text-muted">
+                  Put each {noun} on the Calendar (and synced Outlook or Google calendars) up to the plan-ahead weeks, or just the next one when Indefinite. Changing the schedule moves the ones nobody has edited yet; edited ones are kept.
+                </span>
+              </span>
+            </label>
+          ) : null}
           <label className="block text-sm font-medium">
             Notes
             <textarea name="note" rows={2} maxLength={500} defaultValue={start.note ?? (initial || !isIssue ? "" : (legacyFrequency ?? ""))} className="pc-control mt-1 w-full" placeholder={isIssue ? "e.g. Extra recap on Tuesdays at 3:30 p.m." : "Optional"} />

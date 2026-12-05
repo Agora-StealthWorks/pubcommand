@@ -82,6 +82,10 @@ export type IssueListRow = {
   issueType: string | null;
   subjectLines: string[];
   writer: string | null;
+  /** Put on the Calendar by its publishing schedule ("Add to Calendar"; calendar_issues.schedule_*). */
+  fromSchedule: boolean;
+  /** A touched item that is no longer on its schedule ("No longer on the schedule"). */
+  offSchedule: boolean;
   /** Stats of the Mini-Blog post that created this issue (views, unique views, CTR). */
   post: { views: number; uniqueViews: number; clicks: number; ctr: number | null } | null;
 };
@@ -108,7 +112,7 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
     db.calendarEvent.findMany({ where: eventWhere, select: EVENT_LIST_SELECT, orderBy: [{ eventDate: "asc" }, { name: "asc" }], take: 2000 }),
     db.calendarIssue.findMany({
       where: { brandId, deletedAt: null, ...(f || t ? { mailDate: { ...(f ? { gte: f } : {}), ...(t ? { lte: t } : {}) } } : {}) },
-      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, guruId: true },
+      select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, subjectLines: true, writer: true, guruId: true, schedulePublicationId: true, offScheduleAt: true },
       orderBy: [{ mailDate: "asc" }, { title: "asc" }],
       take: 3000,
     }),
@@ -127,10 +131,12 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
   return {
     // Names are read from the registry here: hosts = the linked gurus, then the guest hosts; writer = the linked guru.
     events: events.map((e) => toEventListRow({ ...e, hosts: [...(hostGurus.get(e.id) ?? []).map((g) => g.name), ...e.hosts] })),
-    issues: issues.map(({ mailDate, guruId, ...row }): IssueListRow => {
+    issues: issues.map(({ mailDate, guruId, schedulePublicationId, offScheduleAt, ...row }): IssueListRow => {
       const post = postStats.get(row.id);
       return {
         ...row,
+        fromSchedule: Boolean(schedulePublicationId),
+        offSchedule: Boolean(offScheduleAt),
         writer: (guruId ? writerGurus.get(guruId) : null) ?? row.writer,
         mailDate: toDay(mailDate),
         post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null,

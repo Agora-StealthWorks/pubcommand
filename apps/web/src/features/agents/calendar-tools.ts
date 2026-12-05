@@ -353,6 +353,12 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     mailDate: loaded.mailDate,
     status: i.status,
     issueType: i.issueType,
+    // Put on the Calendar by a publishing schedule (Add to Calendar): its slot, and whether a person has changed it
+    // (then the schedule never moves or removes it). offSchedule: changed by a person, no longer on its schedule.
+    schedule: i.schedulePublicationId
+      ? { publicationId: i.schedulePublicationId, category: i.scheduleCategory, date: i.scheduleDate?.toISOString().slice(0, 10) ?? null, editedByPerson: Boolean(i.scheduleTouchedAt) }
+      : null,
+    offSchedule: Boolean(i.offScheduleAt),
     registryPublication: loaded.registryPublication,
     guru: loaded.guru,
     writer: i.writer,
@@ -623,7 +629,7 @@ export const CALENDAR_TOOLS: Tool[] = [
           from,
           to,
           events: events.slice(0, MAX).map((e) => ({ id: e.id, name: e.name, stage: e.stage, eventType: e.eventType, format: e.format, marketingStart: e.marketingStart, eventDate: e.eventDate, eventEnd: e.eventEnd, marketingEnd: e.marketingEnd, startTime: e.startTime, channels: e.channels, hosts: e.hosts, repeating: Boolean(e.seriesId) })),
-          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines })),
+          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines, fromSchedule: i.fromSchedule, offSchedule: i.offSchedule })),
           promos: promoRows.slice(0, MAX).map((p) => ({ id: p.id, name: p.title, stage: p.stage.name, publicationCode: p.pubCode, format: p.format, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate, copywriters: p.copywriters, gurus: p.gurus })),
           ...(events.length > MAX || issues.length > MAX || promoRows.length > MAX ? { truncated: `Only the first ${MAX} of each kind; ask for a shorter range.` } : {}),
         },

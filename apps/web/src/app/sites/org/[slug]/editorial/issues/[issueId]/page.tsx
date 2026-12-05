@@ -56,6 +56,17 @@ export default async function IssuePage({
             {` · ${itemCategoryLabel(i.issueType)}`}
             {loaded.guru || i.writer ? ` · ${[loaded.guru?.name, i.writer].filter(Boolean).join(", ")}` : ""}
           </p>
+          {i.schedulePublicationId ? (
+            <p className="mt-1 text-xs text-muted">
+              <span className="rounded bg-accent/10 px-1.5 py-0.5 font-semibold text-accent">From the schedule</span>{" "}
+              {i.scheduleTouchedAt ? "Edited, so the schedule will not move or remove it." : "Changes to the publishing schedule move or remove it until someone edits it."}
+            </p>
+          ) : i.offScheduleAt ? (
+            <p className="mt-1 text-xs">
+              <span className="rounded bg-[#fef0c7] px-1.5 py-0.5 font-semibold text-[#93370d]">No longer on the schedule</span>{" "}
+              <span className="text-muted">Its publishing schedule changed; it was kept because someone had edited it.</span>
+            </p>
+          ) : null}
         </div>
         {ctx.canWrite ? (
           <LinkButton href={`/editorial/issues/${i.id}/edit`} primary>

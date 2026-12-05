@@ -9,6 +9,7 @@ import { TOPIC_TBD } from "../../../../../modules/editorial/planner";
 import { calendarAction, field, UUID, type CalendarCtx } from "./context";
 import { loadOptions } from "./options";
 import { createIssueRecord } from "./records";
+import { syncScheduleFeed } from "./schedule-feed";
 
 export type PlannerActionState = { ok: boolean; error?: string; message?: string; at?: number };
 
@@ -72,6 +73,8 @@ export async function skipDateAction(_prev: PlannerActionState, formData: FormDa
       if ((error as { code?: string } | null)?.code !== "P2002") throw error;
     }
   }
+  // Add to Calendar: a linked item nobody touched on that date is removed (and the next one comes in).
+  await syncScheduleFeed(ctx.resolved.id, { publicationIds: [pub.id], actorId: ctx.actorId, reason: "skip" });
   revalidatePath("/editorial/planner");
   return { ok: true, message: `${pub.name} ${ITEM_CATEGORY_LABELS[category].toLowerCase()} skipped on that date.`, at: Date.now() };
 }
@@ -106,5 +109,7 @@ export async function undoSkipAction(formData: FormData): Promise<void> {
     targetId: skip.id,
     metadata: { publicationId: skip.calendarPublicationId, category: skip.category, date:skip.skipDate.toISOString().slice(0, 10) },
   });
+  // Add to Calendar: the date gets its linked item back.
+  await syncScheduleFeed(ctx.resolved.id, { publicationIds: [skip.calendarPublicationId], actorId: ctx.actorId, reason: "skip" });
   revalidatePath("/editorial/planner");
 }

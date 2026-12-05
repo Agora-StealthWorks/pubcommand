@@ -499,6 +499,17 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
   date someone chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE,
   `category` issue/update/livestream with a CHECK, unique per publication, category and date, reason, created by).
   Undo deletes the row.
+- **Add to Calendar (the schedule feed).** A schedule with `addToCalendar: true` (in the schedule JSON) has its slots
+  as real `calendar_issues` rows, linked by id to the slot: `schedule_publication_id` → `calendar_publications` (ON
+  DELETE SET NULL), `schedule_category`, `schedule_date` (all three or none, CHECK), one live row per slot (partial
+  unique index `calendar_issues_schedule_slot_key` where linked and not deleted). The title ("<Publication> —
+  <Category>"), writer (the usual writer's name) and code are written from the publication and recomputed while
+  nobody has changed the item. `schedule_touched_at` is set by a database trigger when a person changes a linked
+  item (anything but bookkeeping columns); the feed (`features/calendar/schedule-feed.ts`, which sets
+  `app.schedule_feed = 'on'` in its transaction) never moves or removes a touched item: when its date leaves the
+  schedule it is unlinked and `off_schedule_at` set ("No longer on the schedule"). A person removing a linked item
+  (soft delete) makes the same trigger insert an `editorial_schedule_skips` row for its slot. Items the feed removes
+  are soft-deleted with the link cleared. Linked items fill their slots like any item, so nothing shows twice.
 
 ## Calendar promos link Publication Setup by id
 

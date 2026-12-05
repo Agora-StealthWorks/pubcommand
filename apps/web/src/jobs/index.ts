@@ -9,6 +9,7 @@ import { editorialBrainCatchup } from "./editorial-brain-catchup";
 import { editorialCalendarSync } from "./editorial-calendar-sync";
 import { editorialDraftAnalysis } from "./editorial-draft-analysis";
 import { editorialSeriesExtend } from "./editorial-series-extend";
+import { editorialScheduleFeed } from "./editorial-schedule-feed";
 import { editorialTickerPrices } from "./editorial-ticker-prices";
 import { formsMirrorRetry } from "./forms-mirror-retry";
 import { formsNotifications } from "./forms-notifications";
@@ -88,6 +89,7 @@ export const JOBS: JobDefinition[] = [
   editorialCalendarSync,
   editorialDraftAnalysis,
   editorialSeriesExtend,
+  editorialScheduleFeed,
   editorialTickerPrices,
   formsMirrorRetry,
   formsNotifications,

@@ -360,6 +360,23 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
+- **Add to Calendar (schedule feed):** each schedule (each category of each publication) has an **Add to Calendar**
+  switch, off by default (`addToCalendar` in the schedule JSON). On, its slots become real calendar items
+  (`calendar_issues`, status Planned, the schedule's type, the usual writer, title "<Publication> — <Category>")
+  linked to the slot (`schedule_publication_id`, `schedule_category`, `schedule_date`; one live item per slot), up to
+  the plan-ahead weeks; for Indefinite only the next one, and the next once its date has passed or it was removed.
+  `features/calendar/schedule-feed.ts` (`syncScheduleFeed`) runs on every schedule save, when a skip is added or
+  undone, and every day (job `editorial.schedule-feed`, 04:23). From today on, items nobody has changed move to the
+  new dates, take new values (title, writer, code) or are removed (soft delete); items a person changed
+  (`schedule_touched_at`, set by a database trigger) are never moved or removed: off the schedule they are unlinked
+  and shown as **No longer on the schedule** (`off_schedule_at`). Removing a linked item records a skip (same
+  trigger), so it is not created again. Slots filled by an item added by hand, or skipped, get no item. Runs per
+  publication are serialized (advisory lock). Audit: `pubsetup.publication.schedule_calendar_on` / `_off`, and one
+  `calendar.schedule_feed.synced` per publication and run with the counts (created, moved, updated, removed,
+  unlinked). Linked items fill their Planner slots like any item, show **From the schedule** on the item page, and
+  sync to Outlook/Google as individual events through the item sync (a move updates the same event; a removal
+  deletes it). There is no recurring series (RRULE): skips, holiday moves and edited items make per-item events the
+  exact picture.
 - **Skips:** "Skip this date" in the popup skips in one click: it writes `editorial_schedule_skips` (publication,
   type (`category`, default `issue`), date, who; unique per publication, type and date) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
   skipped cell). Skipping a date that is already skipped (a double click, two people) counts as done. Audit:
