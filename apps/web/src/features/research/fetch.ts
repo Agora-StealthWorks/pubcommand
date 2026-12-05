@@ -28,14 +28,27 @@ export const guardedLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
-export type Fetched = { url: string; status: number; contentType: string; body: Buffer };
+export type Fetched = { url: string; status: number; contentType: string; body: Buffer; setCookies?: string[] };
 
-function once(url: URL, headers: Record<string, string>): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+/** Headers that carry a login or key: never sent to a different host than the one they were meant for. */
+const SECRET_HEADERS = ["cookie", "authorization", "proxy-authorization"];
+
+function once(
+  url: URL,
+  headers: Record<string, string>,
+  post?: { body: string; contentType: string },
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const client = url.protocol === "https:" ? https : http;
     const request = client.request(
       url,
-      { method: "GET", headers, lookup: guardedLookup, timeout: TIMEOUT_MS, agent: false },
+      {
+        method: post ? "POST" : "GET",
+        headers: post ? { ...headers, "content-type": post.contentType, "content-length": String(Buffer.byteLength(post.body)) } : headers,
+        lookup: guardedLookup,
+        timeout: TIMEOUT_MS,
+        agent: false,
+      },
       (response) => {
         const status = response.statusCode ?? 0;
         if (status >= 300 && status < 400) {
@@ -73,7 +86,7 @@ function once(url: URL, headers: Record<string, string>): Promise<{ status: numb
       else if (error.code === "ENOTFOUND") reject(new FetchRefused("That site could not be found."));
       else reject(new FetchRefused(`The site could not be reached (${error.code ?? error.message}).`));
     });
-    request.end();
+    request.end(post?.body);
   });
 }
 
@@ -82,31 +95,49 @@ function once(url: URL, headers: Record<string, string>): Promise<{ status: numb
  * the guarded DNS lookup; IP-literal hosts are checked directly because Node
  * skips the lookup for them. Throws FetchRefused with a readable reason.
  */
-export async function safeFetch(raw: string, extraHeaders: Record<string, string> = {}): Promise<Fetched> {
+export async function safeFetch(raw: string, extraHeaders: Record<string, string> = {}, post?: { body: string; contentType: string }): Promise<Fetched> {
   let current = raw;
+  const firstHost = (() => {
+    try {
+      return new URL(raw).hostname.toLowerCase();
+    } catch {
+      return "";
+    }
+  })();
+  const setCookies: string[] = [];
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const checked = checkFetchUrl(current);
     if (!checked.ok) throw new FetchRefused(checked.reason);
     const host = checked.url.hostname.replace(/^\[|\]$/g, "");
     if (isIpLiteral(host) && isBlockedAddress(host)) throw new FetchRefused(BLOCKED);
-    const response = await once(checked.url, {
-      "user-agent": "Mozilla/5.0 (compatible; ResearchReader/1.0)",
-      accept: "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.5",
-      "accept-encoding": "gzip, deflate, br",
-      "accept-language": "en-US,en;q=0.8",
-      ...extraHeaders,
-    });
+    // A login cookie or key goes only to the host it was given for, never to a host a redirect points at.
+    const sameHost = checked.url.hostname.toLowerCase() === firstHost;
+    const headers = Object.fromEntries(Object.entries(extraHeaders).filter(([name]) => sameHost || !SECRET_HEADERS.includes(name.toLowerCase())));
+    const response = await once(
+      checked.url,
+      {
+        "user-agent": "Mozilla/5.0 (compatible; ResearchReader/1.0)",
+        accept: "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.5",
+        "accept-encoding": "gzip, deflate, br",
+        "accept-language": "en-US,en;q=0.8",
+        ...headers,
+      },
+      hop === 0 ? post : undefined,
+    );
+    const cookies = response.headers["set-cookie"];
+    if (cookies && sameHost) setCookies.push(...cookies);
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.location;
       if (!location) throw new FetchRefused("The site redirected without saying where.");
       current = new URL(location, checked.url).toString();
+      // After a login POST, the redirect is followed with a GET.
       continue;
     }
     if (response.status >= 400) {
       const hint = response.status === 401 || response.status === 403 ? " It may block automated readers; paste the text instead." : "";
       throw new FetchRefused(`The site answered ${response.status}.${hint}`);
     }
-    return { url: checked.url.toString(), status: response.status, contentType: String(response.headers["content-type"] ?? ""), body: response.body };
+    return { url: checked.url.toString(), status: response.status, contentType: String(response.headers["content-type"] ?? ""), body: response.body, ...(setCookies.length ? { setCookies } : {}) };
   }
   throw new FetchRefused("Too many redirects.");
 }

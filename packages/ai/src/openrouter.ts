@@ -15,6 +15,7 @@
  *   Text input only (no PDFs or images), no web search. Each attempt waits at most 3 minutes, and it retries rate
  *   limits and server errors at most twice, so one call ends within about 10 minutes.
  */
+import { openRouterWebPlugin } from "./provider";
 import { schemaProblem, extractJson, type AiStructuredRequest, type AiStructuredResult, type AiUsage } from "./index";
 
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
@@ -146,7 +147,7 @@ export async function runStructuredOpenRouter<T>(request: AiStructuredRequest & 
   if (!key) return { status: "unavailable", reason: `OpenRouter is not set up. Add ${purpose === "background" ? "OPENROUTER_API_BG_KEY (or OPENROUTER_API_KEY)" : "OPENROUTER_API_KEY"} in Railway.` };
   const keyName = openRouterKeyName(purpose, env)!;
   if (request.input.some((part) => part.type !== "text")) return { status: "failed", reason: "OpenRouter readings take text only." };
-  if (request.webSearch) return { status: "failed", reason: "OpenRouter readings cannot search the web." };
+
   const body = {
     model: request.model,
     max_tokens: request.maxTokens ?? 16000,
@@ -159,6 +160,8 @@ export async function runStructuredOpenRouter<T>(request: AiStructuredRequest & 
     // Only providers that honour the schema may answer.
     provider: { require_parameters: true },
     ...(request.model.startsWith("anthropic/") && request.effort ? { verbosity: request.effort } : {}),
+    // Web search: OpenRouter's web plugin works with every model (Grok models search natively, X included).
+    ...(request.webSearch ? { plugins: [openRouterWebPlugin(request.model, request.webSearch)] } : {}),
   };
   const wait = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const timeLeft = () => (options.deadline ? options.deadline - Date.now() : Number.POSITIVE_INFINITY);

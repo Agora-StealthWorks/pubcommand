@@ -25,12 +25,27 @@ It organizes research. It doesn't write copy.
 1. Open **Copy tools** → **Research Extractor**.
    *You'll see:* **New project** on the right.
 2. Type a **Name** and, if you like, a **Brief**.
-3. If the research is for one of your big ideas or a promo project, open **Link to a Big Idea or promo project** and pick it under **Big Idea** or **Promo project**. Both are optional.
-4. Click **Create project**. It's private to you until you share it.
+3. Under **What is it for?**, pick one:
+   - **A promo**: research for a promo. It must be linked to its promo project: pick it under **Promo project**, or pick your **Big Idea** (it becomes a promo project when its copy platform is sent). No promo project yet? Click **Create a promo project** first.
+   - **Editorial**: research for articles, issues and updates. It is not linked to a promo.
+4. If you want new articles on the same topic collected for you, tick **Also start a Content Aggregator feed on this topic**.
+5. Click **Create project**. It's private to you until you share it.
+   *You'll see:* the project. If you ticked the feed box, you go to the Content Aggregator's new feed steps instead, with the topic already filled in from your name and brief. Finish them to start the feed; the project then links to it (**Sharing & settings** shows **open the feed →**).
+
+## Promo or Editorial
+
+Every project is either promo research or Editorial research. To change it, open the project, click
+**Sharing & settings**, pick **What it is for** (**A promo (linked to its promo project)** or **Editorial**) and click
+**Save**.
+
+Promo research that isn't linked to a promo project shows a yellow note at the top: "This is promo research but it is
+not linked to a promo project." Click **Link it, or mark it Editorial** and either pick its promo project under
+**Linked to**, or switch it to **Editorial**. In the project list it has a **Promo not linked** badge; Editorial
+projects have an **Editorial** badge. Projects that were never linked to anything were made Editorial for you.
 
 ## Link research to a big idea or a promo project
 
-You can tie a research project to one of your **Big Ideas** and to a **promo project** on the Calendar.
+You can tie a research project to one of your **Big Ideas** and to a **promo project** on the Calendar. Promo research must have one of the two; Editorial research doesn't need either.
 
 1. Open the project and click **Sharing & settings**.
 2. Under **Linked to**, pick a **Big Idea** (only your own ideas are listed) and/or a **Promo project**.
@@ -51,6 +66,10 @@ You can also do it from the other side: on a big idea's page or a promo project'
 1. In your project, add sources: paste text, paste a web or YouTube link, or upload a PDF or Word file.
 2. Wait a moment.
    *You'll see:* 5 to 15 index cards per source, each with its fact or quote and its source.
+
+Articles can also come from **Content Aggregator**: open an article in a feed, use **Send to Research Extractor**, pick
+this project and click **Send**. The article arrives as a source and its cards are made, even when the site needed a
+login. Only projects you can edit are listed there.
 
 ## Sort cards and build an outline
 
@@ -78,3 +97,6 @@ An AI assistant connected to PubCommand (see **AI Agents MCP**) can add sources,
 | My teammate can't see research I shared | It's linked to your big idea and the copy platform isn't sent yet. Sharing starts working once it's on a promo project. |
 | A big idea isn't in the **Big Idea** list | Only your own ideas in this brand are listed, and only the research's owner can link one. |
 | I can't find Research Extractor in the menu | It's under **Copy tools**. |
+| "Not created: Pick the promo project this research is for, or choose Editorial." | Promo research must be linked to its promo project or your Big Idea. Pick one, click **Create a promo project** first, or choose **Editorial**. |
+| My project shows **Promo not linked** | Open it, click **Link it, or mark it Editorial**, and link its promo project or switch it to **Editorial**. |
+| I don't see **Also start a Content Aggregator feed on this topic** | Your organization needs Content Aggregator, and your role needs edit access to it. Ask your admin. |

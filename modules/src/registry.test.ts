@@ -13,6 +13,7 @@ describe("module registry", () => {
       "promo-studio",
       "research",
       "copy-tools",
+      "aggregator",
       "intel",
       "vidripper",
       "forms",

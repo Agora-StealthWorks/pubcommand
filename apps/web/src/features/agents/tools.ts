@@ -22,6 +22,7 @@ import { CONSOLE_TOOLS } from "./console-tools";
 import { PLATFORM_REGISTRY_TOOLS } from "./platform-registry-tools";
 import { CALENDAR_TOOLS } from "./calendar-tools";
 import { PROMO_DRAFT_TOOLS } from "./promo-draft-tools";
+import { AGGREGATOR_TOOLS } from "./aggregator-tools";
 import { CHART_TOOLS } from "./chart-tools";
 import { BROWSE_TOOLS } from "./browse-tools";
 import { ADVISOR_TOOLS } from "./advisor-tools";
@@ -674,7 +675,7 @@ export function withReasonRule(tool: Tool): Tool {
 
 /** Every tool, before the per-agent filter (`available`). Console → AI Agents MCP → Permissions lists them (catalog.ts). */
 export function allTools(): Tool[] {
-  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...PROMO_DRAFT_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS, ...ADVISOR_TOOLS].map(withReasonRule);
+  return [...ORG_TOOLS.map(forOrganizations), ...BRAIN_TOOLS, ...PLATFORM_TOOLS, ...USAGE_TOOLS, ...PLATFORM_AUDIT_TOOLS, ...PLATFORM_ORG_TOOLS, ...PUBLICATION_TOOLS, ...APP_TOOLS, ...ISPY_TOOLS, ...SUPPORT_TOOLS, ...REPORTING_TOOLS, ...INSIGHT_TOOLS, ...PROMO_MODEL_TOOLS, ...PROMO_DEDUPE_TOOLS, ...REGISTRY_MERGE_TOOLS, ...ORG_REGISTRY_TOOLS, ...CONSOLE_TOOLS, ...CALENDAR_TOOLS, ...PROMO_DRAFT_TOOLS, ...CHART_TOOLS, ...BUILDER_TOOLS, ...BROWSE_TOOLS, ...PLATFORM_REGISTRY_TOOLS, ...ADVISOR_TOOLS, ...AGGREGATOR_TOOLS].map(withReasonRule);
 }
 
 /** The app a tool belongs to: its `permission`'s app, else its `area` when that is an app. Null when neither. */

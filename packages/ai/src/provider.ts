@@ -105,6 +105,47 @@ export function providerModel(model: string, env: NodeJS.ProcessEnv = process.en
 }
 
 /**
+ * How a structured call searches the web for `model` (already a provider id).
+ * - Claude models (and every model on Anthropic): Anthropic's web search server tool.
+ * - Any other model on OpenRouter: OpenRouter's web plugin (the same search the `:online` model suffix turns on).
+ *   xAI (Grok) models use their native search, which also searches X.
+ */
+export function webSearchRequest(
+  model: string,
+  search: { maxUses?: number; allowedDomains?: string[] },
+  env: NodeJS.ProcessEnv = process.env,
+): { tools: Anthropic.Beta.BetaToolUnion[] } | { plugins: OpenRouterWebPlugin[] } {
+  if (aiProvider(env) === "openrouter" && !model.startsWith("anthropic/") && !model.startsWith("claude-")) {
+    return { plugins: [openRouterWebPlugin(model, search)] };
+  }
+  return {
+    tools: [
+      {
+        type: "web_search_20260209",
+        name: "web_search",
+        max_uses: search.maxUses ?? 5,
+        ...(search.allowedDomains?.length ? { allowed_domains: search.allowedDomains } : {}),
+      },
+    ],
+  };
+}
+
+export type OpenRouterWebPlugin = { id: "web"; max_results: number; engine?: "native" | "exa"; search_prompt?: string };
+
+/** OpenRouter's web plugin for a non-Claude model: about two results per search the caller allows, at most 10. */
+export function openRouterWebPlugin(model: string, search: { maxUses?: number; allowedDomains?: string[] }): OpenRouterWebPlugin {
+  const results = Math.max(3, Math.min(10, (search.maxUses ?? 5) * 2));
+  return {
+    id: "web",
+    max_results: results,
+    ...(model.startsWith("x-ai/") ? { engine: "native" as const } : {}),
+    ...(search.allowedDomains?.length
+      ? { search_prompt: `Search the web. Prefer results from: ${search.allowedDomains.slice(0, 20).join(", ")}. Cite every source with its URL.` }
+      : {}),
+  };
+}
+
+/**
  * Request fields that only one provider understands. Anthropic: its server-side fallback to
  * another model when one is overloaded. OpenRouter routes between Claude hosts by itself.
  */

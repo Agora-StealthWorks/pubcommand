@@ -25,6 +25,11 @@ model ResearchProject {
   /// The promo project this research is for (optional). Set from the idea when its platform is sent.
   promoProjectId String?        @map("promo_project_id") @db.Uuid
   promoProject   PromoProject?  @relation(fields: [promoProjectId], references: [id], onDelete: SetNull)
+  /// PROMO | EDITORIAL. A PROMO project must be linked to a promo project (promoProjectId) when it is created.
+  kind           String         @default("PROMO")
+  /// The Content Aggregator feed started with this project (optional).
+  feedId         String?        @map("feed_id") @db.Uuid
+  feed           AggregatorFeed? @relation(fields: [feedId], references: [id], onDelete: SetNull)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
@@ -37,6 +42,7 @@ model ResearchProject {
   @@index([ownerId])
   @@index([ideaId])
   @@index([promoProjectId])
+  @@index([feedId])
   @@map("research_projects")
 }
 

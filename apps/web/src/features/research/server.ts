@@ -46,7 +46,7 @@ export async function runExtraction(input: RunInput & { sourceId: string }): Pro
   const db = tenantDb(input.organizationId);
   try {
     const [project, source] = await Promise.all([
-      db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null }, select: { id: true, name: true, description: true, shareWithBrain: true, brandId: true } }),
+      db.researchProject.findFirst({ where: { id: input.projectId, deletedAt: null }, select: { id: true, name: true, description: true, shareWithBrain: true, brandId: true, kind: true } }),
       db.researchSource.findFirst({ where: { id: input.sourceId, projectId: input.projectId } }),
     ]);
     if (!project || !source) return;
@@ -67,6 +67,7 @@ export async function runExtraction(input: RunInput & { sourceId: string }): Pro
         sourceTitle: source.title,
         sourceKind: SOURCE_KIND_LABEL[source.kind] ?? source.kind,
         text: source.inputType === "scanned-pdf" ? null : source.rawText,
+        kind: project.kind,
       }),
     });
 

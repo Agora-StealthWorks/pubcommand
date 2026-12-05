@@ -489,6 +489,18 @@ platform agents name the `organization` and save only at Platform Editor level o
 `saveChart`: the server fetches the data again, every figure comes from it, and the audit log and Brain note are the same
 as a person's. See `modules/charts/README.md`.
 
+### Content Aggregator (organization agents, GrokBot)
+
+`list_aggregator_feeds`, `get_aggregator_feed` and `search_aggregator_articles` (read: aggregator.read or .write) and
+`add_aggregator_article` and `add_aggregator_source` (write: aggregator.write). Organization agents only. The agent
+works with its owner's feed access (own, shared with the owner, or shared with the organization; admins every feed),
+and adds only to feeds the owner may edit whose "Who collects" is GrokBot only or PubCommand and GrokBot, and that are
+running. Articles go through the same reading pipeline as PubCommand's own runs (dedupe, muted sources skipped, data
+types, tickers, charts, Content Library), tagged `grokbot`, and are audited (`aggregator.article.added`,
+`aggregator.source.tracked`). A muted source stays muted. Content Aggregator → Settings shows the GrokBot link,
+`mcp.json` and copy-paste instructions (`features/aggregator/grokbot.ts`). Details: `modules/aggregator/README.md`.
+
+
 ### Using the apps (every app, through its own pages)
 
 `list_app_pages`, `open_page` and `submit_form` let an agent use any app the way a person does:

@@ -53,6 +53,8 @@ export async function listProjects(viewer: ResearchViewer, q = "") {
       updatedAt: true,
       shareWithBrain: true,
       publicEnabled: true,
+      kind: true,
+      feedId: true,
       ...LINK_SELECT,
       _count: { select: { cards: true, sources: true, shares: true } },
     },

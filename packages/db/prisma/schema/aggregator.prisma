@@ -1,0 +1,322 @@
+// Content Aggregator tables (module `aggregator`). Organization tables use tenant RLS; the Content Library
+// (content_library_*) is a platform area with no organization, reached only through contentLibrary().
+
+/// A topic feed. Private to its owner unless shared with the organization or with people by email.
+model AggregatorFeed {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  brandId        String    @map("brand_id") @db.Uuid
+  ownerId        String    @map("owner_id") @db.Uuid
+  name           String
+  /// What the person typed when they made the feed.
+  topic          String
+  /// Wizard questions and answers plus the generated plan: { questions, answers, plan: { queries, xQueries, seedDomains, dataTypes, notes } }.
+  brief          Json      @default("{}")
+  /// PRIVATE | ORG
+  visibility     String    @default("PRIVATE")
+  /// HOURLY | EVERY_6H | DAILY | WEEKLY | MANUAL
+  frequency      String    @default("EVERY_6H")
+  nextRunAt      DateTime? @map("next_run_at")
+  lastRunAt      DateTime? @map("last_run_at")
+  /// Null means the feed runs until someone stops it.
+  endsAt         DateTime? @map("ends_at")
+  scanX          Boolean   @default(false) @map("scan_x")
+  collectCharts  Boolean   @default(true) @map("collect_charts")
+  /// PUBCOMMAND | GROKBOT | BOTH
+  engine         String    @default("PUBCOMMAND")
+  /// ACTIVE | PAUSED | ENDED
+  status         String    @default("ACTIVE")
+  /// Hour of day (Eastern) the daily summary is written.
+  digestHour     Int       @default(7) @map("digest_hour")
+  /// Historical crawl: NONE | QUEUED | RUNNING | DONE | FAILED, and the window it covers.
+  historyStatus  String    @default("NONE") @map("history_status")
+  historyFrom    DateTime? @map("history_from")
+  historyCursor  Int       @default(0) @map("history_cursor")
+  historyError   String?   @map("history_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+  shares         AggregatorShare[]
+  feedSources    AggregatorFeedSource[]
+  articles       AggregatorArticle[]
+  dataTypes      AggregatorDataType[]
+  digests        AggregatorDigest[]
+  runs           AggregatorRun[]
+  researchProjects ResearchProject[]
+
+  @@index([organizationId, deletedAt, updatedAt])
+  @@index([ownerId])
+  @@index([status, nextRunAt])
+  @@map("aggregator_feeds")
+}
+
+/// A teammate a feed is shared with, keyed by email.
+model AggregatorShare {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  feedId         String         @map("feed_id") @db.Uuid
+  email          String
+  /// view | edit
+  permission     String         @default("view")
+  createdById    String?        @map("created_by_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at")
+  feed           AggregatorFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+
+  @@unique([feedId, email])
+  @@index([organizationId, email])
+  @@map("aggregator_shares")
+}
+
+/// The organization's source library: one record per website (by domain) or X account (by handle).
+model AggregatorSource {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// site | x_account
+  kind           String    @default("site")
+  /// Lower-case domain without www., or the X handle without @.
+  key            String
+  name           String
+  homepage       String?
+  /// agent | user | grokbot
+  discoveredBy   String    @default("agent") @map("discovered_by")
+  loginId        String?   @map("login_id") @db.Uuid
+  lastVisitedAt  DateTime? @map("last_visited_at")
+  createdById    String?   @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  login          AggregatorLogin?       @relation(fields: [loginId], references: [id], onDelete: SetNull)
+  feedSources    AggregatorFeedSource[]
+  articles       AggregatorArticle[]
+
+  @@unique([organizationId, kind, key])
+  @@map("aggregator_sources")
+}
+
+/// How one feed treats one source.
+model AggregatorFeedSource {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  feedId         String           @map("feed_id") @db.Uuid
+  sourceId       String           @map("source_id") @db.Uuid
+  /// TRACKED | SUGGESTED | MUTED
+  state          String           @default("SUGGESTED")
+  /// Off by default. When on, the source's writing style is studied for the Content Library.
+  learnVoice     Boolean          @default(false) @map("learn_voice")
+  articleCount   Int              @default(0) @map("article_count")
+  mutedAt        DateTime?        @map("muted_at")
+  mutedById      String?          @map("muted_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  feed           AggregatorFeed   @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  source         AggregatorSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([feedId, sourceId])
+  @@index([organizationId, feedId, state])
+  @@map("aggregator_feed_sources")
+}
+
+/// One collected article (or X post) in a feed.
+model AggregatorArticle {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  feedId         String    @map("feed_id") @db.Uuid
+  sourceId       String?   @map("source_id") @db.Uuid
+  url            String?
+  /// sha256 of the normalized text, to catch the same article at two URLs.
+  contentHash    String?   @map("content_hash")
+  title          String
+  bigIdea        String    @default("") @map("big_idea")
+  summary        String    @default("")
+  fullText       String    @default("") @map("full_text")
+  author         String?
+  publishedAt    DateTime? @map("published_at")
+  /// web_search | x | source_revisit | historical | manual | grokbot
+  detectedVia    String    @default("web_search") @map("detected_via")
+  /// How the page was read: direct | jina | wayback | login | x | pasted.
+  readVia        String?   @map("read_via")
+  tickers        String[]  @default([])
+  /// QUEUED | READY | FAILED
+  status         String    @default("QUEUED")
+  error          String?
+  addedById      String?   @map("added_by_id") @db.Uuid
+  runId          String?   @map("run_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  feed           AggregatorFeed          @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  source         AggregatorSource?       @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  types          AggregatorArticleType[]
+  assets         AggregatorAsset[]
+
+  @@unique([feedId, url])
+  @@index([organizationId, feedId, createdAt])
+  @@index([feedId, contentHash])
+  @@index([sourceId])
+  @@map("aggregator_articles")
+}
+
+/// A data type in one feed (made by the AI or a person). Turned-off types are no longer used for new articles.
+model AggregatorDataType {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  feedId         String    @map("feed_id") @db.Uuid
+  name           String
+  description    String    @default("")
+  enabled        Boolean   @default(true)
+  /// AI | USER
+  origin         String    @default("AI")
+  /// Set when this type was folded into another; its articles moved there.
+  mergedIntoId   String?   @map("merged_into_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  feed           AggregatorFeed          @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  articles       AggregatorArticleType[]
+
+  @@unique([feedId, name])
+  @@index([organizationId, feedId])
+  @@map("aggregator_data_types")
+}
+
+model AggregatorArticleType {
+  organizationId String             @map("organization_id") @db.Uuid
+  articleId      String             @map("article_id") @db.Uuid
+  dataTypeId     String             @map("data_type_id") @db.Uuid
+  article        AggregatorArticle  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  dataType       AggregatorDataType @relation(fields: [dataTypeId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, dataTypeId])
+  @@index([dataTypeId])
+  @@map("aggregator_article_types")
+}
+
+/// A chart or infographic found in an article, stored as image bytes.
+model AggregatorAsset {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  feedId         String            @map("feed_id") @db.Uuid
+  articleId      String            @map("article_id") @db.Uuid
+  /// chart | infographic
+  kind           String
+  originalUrl    String            @map("original_url")
+  mimeType       String            @map("mime_type")
+  size           Int
+  data           Bytes
+  caption        String            @default("")
+  description    String            @default("")
+  tickers        String[]          @default([])
+  createdAt      DateTime          @default(now()) @map("created_at")
+  article        AggregatorArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, originalUrl])
+  @@index([organizationId, feedId, createdAt])
+  @@map("aggregator_assets")
+}
+
+/// The daily summary of one feed.
+model AggregatorDigest {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  feedId         String         @map("feed_id") @db.Uuid
+  /// The Eastern calendar day, as YYYY-MM-DD.
+  day            String
+  summary        String
+  articleIds     String[]       @default([]) @map("article_ids")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  feed           AggregatorFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+
+  @@unique([feedId, day])
+  @@index([organizationId, feedId])
+  @@map("aggregator_digests")
+}
+
+/// One collection run.
+model AggregatorRun {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  feedId         String         @map("feed_id") @db.Uuid
+  /// scheduled | manual | historical
+  kind           String
+  /// RUNNING | DONE | FAILED
+  status         String         @default("RUNNING")
+  found          Int            @default(0)
+  added          Int            @default(0)
+  duplicates     Int            @default(0)
+  failed         Int            @default(0)
+  note           String?
+  error          String?
+  startedById    String?        @map("started_by_id") @db.Uuid
+  startedAt      DateTime       @default(now()) @map("started_at")
+  finishedAt     DateTime?      @map("finished_at")
+  feed           AggregatorFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, feedId, startedAt])
+  @@map("aggregator_runs")
+}
+
+/// A saved login for a private website. Secrets are encrypted and never sent to a page.
+model AggregatorLogin {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  ownerId        String    @map("owner_id") @db.Uuid
+  domain         String
+  /// form | cookie | basic
+  method         String
+  loginUrl       String?   @map("login_url")
+  /// Form field names for a form login.
+  userField      String?   @map("user_field")
+  passField      String?   @map("pass_field")
+  usernameCipher String?   @map("username_cipher")
+  /// The password (form, basic) or the pasted cookie header (cookie).
+  secretCipher   String    @map("secret_cipher")
+  /// The session cookie a form login returned, cached.
+  sessionCipher  String?   @map("session_cipher")
+  hint           String    @default("")
+  /// When on, other people's feeds in the organization may use it (admins only).
+  sharedWithOrg  Boolean   @default(false) @map("shared_with_org")
+  lastOkAt       DateTime? @map("last_ok_at")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  sources        AggregatorSource[]
+
+  @@unique([organizationId, ownerId, domain])
+  @@map("aggregator_logins")
+}
+
+/// Organization settings for the Content Aggregator.
+model AggregatorSettings {
+  organizationId   String   @id @map("organization_id") @db.Uuid
+  /// PUBCOMMAND | GROKBOT | BOTH
+  defaultEngine    String   @default("PUBCOMMAND") @map("default_engine")
+  /// Articles read per organization per calendar month (cost guard). 0 means no limit.
+  monthlyArticleCap Int     @default(3000) @map("monthly_article_cap")
+  /// Extra instructions shown to GrokBot after the built-in ones.
+  grokInstructions String   @default("") @map("grok_instructions")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("aggregator_settings")
+}
+
+/// Content Library: a Brain area kept apart from every PubCommand business, for future content-generation tools.
+/// Platform table with no organization or brand. Reached only through contentLibrary().
+model ContentLibraryNote {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// article | voice | digest | chart
+  kind        String
+  title       String
+  body        String
+  /// Topic words (the feed's topic and data types), for search.
+  topics      String[] @default([])
+  tickers     String[] @default([])
+  /// The public URL the note came from (article, chart). Never an organization link.
+  sourceUrl   String?  @map("source_url")
+  /// The website or X account, for voice notes.
+  sourceKey   String?  @map("source_key")
+  /// One-way hash used only to avoid writing the same note twice.
+  originRef   String   @unique @map("origin_ref")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([kind, createdAt])
+  @@index([sourceKey])
+  @@map("content_library_notes")
+}

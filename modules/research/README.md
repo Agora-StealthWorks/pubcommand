@@ -44,6 +44,23 @@ A research organizer for copywriters built on the index-card method. Writers dro
 - Every link and unlink is in the audit log on the research project (`research.idea.linked` / `unlinked`, `research.promo_project.linked` / `unlinked`), with ids only.
 - The public read-only page is `/p/research/<token>` (`apps/web/src/app/sites/public/[slug]/research/[token]`). It shows the outline and cards, never source text or files. Regenerating the link kills the old one.
 
+## Promo or Editorial
+
+Every project says what it is for (`research_projects.kind`): **PROMO** (the default) or **EDITORIAL**. A Promo project
+must be linked to its promo project, or to the Big Idea whose copy platform becomes one: `createResearchWithLinks`
+refuses a Promo project with neither ("Pick the promo project this research is for, or choose Editorial"). Editorial
+projects have no promo link. A Promo project that loses its link shows a banner ("Link it, or mark it Editorial") and a
+"Promo not linked" badge on the list; the kind is changed in Sharing & settings (`setProjectKind`, audited as
+`research.project.kind_set`). The migration made existing projects with no idea and no promo project Editorial. The
+extraction prompt is framed by the kind: editorial research favors citable facts, data and quotes; promo research
+favors proof, stories and claims.
+
+New project, step 2: "Also start a Content Aggregator feed on this topic" (shown with aggregator.write) opens the feed
+wizard prefilled; the feed is linked back (`research_projects.feed_id`, shown in Sharing & settings). Content
+Aggregator's "Send to Research Extractor" adds articles as sources from their stored text (`from-aggregator.ts`,
+`read_via` "aggregator").
+
+
 ## Brain
 
 Off by default (the old app was fully private by design). The per-project toggle "Share cards with the Brain" keeps one note (`sourceRef research-project:<id>`, folder "Research") in the brand's mini-brain current after each extraction, grouping and card edit. Turning it off, or deleting the project, removes that note. While the project is owner-only (linked to a Big Idea with no promo project yet), or is on a promo project whose promo is still a draft, it never teaches the Brain (or Usage) and its note is removed. It is taught when the promo goes live: the promo project's own Brain teaching (`promo-projects/brain.ts` `teachProject`, run after every project change and at launch) calls `refreshProjectResearchNotes`. When the note is removed, a Master Brain copy learned from it (`main_brain_notes.origin_source_ref = research-project:<id>`) is soft-deleted too (marked `origin_meta.retiredBy = research-left-brain`) and the platform audit log records `main_brain.note.retired`. When the research can teach again (the promo goes live, it stops being owner-only, sharing is turned back on), the copies with that marker are restored (`main_brain.note.restored`) so learning up keeps them current. Any other restore or delete of a Master Brain note (console, `restore_notes`, `delete_notes`) clears the marker (`main-brain/retired-marker.ts`), so a copy staff restored or deleted themselves is never brought back by the research.

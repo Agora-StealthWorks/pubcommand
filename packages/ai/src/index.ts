@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost } from "./provider";
+import { aiClient, aiKeyName, aiProvider, aiUnavailableReason, currentLane, providerExtras, providerModel, trackCost, webSearchRequest } from "./provider";
 import { currentFeature, logAiCall, runWithModelChoice, snapshotInput } from "./telemetry";
 import { IN_FLIGHT_MESSAGE, IN_FLIGHT_RETRIES, isInFlightBudgetError, retryAfterMs } from "./in-flight";
 export { IN_FLIGHT_MESSAGE, isInFlightBudgetError } from "./in-flight";
@@ -44,7 +44,7 @@ export type AiStructuredRequest = {
   model?: string;
   /** Which feature is asking (for the console's AI Models page, where an admin can pick its model). */
   feature?: string;
-  /** Let the model search the web (Anthropic's server-side web search). Facts it finds must be cited by the caller's prompt. */
+  /** Let the model search the web: Anthropic's web search tool on Claude models, OpenRouter's web plugin on any other model (native X search on x-ai/ models). Facts it finds must be cited by the caller's prompt. */
   webSearch?: { maxUses?: number; allowedDomains?: string[] };
 };
 
@@ -215,16 +215,10 @@ async function structuredOnce<T>(request: AiStructuredRequest): Promise<AiStruct
 /** One structured request. `constrained` uses the API's JSON schema mode; otherwise the schema rides in the instructions. Throws API errors. */
 async function structuredCall<T>(request: AiStructuredRequest, constrained: boolean): Promise<AiStructuredResult<T>> {
   const model = providerModel(request.model ?? DEFAULT_MODEL);
-  const tools: Anthropic.Beta.BetaToolUnion[] = request.webSearch
-    ? [
-        {
-          type: "web_search_20260209",
-          name: "web_search",
-          max_uses: request.webSearch.maxUses ?? 5,
-          ...(request.webSearch.allowedDomains?.length ? { allowed_domains: request.webSearch.allowedDomains } : {}),
-        },
-      ]
-    : [];
+  const search = request.webSearch ? webSearchRequest(model, request.webSearch) : null;
+  const tools: Anthropic.Beta.BetaToolUnion[] = search && "tools" in search ? search.tools : [];
+  // OpenRouter's web plugin rides in the request body next to the Anthropic fields (OpenRouter reads it; the SDK sends it as is).
+  const plugins = search && "plugins" in search ? { plugins: search.plugins } : {};
   const system: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: request.system, cache_control: { type: "ephemeral" } }];
   if (!constrained) {
     system.push({
@@ -248,6 +242,7 @@ async function structuredCall<T>(request: AiStructuredRequest, constrained: bool
         ...(constrained ? { format: { type: "json_schema" as const, schema: request.schema } } : {}),
       },
       ...(tools.length ? { tools } : {}),
+      ...(plugins as Record<string, never>),
       messages,
     });
     const cost = trackCost(stream);

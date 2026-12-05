@@ -47,6 +47,7 @@ Set these on the **pubcommand** web service. Reference syntax is copied into the
 | `OPENROUTER_API_KEY` | for AI | OpenRouter key for AI calls people make in the app. When set, OpenRouter is the AI provider (`docs/AI-PROVIDERS.md`). |
 | `OPENROUTER_API_BG_KEY` | no | OpenRouter key for AI calls made by scheduled jobs, so they have their own spending cap. Unset: jobs use `OPENROUTER_API_KEY`. |
 | `OPENROUTER_API_DEV_KEY` | no | OpenRouter key used only when `NODE_ENV` is not production (local machines). Ignored in production. |
+| `AGGREGATOR_X_MODEL` | no | The model Content Aggregator uses to search X when a feed has Scan X on. Default `x-ai/grok-4`. Any OpenRouter `x-ai/` model searches X natively. |
 | `AI_PROVIDER` | no | `openrouter`, `anthropic` or `bedrock`. Unset: OpenRouter when its key is set, else Anthropic. Set `anthropic` to switch back at once. |
 | `ANTHROPIC_API_KEY` | no | Only for `AI_PROVIDER=anthropic` (the fallback). |
 | `CHROMIUM_PATH` | no | Headless Chromium for platform AI agents' `screenshot_page` and `qa_page` (`docs/AI-AGENTS.md`). The Docker image installs Alpine's `chromium` and sets `/usr/bin/chromium` (also the default). Without a Chromium there, screenshots say they are not set up and `qa_page` skips its browser check. |

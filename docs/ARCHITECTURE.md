@@ -20,6 +20,15 @@ Do not query tenant tables with the raw client from an organization request. Boo
 
 Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy's shared competitor-email registry and feed (`ispy_*`). Reporting's Agora sales tables (`report_sources`, `sales_captures`, `sales_records`) have no organization either: they are console-only (see `docs/REPORTING.md`). The Promo Model's tables (`promo_pulls`, `promo_predictions`, `promo_readings`, `promo_model_versions`, `promo_model_experiments`) are platform tables too: `promo_predictions` and `promo_readings` keep an `organization_id` as a plain reference that server code filters on, but the Prisma field is `orgId`, so they stay off the tenant client and row-level security only allows `platformTx`. The model's organization tables (`promo_codes`, `promo_versions`, `copy_lab_comparisons`) are ordinary tenant tables (see `docs/REPORTING.md`, Same-list pull). Track Record's shared Airtable connection (`track_record_connection`, one row) also has no organization: only the console writes it, and organizations' syncs read it on the server; its secrets never reach a page. These tables have no `organization_id`, so the tenant client cannot reach them, and row-level security only allows a transaction that sets `app.bypass_rls` (`mainBrain()` and `ispyDb()`). Organizations read iSpy only through `features/ispy/read.ts`, which filters by the feeds the organization may see: its brands' niche (finance/general → FinPub, health → Health) plus staff overrides in `ispy_feed_access`. Staff change the registry in the console (`platform.ispy.manage`). A publisher or publication can be linked to an organization and brand; that organization then sees its mail as Internal and its Brain learns from it. Staff link an organization to its publisher on its console page (**Link to publisher**), which brings its brands and Publication Setup records into the registry at once (`docs/DATA-MODEL.md`). `ispy_analyzer_sends` is the one iSpy tenant table (an organization's Promo Analyzer copies). The email log (`email_messages`, `email_message_events`) is a tenant table whose `organization_id` may be null: null rows are PubCommand's own emails, which no organization matches, so only `platformTx` (the console and the Resend webhook) reads them (`docs/EMAILS.md`).
 
+### The Content Library (a separate Brain area)
+
+`content_library_notes` holds what Content Aggregator feeds learn (article notes, voice samples from sources with Learn
+voice on, daily summaries, chart descriptions) for future content-generation tools. It is platform-only (RLS
+`platform_only`, read and written only through `contentLibrary(fn)` in `features/aggregator/library.ts`), has no
+organization, brand, feed or person column (a one-way hash `origin_ref` prevents duplicates), and is never pushed to
+brand Brains or the Master Brain. Staff read it in the console: Master Brain → Content Library.
+
+
 ## Permissions
 
 `can(subject, permission, scope)` in `@pubcommand/core` is the only organization check. It passes only when:
@@ -63,6 +72,10 @@ Syncing (`packages/db/src/role-templates.ts`) is idempotent and runs on every bo
 **Groups.** A platform group (`platform_user_groups`, `_members`, `_apps`; console → Roles → Groups) applies in every organization its members belong to. An organization group (`user_groups`, `user_group_members`, `user_group_apps`; Settings → Roles & access → Groups, `settings.roles.manage`) applies only there. Groups can give only apps with read or write permissions (never the Settings or admin-only apps), and an organization group only apps that organization has. Organizations see platform groups read-only, for their own members.
 
 Platform role and group tables have no `organization_id`; row-level security lets only `app.bypass_rls` transactions read or write them, and tenant code reads them through `platformTx`. `role_app_overrides` and the `user_group*` tables are ordinary tenant tables. Changes are audited as `role`, `user_group` (organizations) and `platform_role_template`, `platform_user_group` (console).
+
+Web search in AI calls (`webSearch` on `runStructured`) works on every model: Claude models get Anthropic's web search
+tool; any other model gets OpenRouter's web plugin (`plugins: [{ id: "web" }]`, `engine: "native"` for `x-ai/` models,
+which also searches X). See `packages/ai/src/provider.ts` (`webSearchRequest`).
 
 ## Hosts
 

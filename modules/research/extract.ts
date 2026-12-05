@@ -103,11 +103,16 @@ export function extractionPrompt(input: {
   sourceTitle: string;
   sourceKind: string;
   text: string | null;
+  /** PROMO (the default): research for a promotion. EDITORIAL: research for newsletter issues, articles and updates. */
+  kind?: string;
 }): string {
   return [
     input.brandContext,
     "",
     `Research project: ${input.projectName}`,
+    input.kind === "EDITORIAL"
+      ? "This is editorial research (newsletter issues, articles, updates): favor verifiable facts, data, dates and expert quotes the editor can cite, over sales angles."
+      : "This is research for a promotion: favor facts, proof, stories and quotes that make a claim believable and urgent.",
     input.projectBrief ? `What the writer is researching: ${input.projectBrief}` : "",
     `Source (${input.sourceKind}): ${input.sourceTitle}`,
     "",

@@ -1,4 +1,8 @@
 import type { JobDefinition } from "@/lib/jobs/types";
+import { aggregatorCollect } from "./aggregator-collect";
+import { aggregatorDigest } from "./aggregator-digest";
+import { aggregatorHistory } from "./aggregator-history";
+import { aggregatorTidy } from "./aggregator-tidy";
 import { agentsCallsRetention } from "./agents-calls-retention";
 import { agentsMcpAdvisor } from "./agents-mcp-advisor";
 import { brainBookLearn } from "./brain-book-learn";
@@ -78,6 +82,10 @@ import { usageInsights } from "./usage-insights";
 // Off for now (modules/editorial/features.ts): editorialCubEmails (./editorial-cub-emails). Add it back here with
 // its flag. The Calendar's Airtable sync was removed (2026-12-05).
 export const JOBS: JobDefinition[] = [
+  aggregatorCollect,
+  aggregatorDigest,
+  aggregatorHistory,
+  aggregatorTidy,
   agentsCallsRetention,
   agentsMcpAdvisor,
   brainBookLearn,
