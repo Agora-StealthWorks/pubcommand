@@ -62,7 +62,7 @@ export function OrgShell({
   // Publication Setup lives under Settings; publication admins without settings.manage land straight on it.
   const canPublications = subject.entitledModuleIds.includes("pubsetup") && canManagePublications(subject, scope);
   // Calendar writers reach the Calendar setup (Settings → Calendar, moved from the Calendar's old Setup tab).
-  const canCalendar = canCalendarSetup(subject, scope, true);
+  const canCalendar = Boolean(brand) && canCalendarSetup(subject, scope, true);
   const settingsHref = canSettings ? "/settings" : canPublications ? "/settings/publication-setup" : "/settings/calendar";
   const showSettings = canSettings || canPublications || canCalendar;
   const brandLogo = brand ? brandLogos[brand.id] ?? null : null;

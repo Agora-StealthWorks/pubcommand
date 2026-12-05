@@ -15,7 +15,7 @@ import type { IssueSendStats } from "../../../../../../../../modules/editorial/s
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
-import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel, LIVE_FILTER } from "../../../../../../../../modules/editorial/categories";
+import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel, LIVE_FILTER, LIVE_ITEM_TYPES } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 import { ScheduleBadge } from "@/features/calendar/schedule-badge";
@@ -23,7 +23,7 @@ import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; restr?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
 
 /** Calendar item types the week strip shows next to events. */
-const STRIP_TYPES = new Set(["livestream", "promo_launch"]);
+const STRIP_TYPES: ReadonlySet<string> = new Set(LIVE_ITEM_TYPES);
 
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
