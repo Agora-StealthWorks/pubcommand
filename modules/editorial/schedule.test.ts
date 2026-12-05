@@ -166,6 +166,65 @@ describe("schedule words (Settings → Calendar)", () => {
   });
 });
 
+describe("every day and every other week", () => {
+  it("daily covers all seven days, weekends included, and publishes on holidays by default", () => {
+    const daily = sched({ kind: "daily" });
+    expect(daily.holidays).toBe("keep");
+    // Sat Dec 19 – Sun Dec 27, 2026, Christmas (Fri Dec 25) included.
+    expect(sends(daily, "2026-12-19", "2026-12-27")).toEqual(["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"]);
+    expect(scheduledDays(sched({ kind: "daily", holidays: "skip" }), "2026-12-24", "2026-12-26")).toEqual([
+      { date: "2026-12-24", kind: "send" },
+      expect.objectContaining({ date: "2026-12-25", kind: "holiday-skipped" }),
+      { date: "2026-12-26", kind: "send" },
+    ]);
+    // "Move to next business day": Monday already sends, so the holiday's send is dropped (no double issue).
+    expect(sends(sched({ kind: "daily", holidays: "next" }), "2026-12-24", "2026-12-28")).toEqual(["2026-12-24", "2026-12-26", "2026-12-27", "2026-12-28"]);
+  });
+
+  it("biweekly sends every second week from the week of its first week, across months and years, never before it", () => {
+    // First week: Mon Dec 14, 2026 (a Wednesday was picked; its week counts).
+    const tuesdays = sched({ kind: "biweekly", days: [2], startsOn: "2026-12-14" });
+    expect(sends(tuesdays, "2026-11-01", "2027-02-28")).toEqual(["2026-12-15", "2026-12-29", "2027-01-12", "2027-01-26", "2027-02-09", "2027-02-23"]);
+    expect(sends(tuesdays, "2026-11-01", "2026-12-13")).toEqual([]);
+    // Any range gives the same weeks.
+    expect(sends(tuesdays, "2027-01-20", "2027-02-10")).toEqual(["2027-01-26", "2027-02-09"]);
+    // A stored biweekly schedule with no first week has no slots.
+    expect(sends(sched({ kind: "biweekly", days: [2], startsOn: null }), "2026-12-01", "2027-01-31")).toEqual([]);
+  });
+
+  it("biweekly holiday rules: Fri Jan 1, 2027 skips, moves to Monday, or publishes", () => {
+    const base = { kind: "biweekly" as const, days: [4, 5], startsOn: "2026-12-28" };
+    expect(sends(sched({ ...base }), "2026-12-28", "2027-01-31")).toEqual(["2026-12-31", "2027-01-04", "2027-01-14", "2027-01-15", "2027-01-28", "2027-01-29"]);
+    expect(sends(sched({ ...base, holidays: "skip" }), "2026-12-28", "2027-01-17")).toEqual(["2026-12-31", "2027-01-14", "2027-01-15"]);
+    expect(sends(sched({ ...base, holidays: "keep" }), "2026-12-28", "2027-01-17")).toEqual(["2026-12-31", "2027-01-01", "2027-01-14", "2027-01-15"]);
+  });
+
+  it("the form: daily needs no days; biweekly needs days and defaults its first week to this week's Monday", () => {
+    const daily = scheduleFromForm(form({ kind: "daily", aheadWeeks: "2" }));
+    expect(daily).toMatchObject({ ok: true, schedule: { kind: "daily", days: [], holidays: "keep" } });
+    expect(scheduleFromForm(form({ kind: "biweekly", aheadWeeks: "6" }), "2026-12-17")).toMatchObject({ ok: false, error: expect.stringMatching(/day of the week/) });
+    expect(scheduleFromForm(form({ kind: "biweekly", days: ["2"], aheadWeeks: "6" }), "2026-12-17")).toMatchObject({ ok: true, schedule: { kind: "biweekly", days: [2], startsOn: "2026-12-14", aheadWeeks: 6, holidays: "next" } });
+    expect(scheduleFromForm(form({ kind: "biweekly", days: ["2"], aheadWeeks: "6", startsOn: "2027-01-06" }), "2026-12-17")).toMatchObject({ ok: true, schedule: { startsOn: "2027-01-04" } });
+    expect(emptySchedule("biweekly").aheadWeeks).toBe(6);
+    // Stored and read back.
+    const stored = scheduleFromForm(form({ kind: "biweekly", days: ["2", "4"], aheadWeeks: "6" }), "2026-12-17");
+    expect(stored.ok && parseSchedule(JSON.parse(JSON.stringify(stored.schedule)))).toMatchObject({ kind: "biweekly", days: [2, 4], startsOn: "2026-12-14" });
+  });
+
+  it("says them in plain words", () => {
+    expect(scheduleWords(sched({ kind: "daily" }))).toBe("Every day");
+    expect(scheduleSummary(sched({ kind: "daily" }))).toBe("Every day");
+    expect(frequencyLabel(sched({ kind: "daily" }))).toBe("Daily");
+    const one = sched({ kind: "biweekly", days: [2], startsOn: "2026-12-14" });
+    const two = sched({ kind: "biweekly", days: [2, 4], startsOn: "2026-12-14" });
+    expect(scheduleWords(one)).toBe("Every other Tuesday");
+    expect(scheduleSummary(one)).toBe("Every other Tuesday");
+    expect(scheduleWords(two)).toBe("Every other week on Tue, Thu");
+    expect(frequencyLabel(two)).toBe("Every other week");
+    expect(schedulesWords({ issue: one, update: sched({ kind: "daily" }), livestream: null })).toBe("Every other Tuesday · Updates: Every day");
+  });
+});
+
 describe("schedule categories (Issue, Update, Livestream)", () => {
   it("parses one schedule per category; an old single schedule is the Issue schedule", () => {
     expect(parseSchedules(null)).toEqual({ issue: null, update: null, livestream: null });
@@ -312,5 +371,51 @@ describe("the editorial planner", () => {
     expect(isLiveEventType("Sales event")).toBe(false);
     expect(weekStart("2027-01-17")).toBe("2027-01-11");
     expect(weekStart("2027-01-11")).toBe("2027-01-11");
+  });
+});
+
+describe("plan ahead: Indefinite (always the next one)", () => {
+  const rolling = sched({ kind: "weekly", days: [2], holidays: "next", aheadWeeks: null });
+  const pub: PlannerPublication = { id: "p-r", code: "RL", name: "Rolling Letter", color: "#333", schedules: { ...emptySchedules(), issue: rolling } };
+  const item = (mailDate: string): PlannerIssue => ({ id: `i-${mailDate}`, publicationCode: "RL", mailDate, title: "x", status: "Planned", category: "issue", writer: null, subject: null });
+  const openDays = (p: ReturnType<typeof buildPlanner>) =>
+    Object.entries(p.rows[0]?.cells ?? {})
+      .filter(([, entries]) => entries.some((e) => e.kind === "open"))
+      .map(([day]) => day);
+  const plan = (over: Partial<Parameters<typeof buildPlanner>[0]>) => buildPlanner({ publications: [pub], issues: [], skips: [], from: "2027-01-11", to: "2027-02-07", today: "2027-01-12", ...over });
+
+  it("is stored as aheadWeeks null, read back, and set from the form", () => {
+    expect(scheduleFromForm(form({ kind: "weekly", days: ["2"], aheadWeeks: "indefinite" }))).toMatchObject({ ok: true, schedule: { aheadWeeks: null } });
+    expect(parseSchedule(JSON.parse(JSON.stringify(rolling)))).toMatchObject({ aheadWeeks: null });
+    expect(parseSchedule({ kind: "weekly", days: [2], aheadWeeks: 4 })).toMatchObject({ aheadWeeks: 4 });
+    expect(parseSchedule({ kind: "weekly", days: [2] })).toMatchObject({ aheadWeeks: 4 });
+  });
+
+  it("shows only one open slot, the next one", () => {
+    const p = plan({});
+    expect(openDays(p)).toEqual(["2027-01-12"]);
+    expect(p.counts.unplanned).toBe(1);
+  });
+
+  it("filling, skipping or passing the open slot reveals the next one", () => {
+    expect(openDays(plan({ issues: [item("2027-01-12")] }))).toEqual(["2027-01-19"]);
+    expect(openDays(plan({ issues: [item("2027-01-12")], skips: [{ id: "s", publicationId: "p-r", category: "issue", date: "2027-01-19", reason: null }] }))).toEqual(["2027-01-26"]);
+    // Its date passed without an issue: the next Tuesday is open, the past one is not shown.
+    const passed = plan({ today: "2027-01-13" });
+    expect(openDays(passed)).toEqual(["2027-01-19"]);
+    expect(passed.rows[0]!.cells["2027-01-12"]).toBeUndefined();
+    // A filled day stays visible.
+    expect(plan({ issues: [item("2027-01-12")] }).rows[0]!.cells["2027-01-12"]).toEqual([expect.objectContaining({ kind: "issue" })]);
+  });
+
+  it("uses items outside the range shown (ahead), so every week agrees", () => {
+    const next = plan({ from: "2027-01-18", to: "2027-01-24", ahead: { issues: [item("2027-01-12")], skips: [] } });
+    expect(openDays(next)).toEqual(["2027-01-19"]);
+    // A week after the open slot shows no open slot.
+    expect(openDays(plan({ from: "2027-02-01", to: "2027-02-07" }))).toEqual([]);
+  });
+
+  it("never ends", () => {
+    expect(openDays(plan({ from: "2031-03-03", to: "2031-03-09", today: "2031-03-03" }))).toEqual(["2031-03-04"]);
   });
 });

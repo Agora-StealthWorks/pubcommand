@@ -1,9 +1,9 @@
 import { tenantDb } from "@pubcommand/db";
 import { guruNames } from "./registry-links";
-import { toDay } from "../../../../../modules/editorial/dates";
+import { addDays, toDay } from "../../../../../modules/editorial/dates";
 import { buildPlanner, type Planner, type PlannerPublication } from "../../../../../modules/editorial/planner";
-import { ITEM_CATEGORY_PLURALS, itemCategoryOf, type ItemCategory } from "../../../../../modules/editorial/categories";
-import { hasSlots, parseSchedules, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
+import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS, itemCategoryOf, type ItemCategory } from "../../../../../modules/editorial/categories";
+import { MAX_RANGE_DAYS, hasSlots, parseSchedules, scheduleSummary, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** A publication row's header in the planner. */
 export type PlannerPubMeta = PlannerPublication & {
@@ -67,6 +67,22 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       usualWriter: p.scheduleWriter && !p.scheduleWriter.deletedAt ? p.scheduleWriter.name : null,
     };
   });
+  // Indefinite ("always the next one") schedules: the items and skips from today on, so the one open slot is found
+  // the same way whichever week is shown. Bounded to MAX_RANGE_DAYS; only ids, codes, dates and types are read.
+  const rollingCodes = publications.filter((p) => ITEM_CATEGORIES.some((c) => hasSlots(p.schedules[c]) && p.schedules[c]!.aheadWeeks === null)).map((p) => p.code);
+  const aheadFrom = new Date(`${range.today}T00:00:00Z`);
+  const aheadTo = new Date(`${addDays(range.today, MAX_RANGE_DAYS)}T00:00:00Z`);
+  const [aheadIssues, aheadSkips] = rollingCodes.length
+    ? await Promise.all([
+        db.calendarIssue.findMany({
+          where: { brandId, deletedAt: null, publicationCode: { in: rollingCodes }, mailDate: { gte: aheadFrom, lte: aheadTo } },
+          select: { id: true, publicationCode: true, mailDate: true, issueType: true },
+          orderBy: { mailDate: "asc" },
+          take: 5000,
+        }),
+        db.editorialScheduleSkip.findMany({ where: { brandId, skipDate: { gte: aheadFrom, lte: aheadTo } }, select: { calendarPublicationId: true, category: true, skipDate: true } }),
+      ])
+    : [[], []];
   // The writer is the linked registry guru's name (read now), else the typed writer.
   const gurus = await guruNames(issues.map((i) => i.guruId));
   const planner = buildPlanner({
@@ -86,6 +102,10 @@ export async function loadPlanner(organizationId: string, brandId: string, range
     from: range.from,
     to: range.to,
     today: range.today,
+    ahead: {
+      issues: aheadIssues.map((i) => ({ id: i.id, publicationCode: i.publicationCode, mailDate: toDay(i.mailDate)!, category: itemCategoryOf(i.issueType) })),
+      skips: aheadSkips.map((s) => ({ publicationId: s.calendarPublicationId, category: itemCategoryOf(s.category), date: toDay(s.skipDate)! })),
+    },
   });
   return { planner, publications, writers: editors.map((e) => e.name) };
 }
