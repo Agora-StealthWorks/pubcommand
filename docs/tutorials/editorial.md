@@ -20,30 +20,41 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Analytics**, **What's Working**, **Promo projects**, **Planner**, **Tickers** and **Setup**. (Analytics and What's Working show only if you can open **Reporting**.) The List view starts with **This week**, Monday to Friday. Use **‹** and **›** to move a week.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Upcoming editorial**, **Editorial Calendar**, **Promo projects**, **Analytics**, **What's Working** and **Tickers**. (Analytics and What's Working show only if you can open **Reporting**.) The Calendar's setup (publications, channels, field options, trash) is in **Settings** → **Calendar**.
+
+The List view starts with **This week** ("Upcoming / Active Events"), Monday to Friday: the live events only, meaning events (sales events, promo launches), **Livestream** items and **Promo Launch** items. Issues and updates are not in it: see them in **Upcoming editorial** and the **Editorial Calendar**. A busy day shows the first few and **+N more**, which opens the List for that day. Use **‹** and **›** to move a week.
 
 **See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
-## Add an issue or event
+## Add an event
 
 1. Open **Calendar**.
-2. Click **+ Issue** or **+ Event**.
-3. Pick the publication, fill in the date and details.
+2. Click **+ Event**.
+3. Fill in the date and details.
 4. Save.
    *You'll see:* it on the calendar on that date.
 
-**Quick add:** use the **+ Quick add** box (what to add, name, date and publication, and the content restriction if you like) to add one in a single line.
+**Quick add:** on the List, use the **+ Quick add** box to add an **Event** or a **Promo Launch** in a single line (for a promo launch, pick the publication and, if you like, the content restriction).
+
+**Issues, updates and livestreams** are planned in the **Editorial Calendar** (below), not from the List. Publishing schedules put them on the Calendar for you.
+
+## See what's coming up (Upcoming editorial)
+
+1. Open **Calendar**, then **Upcoming editorial**.
+   *You'll see:* every issue, update and livestream from today on, grouped by day: the publication code, the type, the title, the writer and a **Scheduled** badge on the ones the schedule added.
+2. Use **Type** to see only issues, updates or livestreams, and **All brands** (then pick a brand) to see other brands.
+3. Click a title to open it.
 
 ## Issues, updates, livestreams and promo launches
 
 Everything a publication sends has a **Type**: **Issue** (a regular issue), **Update**, **Livestream** or **Promo Launch** (the send that launches a promo).
 
 1. On a new or edited issue, pick the **Type**. New ones start as **Issue**.
-2. In **+ Quick add**, pick **Issue**, **Update**, **Livestream** or **Promo Launch** under what to add.
+2. Plan issues, updates and livestreams in the **Editorial Calendar**. A **Promo Launch** can also be added with **+ Quick add** on the List.
 3. In the **List**, use the **Type** filter to see only one type.
    *You'll see:* "Update", "Livestream" or "Promo Launch" next to those items on the List, Calendar and Timeline. Regular issues show no label in the List.
 
-A **Promo Launch** never fills a box in the **Planner**: the Planner only plans issues, updates and livestreams.
+A **Promo Launch** never fills a box in the **Editorial Calendar**: it only plans issues, updates and livestreams.
 
 Picking a promo project on the **New issue** form does not change the **Type** for you. To start a promo's launch send, use **+ Add its launch send** on the promo project's page (it picks **Promo Launch**), or pick **Promo Launch** yourself.
 
@@ -72,7 +83,7 @@ and a renamed guru shows the new name everywhere.
 
 **On an issue:**
 
-1. Open the issue and click **Edit** (or click **+ Issue**).
+1. Open the issue and click **Edit**.
 2. Pick the **Guru** the issue is by.
 3. Written by someone who is not a guru? Type the name in **Writer (if not a guru)**.
 4. Pick the **List** it mails to.
@@ -92,7 +103,7 @@ and a renamed guru shows the new name everywhere.
 Older events and issues may have names that were typed in before. The ones that clearly matched a guru were linked
 for you. The others wait on a list.
 
-1. Open **Calendar → Setup → Needs linking (3)**. The number is how many are waiting. No tab? Nothing needs linking.
+1. Open **Settings → Calendar → Needs linking (3)**. The number is how many are waiting. No tab? Nothing needs linking.
    *You'll see:* each event or issue with a name that is not linked yet, and any "Possible matches".
 2. Type or pick the right guru (or publication) in the box and click **Link**.
 3. Is it a guest, or a writer who is not a guru? Click **Keep as typed**.
@@ -100,11 +111,11 @@ for you. The others wait on a list.
 4. An issue shows **Unknown publication code**? Pick the right publication and click **Link**. If it really has no
    publication, click **Ignore**. The issue's own page still shows that the code is unknown.
 
-## Plan the issues your schedules need (Planner)
+## Plan the issues your schedules need (Editorial Calendar)
 
-The **Planner** shows every issue your publications are due to send, from their publishing schedules, before anyone has planned them. For example, a newsletter that goes out Monday to Friday has five slots a week.
+The **Editorial Calendar** (it used to be called the Planner) shows every issue your publications are due to send, from their publishing schedules, before anyone has planned them. For example, a newsletter that goes out Monday to Friday has five slots a week.
 
-1. Open **Calendar**, then the **Planner** tab.
+1. Open **Calendar**, then the **Editorial Calendar** tab.
    *You'll see:* one table per week, a row per publication, and a box for each issue it is due to send.
    - **Unplanned** (dashed box): nobody has planned it yet.
    - **Assigned** (blue), **Ready** (green), **Published** (grey): an issue already exists for that day.
@@ -120,9 +131,9 @@ The **Planner** shows every issue your publications are due to send, from their 
 
 **A second item on the same day** (for example a bonus): click **+ Another item** under that day's item. It starts as the same type as the item above it; change the **Type** if you need to.
 
-**Every day, every other week, always the next one.** A publication that sends **Every day** has a box on weekends too. One that sends **Every other week** has boxes only in its weeks. One planned **Indefinite (always the next one)** shows just one open box: the next one. Plan it or skip it (or let its date pass) and the next one appears.
+**Every day, every other week, Indefinite.** A publication that sends **Every day** has a box on weekends too. One that sends **Every other week** has boxes only in its weeks. One planned **Indefinite** keeps going with no end: it always shows the next 2 weeks (every day and weekdays), 6 weeks (weekly and every other week) or 3 months (monthly), and one more appears as each day passes.
 
-**Added by the schedule.** If an admin ticked **Add to Calendar** on a publishing schedule, its issues are already on the Calendar as **Planned**, marked **From the schedule**. Open one and click **Edit** to fill it in: once you change anything, the schedule leaves it alone. Delete one you don't need and that date is skipped, so it won't come back. Move one to another day and it becomes your own item; the schedule puts a new one on the original day.
+**Added by the schedule.** Every publishing schedule puts its issues on the Calendar as **Planned**, marked **Scheduled** (and **From the schedule** on the item's page). Open one and click **Edit** to fill it in: once you change anything, the schedule leaves it alone. Delete one you don't need and that date is skipped, so it won't come back. Move one to another day and it becomes your own item; the schedule puts a new one on the original day.
 
 **Updates and livestreams have their own boxes.** If a publication has an Update or Livestream schedule, those days get their own boxes, marked **Update** or **Livestream**. Only an update fills an Update box, and only a livestream fills a Livestream box. Skipping one does not skip the others.
 
@@ -249,13 +260,16 @@ Google or Apple Calendar".
 | A publication is missing from the picker | Publications come from Publication Setup. Ask an admin to add it. |
 | A guru is missing from **Hosts** or **Guru** | Gurus come from your publications in the Publications registry. Ask an admin to add the guru to your publication. |
 | My list disappeared after I changed the publication | Each list belongs to one publication. Pick one of the new publication's lists. |
-| An issue page says its publication code is not one of your publications | Click **Edit** and pick the right publication, or use **Setup → Needs linking**. |
-| I see "Not linked to a guru yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Setup → Needs linking** and click **Keep as typed**. |
+| An issue page says its publication code is not one of your publications | Click **Edit** and pick the right publication, or use **Settings → Calendar → Needs linking**. |
+| I see "Not linked to a guru yet" on an event or issue | That name was typed in before. Tick the guru instead, or go to **Settings → Calendar → Needs linking** and click **Keep as typed**. |
 | I can't find a promo project | Untick **Upcoming only**: finished and parked projects are hidden while it is on. Or click **All brands** in the filter bar. |
 | The calendar is crowded | Tick **Hide recurring events** or **Upcoming / active only**. |
 | I don't see Analytics or What's Working | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
 | Where did the Send stats tab go? | It is the **Sends** table at the bottom of **Analytics** now. Old links open Analytics with the same dates. |
+| Where did the Setup tab go? | It moved to **Settings** → **Calendar** (Publications and channels, Needs linking, Field options, Trash). Old links open the right tab there. |
+| Where did **+ Issue** go? | Issues, updates and livestreams are planned in the **Editorial Calendar** now. Publishing schedules add them for you. |
+| My issues are not in "Upcoming / Active Events" | That strip shows live events only. See issues and updates in **Upcoming editorial** or the **Editorial Calendar**. |
 | Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |
 | A content restriction I need is not there | Ask an admin to add it in **Settings** → **Calendar** → **Content restrictions**. |
 | An issue shows a content restriction marked "(removed)" | It was taken off the list after the issue got it. The issue keeps it; untick it if it no longer applies. |

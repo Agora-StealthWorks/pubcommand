@@ -27,7 +27,7 @@ export default async function PublicationSchedulePage({ params, searchParams }: 
       </Link>
       <h2 className="mb-1 text-lg font-semibold">Publishing schedule · {pub.name}</h2>
       <p className="mb-4 text-sm text-muted">
-        How often {pub.name} sends issues, updates and livestreams. Each has its own schedule, and each is optional. The Calendar&apos;s Planner uses them to show what still needs to be planned.
+        How often {pub.name} sends issues, updates and livestreams. Each has its own schedule, and each is optional. Their slots go on the Calendar, and the Editorial Calendar shows what still needs to be planned.
       </p>
       <Flash error={query.error} notice={query.notice} />
       <ScheduleCategoryEditors

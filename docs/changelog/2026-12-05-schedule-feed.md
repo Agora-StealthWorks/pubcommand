@@ -5,6 +5,9 @@ summary: "A publishing schedule can now put its issues, updates or livestreams s
 apps: [editorial, pubsetup]
 ---
 
+> **Update (later the same day):** the switch is gone. Every schedule is on the Calendar, and Indefinite is a rolling
+> window that never ends. See "Every publishing schedule is on the Calendar, and Calendar setup moved to Settings".
+
 Each schedule (each category of each publication) has an **Add to Calendar** switch, off by default, in both
 schedule editors (Settings → Calendar → Publishing schedules and Publication Setup). Stored as `addToCalendar` in the
 schedule JSON.

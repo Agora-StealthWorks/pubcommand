@@ -1,15 +1,15 @@
 import { appendOrgAudit, Prisma, rawPrisma, withOrgContext } from "@pubcommand/db";
-import { addDays, toDay, todayIn } from "../../../../../modules/editorial/dates";
+import { toDay, todayIn } from "../../../../../modules/editorial/dates";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, type ItemCategory } from "../../../../../modules/editorial/categories";
-import { MAX_RANGE_DAYS, hasSlots, horizonEnd, parseSchedules, scheduledDays, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
+import { anySlots, hasSlots, horizonEnd, parseSchedules, scheduledDays, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
 import { loadCalendarRegistry } from "./registry-links";
 import { pickIssueLinks } from "./registry-links-core";
 import { markSystemWrite } from "./system-write";
 import { requestCalendarSync } from "./sync/connections";
 
 /**
- * The schedule feed ("Add to Calendar" on a publishing schedule): each slot of the schedule, up to its plan-ahead
- * horizon (Indefinite: only the next one), is a real calendar item (calendar_issues) linked to the slot
+ * The schedule feed: every publishing schedule with slots is on the Calendar (there is no switch). Each slot of the
+ * schedule, up to its plan-ahead horizon (Indefinite: a rolling window that never ends, horizonEnd), is a real calendar item (calendar_issues) linked to the slot
  * (schedule_publication_id, schedule_category, schedule_date). Status Planned, the schedule's category, title
  * "<Publication> — <Category>", and the usual writer resolved to the organization's registry guru (guru_id; the
  * writer text only when no guru matches), the same way a person's save resolves it.
@@ -38,20 +38,17 @@ export function feedTitle(publicationName: string, category: ItemCategory): stri
 }
 
 /**
- * The slot dates the schedule wants items on, from today: every send day up to the horizon, or for Indefinite only
- * the first one. Skipped dates, dates filled by an item added by hand, and dates a touched linked item already holds
- * are left out (for Indefinite, a touched item on a slot is the one, so none is wanted).
+ * The slot dates the schedule wants items on, from today: every send day up to the horizon (the plan-ahead weeks, or
+ * for Indefinite its rolling window, which the daily job tops up as each date passes). Skipped dates, dates filled
+ * by an item added by hand, and dates a touched linked item already holds are left out.
  */
 export function wantedDates(input: { schedule: PublishingSchedule; today: string; skipped: Set<string>; filledByHand: Set<string>; touchedOnSlot: Set<string> }): { sendDays: Set<string>; wanted: string[] } {
   const { schedule, today } = input;
-  const rolling = schedule.aheadWeeks === null;
-  const end = rolling ? addDays(today, MAX_RANGE_DAYS) : (horizonEnd(schedule, today) ?? today);
-  const sendDays = scheduledDays(schedule, today, end)
+  const sendDays = scheduledDays(schedule, today, horizonEnd(schedule, today))
     .filter((d) => d.kind === "send")
     .map((d) => d.date);
   const free = sendDays.filter((d) => !input.skipped.has(d) && !input.filledByHand.has(d) && !input.touchedOnSlot.has(d));
-  if (!rolling) return { sendDays: new Set(sendDays), wanted: free };
-  return { sendDays: new Set(sendDays), wanted: input.touchedOnSlot.size ? [] : free.slice(0, 1) };
+  return { sendDays: new Set(sendDays), wanted: free };
 }
 
 type Tx = Prisma.TransactionClient;
@@ -84,7 +81,7 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
 
   for (const category of ITEM_CATEGORIES) {
     const schedule = schedules[category];
-    const on = Boolean(pub.active && !pub.deletedAt && hasSlots(schedule) && schedule.addToCalendar);
+    const on = Boolean(pub.active && !pub.deletedAt && hasSlots(schedule));
     const linked = await tx.calendarIssue.findMany({
       where: { organizationId, schedulePublicationId: pub.id, scheduleCategory: category, deletedAt: null, scheduleDate: { gte: from } },
       select: { id: true, mailDate: true, scheduleDate: true, scheduleTouchedAt: true, title: true, writer: true, guruId: true, publicationCode: true, issueType: true, stat: { select: { id: true } } },
@@ -179,27 +176,27 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
   return counts;
 }
 
-/** The organization's publications the feed looks after: a schedule with Add to Calendar on, or live linked items. */
+/** The organization's publications the feed looks after: a schedule with slots, or live linked items. */
 async function feedPublications(organizationId: string): Promise<string[]> {
   return withOrgContext(rawPrisma(), organizationId, async (tx) => {
     const [scheduled, linked] = await Promise.all([
       tx.calendarPublication.findMany({ where: { organizationId, publishingSchedule: { not: Prisma.DbNull } }, select: { id: true, publishingSchedule: true } }),
       tx.calendarIssue.findMany({ where: { organizationId, deletedAt: null, schedulePublicationId: { not: null } }, select: { schedulePublicationId: true }, distinct: ["schedulePublicationId"] }),
     ]);
-    const on = scheduled.filter((p) => Object.values(parseSchedules(p.publishingSchedule)).some((s) => Boolean(s?.addToCalendar))).map((p) => p.id);
+    const on = scheduled.filter((p) => anySlots(parseSchedules(p.publishingSchedule))).map((p) => p.id);
     return [...new Set([...on, ...linked.map((l) => l.schedulePublicationId!)])];
   });
 }
 
 /**
- * Brings the linked calendar items of these publications (default: every publication of the organization with Add
- * to Calendar on or live linked items) in step with their schedules. One audit entry per publication that changed;
+ * Brings the linked calendar items of these publications (default: every publication of the organization with a
+ * schedule or live linked items) in step with their schedules. One audit entry per publication that changed;
  * asks the synced Outlook/Google calendars to run when anything changed. A publication that fails is logged and
  * skipped; the others still run.
  */
 export async function syncScheduleFeed(
   organizationId: string,
-  options: { publicationIds?: string[]; today?: string; actorId?: string | null; reason?: "job" | "schedule" | "skip" | "item" } = {},
+  options: { publicationIds?: string[]; today?: string; actorId?: string | null; reason?: "job" | "boot" | "schedule" | "skip" | "item" } = {},
 ): Promise<FeedCounts & { publications: number; failed: number }> {
   const today = options.today ?? todayIn();
   const actorId = options.actorId ?? null;
@@ -230,6 +227,27 @@ export async function syncScheduleFeed(
     });
   }
   if (changed(total)) await requestCalendarSync(organizationId).catch(() => 0);
+  return total;
+}
+
+/**
+ * Every active organization's schedules, one after the other (the daily editorial.schedule-feed job, and once on
+ * boot so a deploy shows every schedule on the Calendar at once). Idempotent. One organization failing never stops
+ * the others (each publication is already caught inside).
+ */
+export async function syncScheduleFeedForAll(options: { today?: string; reason?: "job" | "boot" } = {}) {
+  const orgs = await rawPrisma().organization.findMany({ where: { suspendedAt: null }, select: { id: true } });
+  const today = options.today ?? todayIn();
+  const total = { organizations: orgs.length, publications: 0, created: 0, moved: 0, updated: 0, removed: 0, unlinked: 0, failed: 0 };
+  for (const { id } of orgs) {
+    try {
+      const result = await syncScheduleFeed(id, { today, reason: options.reason ?? "job" });
+      for (const k of ["publications", "created", "moved", "updated", "removed", "unlinked", "failed"] as const) total[k] += result[k];
+    } catch (error) {
+      console.warn(`[schedule-feed] organization ${id} skipped`, error);
+      total.failed += 1;
+    }
+  }
   return total;
 }
 

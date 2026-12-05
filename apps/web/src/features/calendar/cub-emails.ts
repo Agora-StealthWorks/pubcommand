@@ -102,7 +102,7 @@ export async function sendRoundStart(input: {
 
   const requestTpl = await loadTemplate(input.organizationId, round.brandId, "cub-request");
   let request: SendStatus = "skipped";
-  if (!requestTpl.enabled) reasons.push("The review request email is turned off in Setup.");
+  if (!requestTpl.enabled) reasons.push("The review request email is turned off in Settings → Calendar → Emails.");
   else {
     const values = cubMergeValues({ promoName: round.promoName, brandName, initiatorName: round.initiatorName, deadline, reviewLink: link.review, instructions: round.instructions });
     const subject = renderMerge(input.subject?.trim() || requestTpl.subject, values);

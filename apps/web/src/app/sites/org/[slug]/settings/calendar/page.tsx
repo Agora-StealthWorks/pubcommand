@@ -18,10 +18,16 @@ import { effectiveStages, mapStagesByName } from "../../../../../../../../../mod
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
 import { HOLIDAY_LABELS, aheadLabel } from "../../../../../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../../../../../modules/editorial/stages";
+import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
+import { TabLink } from "@/components/tab-link";
+import { calendarPage } from "@/features/calendar/context";
+import { needsLinkingCount } from "@/features/calendar/needs-linking";
+import { CalendarSetupSectionView } from "@/features/calendar/setup-section";
+import { CALENDAR_SETUP_SECTIONS, isCalendarSetupSection, type CalendarSetupSection } from "@/features/calendar/setup-sections";
 
 export const metadata = { title: "Calendar settings" };
 
-type Query = { brand?: string; edit?: string; at?: string; cat?: string; error?: string; notice?: string; mapping?: string };
+type Query = { brand?: string; edit?: string; at?: string; cat?: string; error?: string; notice?: string; mapping?: string; section?: string };
 
 const box = "rounded-xl border border-line bg-white";
 const check = "h-4 w-4";
@@ -30,12 +36,49 @@ const check = "h-4 w-4";
  * Settings → Calendar: promo project stages and the copy platform email, for the organization default or one brand
  * (a brand without its own uses the default). Publishing schedules belong to publications, so that section is per brand
  * only: it lists the brand's publications and edits each schedule on its Publication Setup record.
+ *
+ * Sub-tabs (`?section=`) hold the Calendar's setup, moved here from the old Calendar Setup tab: publications and
+ * channels, needs linking, field options, emails and trash. Those work on the brand the person is in, need Calendar
+ * settings (canCalendarSettings) to open, and Calendar write access to change anything.
  */
 export default async function CalendarSettingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
   const { slug } = await params;
   const query = await searchParams;
   const viewer = await calendarSettingsContext(slug);
   if (!viewer) return <Denied title="Only an admin can change Calendar settings" />;
+  // The setup sub-tabs need Calendar settings and the Calendar itself (they work on the current brand).
+  const cal = viewer.canStages ? await calendarPage(slug) : null;
+  const linkCount = cal ? await needsLinkingCount(cal.resolved.id, cal.brand.id) : 0;
+  const section: CalendarSetupSection | null = cal && isCalendarSetupSection(query.section) && (query.section !== "emails" || CUB_COLLECTOR_ENABLED) ? query.section : null;
+  const subTabs = cal ? (
+    <nav className="flex flex-wrap gap-1" aria-label="Calendar settings pages">
+      {[["", "Schedules and stages"] as const, ...CALENDAR_SETUP_SECTIONS]
+        .filter(([key]) => (key !== "emails" || CUB_COLLECTOR_ENABLED) && (key !== "links" || linkCount > 0 || section === "links"))
+        .map(([key, label]) => (
+          <TabLink
+            key={key || "main"}
+            href={key ? `/settings/calendar?section=${key}` : "/settings/calendar"}
+            exact
+            query={{ section: key || null }}
+            className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium"
+            activeClassName="bg-accent text-white"
+            inactiveClassName="border border-line bg-white hover:bg-canvas"
+          >
+            {key === "links" ? `${label} (${linkCount})` : label}
+          </TabLink>
+        ))}
+    </nav>
+  ) : null;
+  if (cal && section) {
+    return (
+      <div className="min-w-0 max-w-5xl space-y-5">
+        <PageHeader title="Calendar" description={`Calendar setup for ${cal.brand.name}, the brand you are working in. Switch brands at the top of the app to set up another.`} />
+        {subTabs}
+        <Flash error={query.error} notice={query.notice} />
+        <CalendarSetupSectionView ctx={cal} section={section} />
+      </div>
+    );
+  }
   const target = settingsBrand(viewer, query.brand);
   const [stageRows, template, projectCounts, schedules, restrictions] = await Promise.all([
     loadStageRows(viewer.organizationId),
@@ -57,6 +100,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
   return (
     <div className="min-w-0 max-w-5xl space-y-5">
       <PageHeader title="Calendar" description="Promo project stages, the copy platform email, publishing schedules and content restrictions, for the whole organization or one brand." />
+      {subTabs}
       {/* Publishing schedule messages show in their section or row (`at`), not up here. */}
       {query.at ? null : <Flash error={query.error} notice={query.notice} />}
 
@@ -302,7 +346,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
             <h2 id="schedules-heading" className="font-semibold">
               Publishing schedules <span className="ml-1 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{target.name}</span>
             </h2>
-            <p className="mt-1 text-sm text-muted">How often each publication sends. The Editorial planner uses these to show the issues that still need to be planned.</p>
+            <p className="mt-1 text-sm text-muted">How often each publication sends. Their slots go on the Calendar and show in the Editorial Calendar, where the ones still to plan are filled in.</p>
           </div>
           {query.at === "schedules" ? (
             <div className="px-4 pt-4">

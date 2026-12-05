@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { calendarAction, field, UUID, withMessage, type CalendarCtx } from "./context";
 import { ignoreUnknownCode, keepAsTyped, linkEventHost, linkIssuePublication, linkIssueWriter } from "./needs-linking";
 import type { CalendarScope } from "./records";
+import { calendarSetupHref } from "./setup-sections";
 
-const BACK = "/editorial/setup?tab=links";
+const BACK = calendarSetupHref("links");
 
 function scopeOf(ctx: CalendarCtx): CalendarScope {
   return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId };

@@ -36,19 +36,18 @@ Tip: the more you fill in (audience, positioning, prices), the better the AI in 
 
 ## Set its publishing schedule
 
-The publishing schedule says how often the publication sends. The Calendar's **Planner** uses it to show the issues that still need to be planned, and websites show its frequency ("Weekdays", "Weekly"…).
+The publishing schedule says how often the publication sends. Every send day goes on the Calendar as a planned item, the Calendar's **Editorial Calendar** shows which still need planning, and websites show its frequency ("Weekdays", "Weekly"…).
 
 1. Open the publication and find the **Publishing schedule** card. Click **Set a schedule** (or **Edit**).
 2. Under **How often**, pick **Every day** (weekends included), **Daily on weekdays**, **Weekly** (then click the days), **Every other week** (click the days and pick the **First week starting**; empty means this week), **Monthly** (for example "the 2nd Wednesday" or "day 15") or **Custom** (type the dates).
 3. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
-4. Set the **Send time**, how many weeks to **Plan this far ahead** (or tick **Indefinite (always the next one)** to always have just the next one waiting), and the **Usual writer** (they are filled in when someone plans an issue).
-5. Tick **Add to Calendar** if you want each one added to the Calendar as a planned item (it follows the schedule until someone edits it).
-6. Check **Next issues** on the right, then click **Save schedule**.
-   *You'll see:* the schedule on the publication's page, and its open slots in Calendar → Planner.
+4. Set the **Send time**, how many weeks to **Plan this far ahead** (or tick **Indefinite** to keep it going with no end: the Calendar always has the next 2 weeks of a daily letter, 6 weeks of a weekly one, 3 months of a monthly one), and the **Usual writer** (they are filled in when someone plans an issue).
+5. Check **Next issues** on the right, then click **Save schedule**.
+   *You'll see:* the schedule on the publication's page, each send day on the Calendar as a planned item (it follows the schedule until someone edits it), and the slots in Calendar → Editorial Calendar.
 
 Tip: the schedule page has three parts: **Issue**, **Update** and **Livestream**. Set an Update or Livestream schedule if the publication also sends updates or holds livestreams on set days; each part saves on its own, and the frequency websites show comes from the Issue part.
 
-Tip: a publication that sends only when there is something to send (alerts) can stay on **No schedule**: the Planner shows no slots for it.
+Tip: a publication that sends only when there is something to send (alerts) can stay on **No schedule**: the Editorial Calendar shows no slots for it.
 
 Tip: to see and change every publication's schedule for a brand in one list, use **Settings → Calendar → Publishing schedules**. It is the same schedule.
 

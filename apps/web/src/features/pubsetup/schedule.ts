@@ -64,30 +64,20 @@ export async function savePublicationSchedule(
       where: { id: pub.id, organizationId: scope.organizationId },
       data: { publishingSchedule: json ? (JSON.parse(JSON.stringify(json)) as Prisma.InputJsonValue) : Prisma.DbNull, scheduleWriterId, frequency, updatedById: scope.actorId },
     });
-    const feedOn = (s: typeof all) => Object.values(s).some((x) => Boolean(x?.addToCalendar));
-    return { keep, wasOnCalendar: Boolean(before[category]?.addToCalendar), feed: feedOn(before) || feedOn(all) };
+    return { keep };
   });
   if (!saved) return { ok: false, error: "That publication no longer exists.", notFound: true };
-  const { keep, wasOnCalendar, feed } = saved;
-  const onCalendar = keep && schedule.addToCalendar;
+  const { keep } = saved;
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "pubsetup.publication.schedule_updated",
     targetType: "calendar_publication",
     targetId: pub.id,
-    metadata: { category, kind: keep ? schedule.kind : "none", holidays: schedule.holidays, aheadWeeks: schedule.aheadWeeks, writer: Boolean(scheduleWriterId), addToCalendar: onCalendar },
+    metadata: { category, kind: keep ? schedule.kind : "none", holidays: schedule.holidays, aheadWeeks: schedule.aheadWeeks, writer: Boolean(scheduleWriterId) },
   });
-  if (onCalendar !== wasOnCalendar) {
-    await appendOrgAudit(scope.organizationId, {
-      actorId: scope.actorId,
-      action: onCalendar ? "pubsetup.publication.schedule_calendar_on" : "pubsetup.publication.schedule_calendar_off",
-      targetType: "calendar_publication",
-      targetId: pub.id,
-      metadata: { category },
-    });
-  }
-  // "Add to Calendar": the linked calendar items follow the schedule now (created, moved, updated or removed).
-  if (feed) await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [pub.id], actorId: scope.actorId, reason: "schedule" });
+  // Every schedule is on the Calendar: the linked calendar items follow the schedule now (created, moved, updated or
+  // removed; a schedule removed takes its untouched items with it).
+  await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [pub.id], actorId: scope.actorId, reason: "schedule" });
   scheduleRefresh(scope, [pub.id], await linkedEditorIds(scope.organizationId, pub.id));
   const summary = scheduleSummary(schedule);
   return { ok: true, category, summary: category === "issue" ? summary : `${ITEM_CATEGORY_LABELS[category]} · ${hasSlots(schedule) ? summary : "Not scheduled"}` };

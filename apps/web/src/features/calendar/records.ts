@@ -237,7 +237,7 @@ async function publicationRecord(scope: CalendarScope, code: string): Promise<{ 
   return tenantDb(scope.organizationId).calendarPublication.findFirst({ where: { brandId: scope.brandId, code }, select: { id: true } });
 }
 
-const NO_PUBLICATION = "Pick a publication. Add publications under Setup.";
+const NO_PUBLICATION = "Pick a publication. Add publications in Publication Setup.";
 
 /**
  * The issue's guru and list, from the brand's own registry records: the guru picker (or a typed writer naming one
@@ -345,7 +345,7 @@ export async function deleteIssueRecord(scope: CalendarScope, issue: IssueRow): 
   // updatedById: who removed it (a schedule-linked item's removal records a skip by that person).
   await tenantDb(scope.organizationId).calendarIssue.updateMany({ where: { id: issue.id }, data: { deletedAt: new Date(), updatedById: scope.actorId } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.deleted", targetType: "calendar_issue", targetId: issue.id });
-  // Add to Calendar: the removal skipped its slot; an Indefinite schedule's next item comes in now.
+  // Schedule feed: the removal skipped its slot, so it is not created again.
   if (issue.schedulePublicationId) await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [issue.schedulePublicationId], actorId: scope.actorId, reason: "item" });
   syncCalendarsSoon(scope.organizationId, scope.actorId);
 }

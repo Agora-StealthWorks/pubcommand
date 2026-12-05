@@ -7,7 +7,7 @@
  * mailing data and show to people who can open Reporting.
  */
 
-/** CUB Collector: /editorial/cub*, public /p/cub/* pages, Setup → Emails. Job: editorialCubEmails. */
+/** CUB Collector: /editorial/cub*, public /p/cub/* pages, Settings → Calendar → Emails. Job: editorialCubEmails. */
 export const CUB_COLLECTOR_ENABLED = false;
 
 /** Promo drafts (step 4, shipped): Settings → Calendar shows "Analyze the newest draft automatically" per stage. */

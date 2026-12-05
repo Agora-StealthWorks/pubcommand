@@ -8,14 +8,13 @@
  * slots on a day are filled only by that day's items of the same category, in order; items beyond the slots
  * show as extra entries; slots left over show as open ("unplanned").
  *
- * A schedule planned "Indefinite (always the next one)" (aheadWeeks null) is rolling: it shows only one open slot,
- * the first one from today that is not filled or skipped. Once that one is over (filled, skipped or its date has
- * passed) the next one shows. Nothing is stored; `ahead` carries the items and skips from today on, so the next
- * slot is the same whichever week is shown.
+ * A schedule planned "Indefinite" (aheadWeeks null) is a rolling window that never ends: its slots show like any
+ * other schedule's, up to its window (ROLLING_WINDOW in schedule.ts, e.g. two weeks for a daily letter); slots past
+ * the window show as beyond the horizon, the same as past the plan-ahead weeks.
  */
 import { addDays, mondayOf } from "./dates";
 import { ITEM_CATEGORIES, type ItemCategory } from "./categories";
-import { MAX_RANGE_DAYS, hasSlots, horizonEnd, nextSendDays, scheduledDays, type HolidayOf, type PublishingSchedules, type ScheduledDay } from "./schedule";
+import { hasSlots, horizonEnd, nextSendDays, scheduledDays, type HolidayOf, type PublishingSchedules, type ScheduledDay } from "./schedule";
 import { marketHoliday } from "@pubcommand/market/holidays";
 
 export type SlotStatus = "unplanned" | "assigned" | "ready" | "published";
@@ -101,11 +100,6 @@ export function buildPlanner(input: {
   to: string;
   today: string;
   holidayOf?: HolidayOf;
-  /**
-   * For Indefinite schedules: items and skips from today to today + MAX_RANGE_DAYS (any range), so the one open
-   * slot is found the same way whatever week is shown. Items in `issues` count too.
-   */
-  ahead?: { issues: readonly Pick<PlannerIssue, "id" | "publicationCode" | "mailDate" | "category">[]; skips: readonly Pick<PlannerSkip, "publicationId" | "category" | "date">[] };
 }): Planner {
   const holidayOf = input.holidayOf ?? marketHoliday;
   const days: string[] = [];
@@ -126,26 +120,6 @@ export function buildPlanner(input: {
     issuesByKey.set(key, [...(issuesByKey.get(key) ?? []), issue]);
   }
   const skipByKey = new Map(input.skips.map((s) => [`${s.publicationId}|${s.date}|${s.category}`, s]));
-  // Indefinite schedules: every known item id per publication code|day|category, and skipped publication id|day|category.
-  const knownItems = new Map<string, Set<string>>();
-  for (const i of [...input.issues, ...(input.ahead?.issues ?? [])]) {
-    const key = `${i.publicationCode}|${i.mailDate}|${i.category}`;
-    knownItems.set(key, (knownItems.get(key) ?? new Set()).add(i.id));
-  }
-  const knownSkips = new Set([...input.skips, ...(input.ahead?.skips ?? [])].map((s) => `${s.publicationId}|${s.date}|${s.category}`));
-  /** The one open slot of an Indefinite schedule: the first send day from today that is neither filled nor skipped. */
-  const nextOpenOf = (publication: PlannerPublication, category: ItemCategory, schedule: NonNullable<PublishingSchedules[ItemCategory]>): string | null => {
-    const slots = new Map<string, number>();
-    for (const d of scheduledDays(schedule, input.today, addDays(input.today, MAX_RANGE_DAYS), holidayOf)) {
-      if (d.kind === "send") slots.set(d.date, (slots.get(d.date) ?? 0) + 1);
-    }
-    for (const [day, n] of [...slots].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-      if (knownSkips.has(`${publication.id}|${day}|${category}`)) continue;
-      if ((knownItems.get(`${publication.code}|${day}|${category}`)?.size ?? 0) >= n) continue;
-      return day;
-    }
-    return null;
-  };
 
   const rows: PlannerRow[] = [];
   for (const publication of input.publications) {
@@ -157,10 +131,7 @@ export function buildPlanner(input: {
       for (const d of scheduled) {
         if (d.kind === "send") slotsOn.set(d.date, [...(slotsOn.get(d.date) ?? []), d.movedFrom ? { movedFrom: d.movedFrom } : {}]);
       }
-      // Indefinite: only the next open slot shows (rolling, never ends).
-      const rolling = Boolean(schedule && schedule.aheadWeeks === null);
-      const nextOpen = schedule && rolling ? nextOpenOf(publication, category, schedule) : null;
-      return { category, schedule, scheduled, slotsOn, rolling, nextOpen, horizon: (schedule ? horizonEnd(schedule, input.today) : null) ?? input.to };
+      return { category, schedule, scheduled, slotsOn, horizon: schedule ? horizonEnd(schedule, input.today) : input.to };
     });
     const cells: Record<string, PlannerEntry[]> = {};
     const add = (day: string, entry: PlannerEntry) => {
@@ -168,9 +139,7 @@ export function buildPlanner(input: {
     };
     const soon: string[] = [];
     for (const day of days) {
-      for (const { category, scheduled, slotsOn, horizon, rolling, nextOpen } of plans) {
-        // A rolling schedule shows nothing past its one open slot (and no open slots that are over).
-        if (rolling && (nextOpen === null || day > nextOpen) && !issuesByKey.has(`${publication.code}|${day}|${category}`) && !skipByKey.has(`${publication.id}|${day}|${category}`)) continue;
+      for (const { category, scheduled, slotsOn, horizon } of plans) {
         const slots = slotsOn.get(day) ?? [];
         const issues = issuesByKey.get(`${publication.code}|${day}|${category}`) ?? [];
         const skip = skipByKey.get(`${publication.id}|${day}|${category}`);
@@ -188,7 +157,7 @@ export function buildPlanner(input: {
           add(day, { kind: "skipped", skip });
           counts.skipped += open.length;
         } else {
-          for (const slot of rolling ? open.filter(() => day === nextOpen).slice(0, 1) : open) {
+          for (const slot of open) {
             const past = day < input.today;
             const beyondHorizon = day > horizon;
             add(day, { kind: "open", category, past, beyondHorizon, ...(slot.movedFrom ? { movedFrom: slot.movedFrom } : {}) });
@@ -205,11 +174,11 @@ export function buildPlanner(input: {
     const scheduledAny = plans.some((p) => p.schedule);
     const showsAny = Object.keys(cells).length > 0;
     if (!scheduledAny && !showsAny) continue;
-    const anySend = plans.some((p) => (p.rolling ? p.nextOpen !== null && p.nextOpen >= input.from && p.nextOpen <= input.to : p.scheduled.some((d) => d.kind === "send")));
+    const anySend = plans.some((p) => p.scheduled.some((d) => d.kind === "send"));
     const next = anySend
       ? null
       : (plans
-          .map((p) => (p.rolling ? (p.nextOpen && p.nextOpen > input.to ? p.nextOpen : null) : p.schedule ? (nextSendDays(p.schedule, addDays(input.to, 1), 1, holidayOf)[0] ?? null) : null))
+          .map((p) => (p.schedule ? (nextSendDays(p.schedule, addDays(input.to, 1), 1, holidayOf)[0] ?? null) : null))
           .filter((d): d is string => Boolean(d))
           .sort()[0] ?? null);
     rows.push({ publication, cells, nextDate: next });

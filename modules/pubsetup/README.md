@@ -65,8 +65,8 @@ Livestreams). The Schedule page has three collapsible parts, Issue / Update / Li
 stay closed (one line, "Not scheduled" or the schedule) until opened, so a publication that only sends issues looks
 as before. Each part has the editor (how often, which days, holiday rule, send time, plan-ahead weeks, start/end,
 notes; the usual writer only in the Issue part) with a live preview of the next four, and its own Save, which changes
-only that part. "Not scheduled" on an Update or Livestream removes it. The Calendar's Planner turns them into slots
-per category (`modules/editorial/README.md` → Planner).
+only that part. "Not scheduled" on an Update or Livestream removes it. Every schedule's slots go on the Calendar as planned items, and the Calendar's Editorial Calendar (the planner) shows
+them per category (`modules/editorial/README.md` → Editorial Calendar).
 The same editor and save (`savePublicationSchedule`) also run from Settings → Calendar → Publishing schedules, which
 lists a brand's publications and their schedules for people with Calendar settings; it edits this same record.
 

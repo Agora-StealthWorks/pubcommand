@@ -22,6 +22,9 @@ import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 
 type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; restr?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
 
+/** Calendar item types the week strip shows next to events. */
+const STRIP_TYPES = new Set(["livestream", "promo_launch"]);
+
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
 export default async function RunningListPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
@@ -45,7 +48,9 @@ export default async function RunningListPage({ params, searchParams }: { params
     loadOptions(ctx.resolved.id, ctx.brand.id),
     liveRestrictionList(ctx.resolved.id, ctx.brand.id),
   ]);
-  const strip = weekStrip(weekRange.events, today, offset);
+  // The strip shows live events only: events, livestreams (live fulfillment) and promo launches (sales events).
+  // Issues and updates are editorial: they live in Upcoming editorial and the Editorial Calendar.
+  const strip = weekStrip(weekRange.events, today, offset, weekRange.issues.filter((i) => STRIP_TYPES.has(i.issueType ?? "")));
   const eventStages = options["event.stage"];
   const eventTypes = [...new Set([...options["event.type"], ...range.events.map((e) => e.eventType).filter((t): t is string => Boolean(t))])];
   const kind = query.kind === "event" || query.kind === "issue" ? query.kind : "all";
@@ -99,7 +104,7 @@ export default async function RunningListPage({ params, searchParams }: { params
       <Flash error={query.error} notice={query.notice} />
       <h2 className="text-xl font-semibold tracking-tight">{upcoming ? "Upcoming / Active Events" : "All dates"}</h2>
 
-      <WeekStrip strip={strip} offset={offset} hrefFor={weekHref} canWrite={ctx.canWrite} currentBrandId={ctx.brand.id} />
+      <WeekStrip strip={strip} offset={offset} hrefFor={weekHref} canWrite={ctx.canWrite} currentBrandId={ctx.brand.id} pubColors={pubColor} />
 
       {ctx.canWrite ? (
         <details className="group">
@@ -109,25 +114,22 @@ export default async function RunningListPage({ params, searchParams }: { params
           <form action={quickAddAction} className="mt-2 grid gap-2 rounded-xl border border-line bg-white p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] sm:items-center">
             <select name="kind" aria-label="What to add" className="pc-control" defaultValue="event">
               <option value="event">Event</option>
-              <option value="issue">Issue</option>
-              <option value="update">Update</option>
-              <option value="livestream">Livestream</option>
               <option value="promo_launch">Promo Launch</option>
             </select>
             <Input name="title" placeholder="Name or title" aria-label="Name or title" maxLength={200} required />
             <input type="date" name="date" aria-label="Date" className="pc-control" defaultValue={today} />
-            <select name="publicationCode" aria-label="Publication (issues only)" className="pc-control" defaultValue={activePubs[0]?.code ?? ""}>
+            <select name="publicationCode" aria-label="Publication (promo launches only)" className="pc-control" defaultValue={activePubs[0]?.code ?? ""}>
               {activePubs.length === 0 ? <option value="">No publications yet</option> : null}
               {activePubs.map((p) => (
                 <option key={p.id} value={p.code}>
-                  {p.code} (issues)
+                  {p.code} (promo launch)
                 </option>
               ))}
             </select>
             <Button type="submit">Add</Button>
             {restrictions.length ? (
               <div className="flex flex-wrap items-center gap-2 sm:col-span-5">
-                <span className="text-sm text-muted">Content restriction (not for events):</span>
+                <span className="text-sm text-muted">Content restriction (promo launches only):</span>
                 <RestrictionPicker restrictions={restrictions} compact />
               </div>
             ) : null}
@@ -309,7 +311,7 @@ export default async function RunningListPage({ params, searchParams }: { params
         })}
         {items.length === 0 ? (
           <li className="rounded-xl border border-line bg-white px-4 py-8 text-center text-sm text-muted">
-            {publications.length === 0 ? "Start under Setup: add your publications, then add events and issues." : "Nothing matches these filters."}
+            {publications.length === 0 ? "Start in Settings → Publication Setup: add your publications, then add events and issues." : "Nothing matches these filters."}
           </li>
         ) : null}
       </ul>

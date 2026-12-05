@@ -32,12 +32,12 @@ export function IssueForm({
           <Input name="title" required maxLength={200} defaultValue={i?.title ?? ""} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <IssuePublicationSelect publications={pubs.map((p) => ({ id: p.id, code: p.code, label: setupPublicationLabel(p) }))} emptyLabel="Add a publication under Setup" />
+          <IssuePublicationSelect publications={pubs.map((p) => ({ id: p.id, code: p.code, label: setupPublicationLabel(p) }))} emptyLabel="Add a publication in Publication Setup" />
           <Field label="Mail date">
             <input type="date" name="mailDate" className="pc-control w-full" defaultValue={loaded?.mailDate ?? defaults?.mailDate ?? ""} />
           </Field>
           <OptionSelect name="status" label="Status" options={extras.options["issue.status"]} value={i?.status ?? (extras.options["issue.status"].includes("Planned") ? "Planned" : undefined)} />
-          <Field label="Type" hint="Issues, updates and livestreams fill the matching slot in the Planner.">
+          <Field label="Type" hint="Issues, updates and livestreams fill the matching slot in the Editorial Calendar.">
             <select name="issueType" className="pc-control w-full" defaultValue={itemTypeOf(i?.issueType ?? defaults?.issueType)}>
               {ITEM_TYPES.map((c) => (
                 <option key={c} value={c}>

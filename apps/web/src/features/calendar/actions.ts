@@ -31,6 +31,7 @@ import {
 } from "./records";
 import { sendStatsAccess } from "./send-stats-access";
 import { runWhatsWorking, WINDOW_DAYS } from "./whats-working";
+import { calendarSetupHref } from "./setup-sections";
 
 function day(formData: FormData, key: string): string | null {
   const value = field(formData, key, 10);
@@ -55,12 +56,14 @@ export async function quickAddAction(formData: FormData) {
   const date = day(formData, "date");
   if (!title) redirect(withMessage("/editorial", "error", "Type a name first."));
   const db = tenantDb(ctx.resolved.id);
-  // An issue, update, livestream or promo launch: one calendar item of that type, with any content restrictions ticked.
+  // A promo launch: one calendar item of that type, with any content restrictions ticked. Issues, updates and
+  // livestreams are planned in the Editorial Calendar (the planner), not added here.
   const category = parseItemType(kind);
+  if (category && category !== "promo_launch") redirect(withMessage("/editorial/planner", "error", "Plan issues, updates and livestreams here, in the Editorial Calendar."));
   if (category) {
     const code = field(formData, "publicationCode", 40);
     const pub = await db.calendarPublication.findFirst({ where: { brandId: ctx.brand.id, code } });
-    if (!pub) redirect(withMessage("/editorial", "error", `Pick a publication for the ${ITEM_TYPE_NOUNS[category]} (add one under Setup).`));
+    if (!pub) redirect(withMessage("/editorial", "error", `Pick a publication for the ${ITEM_TYPE_NOUNS[category]} (add one in Publication Setup).`));
     const picked = resolveRestrictions(formData.getAll("restrictionIds").map(String), await loadRestrictions(ctx.resolved.id, ctx.brand.id));
     if (picked.unknown.length) redirect(withMessage("/editorial", "error", "That content restriction is no longer in the list. Reload the page and pick again."));
     // The item and its content restrictions save together.
@@ -110,7 +113,7 @@ export async function deleteEventAction(formData: FormData) {
   const ctx = await calendarAction("editorial.write");
   const event = await ownEvent(ctx, field(formData, "eventId", 40));
   const count = await deleteEventRecord(scopeOf(ctx), event, field(formData, "scope", 20));
-  redirect(withMessage("/editorial", "notice", `${count > 1 ? `${count} occurrences` : "Event"} moved to the trash. Restore from Setup → Trash.`));
+  redirect(withMessage("/editorial", "notice", `${count > 1 ? `${count} occurrences` : "Event"} moved to the trash. Restore from Settings → Calendar → Trash.`));
 }
 
 export async function createIssueAction(formData: FormData) {
@@ -139,35 +142,35 @@ export async function deleteIssueAction(formData: FormData) {
   const ctx = await calendarAction("editorial.write");
   const issue = await ownIssue(ctx, field(formData, "issueId", 40));
   await deleteIssueRecord(scopeOf(ctx), issue);
-  redirect(withMessage("/editorial", "notice", "Issue moved to the trash. Restore it from Setup → Trash."));
+  redirect(withMessage("/editorial", "notice", "Issue moved to the trash. Restore it from Settings → Calendar → Trash."));
 }
 
 // Publications are owned by Publication Setup now (features/pubsetup/actions.ts):
 // the calendar no longer creates, edits or deletes them.
 
 export async function saveChannelAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", "/editorial/setup");
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("publications"));
   const name = field(formData, "name", 80);
   const color = field(formData, "color", 7);
-  if (!name) redirect(withMessage("/editorial/setup", "error", "Name the channel."));
+  if (!name) redirect(withMessage(calendarSetupHref("publications"), "error", "Name the channel."));
   const db = tenantDb(ctx.resolved.id);
-  if (await db.calendarChannel.findFirst({ where: { brandId: ctx.brand.id, name } })) redirect(withMessage("/editorial/setup", "error", `${name} already exists.`));
+  if (await db.calendarChannel.findFirst({ where: { brandId: ctx.brand.id, name } })) redirect(withMessage(calendarSetupHref("publications"), "error", `${name} already exists.`));
   const created = await db.calendarChannel.create({
     data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, name, color: isHexColor(color) ? color : "#27455c" },
     select: { id: true },
   });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.channel.created", targetType: "calendar_channel", targetId: created.id });
-  redirect(withMessage("/editorial/setup", "notice", `${name} added.`));
+  redirect(withMessage(calendarSetupHref("publications"), "notice", `${name} added.`));
 }
 
 export async function deleteChannelAction(formData: FormData) {
   await assertAgentMay("delete", "editorial");
-  const ctx = await calendarAction("editorial.write", "/editorial/setup");
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("publications"));
   const id = field(formData, "channelId", 40);
-  if (!UUID.test(id)) redirect("/editorial/setup");
+  if (!UUID.test(id)) redirect(calendarSetupHref("publications"));
   await tenantDb(ctx.resolved.id).calendarChannel.deleteMany({ where: { id, brandId: ctx.brand.id } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.channel.deleted", targetType: "calendar_channel", targetId: id });
-  redirect(withMessage("/editorial/setup", "notice", "Channel removed. Events keep the name they had."));
+  redirect(withMessage(calendarSetupHref("publications"), "notice", "Channel removed. Events keep the name they had."));
 }
 
 export type AssistState = { status: "idle" | "ok" | "unavailable" | "failed" | "todo"; text?: string; reason?: string };

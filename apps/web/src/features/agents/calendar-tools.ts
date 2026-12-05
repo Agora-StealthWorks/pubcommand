@@ -238,7 +238,7 @@ function registryPublication(t: Target, registry: CalendarRegistry, value: unkno
 /**
  * A registry guru of the organization by id, name or alias. Unknown names are refused. A name that matches several
  * gurus is never guessed: it returns null, the caller keeps it as typed text (a guest host or the writer), which puts
- * it on Setup → Needs linking, and a note tells the agent so.
+ * it on Settings → Calendar → Needs linking, and a note tells the agent so.
  */
 function registryGuru(t: Target, registry: CalendarRegistry, value: unknown, notes: string[]): string | null {
   const wanted = typeof value === "string" ? value.trim() : "";
@@ -248,7 +248,7 @@ function registryGuru(t: Target, registry: CalendarRegistry, value: unknown, not
   const m = matchGuru(registry.gurus, wanted);
   if (m.kind === "linked") return m.guru.id;
   if (m.kind === "ambiguous") {
-    notes.push(`"${wanted}" matches more than one guru (${m.gurus.map((g) => `${g.name} ${g.id}`).join(", ")}), so it was not guessed: it was kept as typed and is on Calendar Setup → Needs linking. Send the guru's id to link it.`);
+    notes.push(`"${wanted}" matches more than one guru (${m.gurus.map((g) => `${g.name} ${g.id}`).join(", ")}), so it was not guessed: it was kept as typed and is on Settings → Calendar → Needs linking. Send the guru's id to link it.`);
     return null;
   }
   throw new ToolError(`No guru "${wanted}" in ${t.organizationName}. Gurus are never made up here: use a guest host (hosts) or writer for someone who is not one. ${registryHelp}`);
@@ -358,7 +358,7 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     status: i.status,
     issueType: i.issueType,
     restrictions: list.filter((r) => loaded.restrictionIds.includes(r.id)).sort((a, b) => a.sortOrder - b.sortOrder).map((r) => ({ id: r.id, name: r.name, ...(r.deletedAt ? { removed: true } : {}) })),
-    // Put on the Calendar by a publishing schedule (Add to Calendar): its slot, and whether a person has changed it
+    // Put on the Calendar by a publishing schedule (the schedule feed): its slot, and whether a person has changed it
     // (then the schedule never moves or removes it). offSchedule: changed by a person, no longer on its schedule.
     schedule: i.schedulePublicationId
       ? { publicationId: i.schedulePublicationId, category: i.scheduleCategory, date: i.scheduleDate?.toISOString().slice(0, 10) ?? null, editedByPerson: Boolean(i.scheduleTouchedAt) }
@@ -535,7 +535,7 @@ const fieldsArg = {
   fields: {
     type: "object",
     description:
-      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title. Events: publication (a registry publication: id, pub code or name), gurus (host gurus: registry ids or names; the whole list), hosts (guest hosts who are not gurus). Issues: restrictions (content restrictions by name or id from calendar_options; the whole list, [] clears; unknown names are refused), guru (a registry guru id or name), writer (only for a writer who is not a guru), list (a registry list of the issue's publication: id or name; a list of another publication is refused, and changing the publication clears the old list). Registry names must be your organization's own records (calendar_options → registry); unknown names are refused, and a name that matches several gurus is kept as typed (on Setup → Needs linking) rather than guessed. Promos: publication is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
+      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title. Events: publication (a registry publication: id, pub code or name), gurus (host gurus: registry ids or names; the whole list), hosts (guest hosts who are not gurus). Issues: restrictions (content restrictions by name or id from calendar_options; the whole list, [] clears; unknown names are refused), guru (a registry guru id or name), writer (only for a writer who is not a guru), list (a registry list of the issue's publication: id or name; a list of another publication is refused, and changing the publication clears the old list). Registry names must be your organization's own records (calendar_options → registry); unknown names are refused, and a name that matches several gurus is kept as typed (on Settings → Calendar → Needs linking) rather than guessed. Promos: publication is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
   },
 };
 const seriesScopeArg = {
@@ -598,7 +598,7 @@ export const CALENDAR_TOOLS: Tool[] = [
             "An event's dates must be in order: marketingStart ≤ eventDate ≤ eventEnd ≤ marketingEnd. A repeating event (repeat) needs an eventDate.",
             "An issue's publicationCode must be one of the brand's publications. Its list must be a list of that publication (registry.lists[].publicationId); changing the publication clears the old list.",
             "gurus (promos) are gurus linked to the promo's publication; gurus and guru on events and issues are registry gurus (registry.gurus).",
-            "A typed guest host or writer that names one of your gurus is linked to that guru. Other typed names stay as text and show on Setup → Needs linking. A guru name that matches several gurus is never guessed: it stays as text there too (send the id to link it).",
+            "A typed guest host or writer that names one of your gurus is linked to that guru. Other typed names stay as text and show on Settings → Calendar → Needs linking. A guru name that matches several gurus is never guessed: it stays as text there too (send the id to link it).",
             "A promo is a promo project. A new one starts as a draft promo in the first stage (Idea) unless stage says otherwise. Stages are set in Settings → Calendar.",
             "A promo project past the Idea stage with a launch or targeted date gets one launch event on the calendar automatically.",
             "Deleted events and issues go to the trash (calendar_trash, calendar_restore). A deleted promo project cannot be restored here.",
@@ -827,7 +827,7 @@ export const CALENDAR_TOOLS: Tool[] = [
   {
     name: "calendar_restore",
     title: "Restore from the calendar's trash",
-    description: "Bring back a deleted event, issue or repeating series (with the occurrences trashed with it), as Setup → Trash → Restore does.",
+    description: "Bring back a deleted event, issue or repeating series (with the occurrences trashed with it), as Settings → Calendar → Trash → Restore does.",
     inputSchema: { type: "object", properties: { ...where, kind: { type: "string", enum: ["event", "issue", "series"] }, id: { type: "string" } }, required: ["kind", "id"], additionalProperties: false },
     effect: "delete",
     permission: "editorial.write",

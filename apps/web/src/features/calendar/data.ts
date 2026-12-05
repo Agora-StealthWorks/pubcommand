@@ -83,7 +83,7 @@ export type IssueListRow = {
   issueType: string | null;
   subjectLines: string[];
   writer: string | null;
-  /** Put on the Calendar by its publishing schedule ("Add to Calendar"; calendar_issues.schedule_*). */
+  /** Put on the Calendar by its publishing schedule (the schedule feed; calendar_issues.schedule_*). */
   fromSchedule: boolean;
   /** A touched item that is no longer on its schedule ("No longer on the schedule"). */
   offSchedule: boolean;

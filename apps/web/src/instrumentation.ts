@@ -30,5 +30,11 @@ export async function register() {
     // old calendar promo Brain notes of draft promos are retired. Never blocks boot.
     const { ensurePromoProjectsSwitchedOver } = await import("./features/promo-projects/switch-over");
     void ensurePromoProjectsSwitchedOver().catch((error: unknown) => console.warn("[promo-projects] switch-over check failed", error));
+    // Every publishing schedule on the Calendar now, not at the next 04:23 job (idempotent; runs per publication are
+    // serialized by an advisory lock, so two instances booting together never double an item). Never blocks boot.
+    const { syncScheduleFeedForAll } = await import("./features/calendar/schedule-feed");
+    void syncScheduleFeedForAll({ reason: "boot" })
+      .then((total) => console.log("[schedule-feed] boot run", total))
+      .catch((error: unknown) => console.warn("[schedule-feed] boot run failed", error));
   }
 }

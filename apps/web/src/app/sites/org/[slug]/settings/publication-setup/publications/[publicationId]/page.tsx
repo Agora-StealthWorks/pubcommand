@@ -227,7 +227,7 @@ export default async function PublicationPage({ params, searchParams }: { params
             ) : (
               <p className="text-sm text-muted">
                 {pub.frequency ? <>The old frequency says &ldquo;{pub.frequency}&rdquo;. </> : null}
-                Set a schedule so the Calendar&apos;s Planner can show the issues still to plan.
+                Set a schedule so the Editorial Calendar can show the issues still to plan.
               </p>
             )}
             {otherSchedules.length ? (

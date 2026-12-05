@@ -10,17 +10,18 @@ import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { CalendarSubtitle } from "@/features/calendar/scope-switch";
 import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../modules/editorial/features";
 
+// The Calendar's setup lives in Settings → Calendar (no Setup tab). The planner is the "Editorial Calendar".
 const ALL_TABS: readonly (readonly [string, string, boolean])[] = [
   ["/editorial", "List", true],
   ["/editorial/calendar", "Calendar", true],
   ["/editorial/timeline", "Timeline", true],
+  ["/editorial/upcoming", "Upcoming editorial", true],
+  ["/editorial/planner", "Editorial Calendar", true],
+  ["/editorial/promos", "Promo projects", true],
   ["/editorial/analytics", "Analytics", true],
   ["/editorial/whats-working", "What's Working", true],
-  ["/editorial/promos", "Promo projects", true],
-  ["/editorial/planner", "Planner", true],
   ["/editorial/cub", "CUB Collector", CUB_COLLECTOR_ENABLED],
   ["/editorial/tickers", "Tickers", true],
-  ["/editorial/setup", "Setup", true],
 ];
 // Features switched off in modules/editorial/features.ts drop out of the nav.
 const TABS = ALL_TABS.filter(([, , on]) => on).map(([href, label]) => [href, label] as const);
@@ -52,12 +53,10 @@ export default async function MarketingCalendarLayout({ children, params }: { ch
           <CalendarSubtitle all={scope.all} brandName={ctx.brand.name} orgName={ctx.resolved.name} />
         </div>
         {writable ? (
+          // Issues, updates and livestreams are planned in the Editorial Calendar; /editorial/issues/new stays for deep links.
           <div className="flex gap-2">
             <Link href="/editorial/events/new" className="inline-flex min-h-11 items-center rounded-md bg-accent px-3 text-sm font-semibold text-white">
               + Event
-            </Link>
-            <Link href="/editorial/issues/new" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
-              + Issue
             </Link>
           </div>
         ) : null}
