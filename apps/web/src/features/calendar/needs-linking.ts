@@ -40,7 +40,9 @@ async function pendingRows(organizationId: string, brandId: string) {
       take: MAX,
     }),
     db.calendarIssue.findMany({
-      where: { brandId, deletedAt: null, OR: [{ linksReviewedAt: null, writer: { not: null } }, { publicationCode: { notIn: codes } }] },
+      // Items a publishing schedule put on the Calendar are left out: their writer comes from the Publication Setup
+      // editor, so an unmatched writer is fixed there (link the editor to its guru), not item by item.
+      where: { brandId, deletedAt: null, schedulePublicationId: null, OR: [{ linksReviewedAt: null, writer: { not: null } }, { publicationCode: { notIn: codes } }] },
       select: { id: true, title: true, writer: true, guruId: true, publicationCode: true, ignoredPublicationCode: true, linksReviewedAt: true, mailDate: true },
       orderBy: [{ mailDate: "desc" }, { title: "asc" }],
       take: 5000,

@@ -282,7 +282,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     name: "set_publishing_schedule",
     title: "Set a publishing schedule",
     description:
-      "Set how often a publication sends issues, updates or livestreams: one schedule per category (category: issue by default, update, livestream). kind: daily (every day, weekends included; holidays default keep), weekdays (Mon–Fri), weekly (days), biweekly (every other week on days, counted from the week of starts_on, which defaults to this week), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). The frequency word follows the issue schedule. Replaces that category's whole schedule; the other categories are kept.",
+      "Set how often a publication sends issues, updates or livestreams: one schedule per category (category: issue by default, update, livestream). kind: daily (every day, weekends included; holidays default keep), weekdays (Mon–Fri), weekly (days), biweekly (every other week on days, counted from the week of starts_on, which defaults to this week), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). The frequency word follows the issue schedule. Replaces that category's whole schedule (its Add to Calendar switch is kept unless add_to_calendar is sent); the other categories are kept. add_to_calendar: true puts the slots on the Calendar as linked items that follow the schedule (items a person edited are kept).",
     inputSchema: {
       type: "object",
       properties: {
@@ -301,6 +301,8 @@ export const PUBLICATION_TOOLS: Tool[] = [
         ends_on: { type: "string" },
         note: { type: "string" },
         writer: { type: "string", description: "Usual writer: a guru (editor) of this brand, by id or name. Empty: nobody." },
+        add_to_calendar: { type: "boolean", description: "Add to Calendar: put this schedule's slots on the Calendar as linked items (up to ahead_weeks; Indefinite: the next one). Left out: unchanged." },
+        addToCalendar: { type: "boolean", description: "Same as add_to_calendar." },
       },
       required: ["publication", "kind"],
       additionalProperties: false,
@@ -343,10 +345,14 @@ export const PUBLICATION_TOOLS: Tool[] = [
       set("startsOn", args.starts_on ?? (stored?.kind === "biweekly" ? stored.startsOn : undefined));
       set("endsOn", args.ends_on);
       set("note", args.note);
+      // Which of its schedules (resolved below) keeps its "Add to Calendar" switch unless the call sends one.
+      const sentSwitch = typeof args.add_to_calendar === "boolean" ? args.add_to_calendar : typeof args.addToCalendar === "boolean" ? args.addToCalendar : undefined;
       // Which of its schedules: issue (default), update or livestream. The others are kept.
       const category = args.category === undefined || args.category === null || args.category === "" ? "issue" : parseItemCategory(args.category);
       if (!category) throw new ToolError(`category must be one of: ${ITEM_CATEGORIES.join(", ")}.`);
       set("category", category);
+      const addToCalendar = sentSwitch ?? Boolean(parseSchedules(pub.publishingSchedule)[category]?.addToCalendar);
+      if (addToCalendar) set("addToCalendar", "on");
       // The usual writer (one per publication) changes only when writer is sent; "" clears it.
       if (typeof args.writer === "string") set("writerId", args.writer.trim() ? (await findGuru(t, args.writer)).id : "");
       const result = await savePublicationSchedule(t.scope, pub.id, form);

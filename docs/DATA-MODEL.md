@@ -512,6 +512,26 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
   date someone chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE,
   `category` issue/update/livestream with a CHECK, unique per publication, category and date, reason, created by).
   Undo deletes the row.
+- **Add to Calendar (the schedule feed).** A schedule with `addToCalendar: true` (in the schedule JSON) has its slots
+  as real `calendar_issues` rows, linked by id to the slot: `schedule_publication_id` → `calendar_publications` (ON
+  DELETE SET NULL), `schedule_category`, `schedule_date` (all three or none, CHECK), one live row per slot (partial
+  unique index `calendar_issues_schedule_slot_key` where linked and not deleted). The title ("<Publication> —
+  <Category>"), writer and code are written from the publication and recomputed while nobody has changed the item. The
+  writer is linked by id: the usual writer's registry guru (`guru_id`, its `ispy_guru_id` or an exact name/alias
+  match, as a person's save resolves it); the `writer` text only when there is no guru. `schedule_touched_at` is set by a database trigger when a person changes a linked
+  item (anything but bookkeeping columns and `publication_code`, which only system renames change); the feed (`features/calendar/schedule-feed.ts`, which sets
+  `app.schedule_feed = 'on'` in its transaction, as do registry guru merges and removals and list rewrites:
+  `features/calendar/system-write.ts`) never moves or removes a touched item: when its date leaves the
+  schedule it is unlinked and `off_schedule_at` set ("No longer on the schedule"). A person removing a linked item
+  (soft delete) makes the same trigger insert an `editorial_schedule_skips` row for its slot; restoring it while the
+  slot is free deletes that skip and keeps the link, otherwise it comes back unlinked. Items the feed removes are
+  hard-deleted (only untouched ones, checked in the same statement, so a person's edit at the same moment wins). When
+  a publication is deleted, ON DELETE SET NULL clears the key and the trigger clears the category and date with it.
+  A person's content restriction change (`writeIssueRestrictions`, same transaction) sets `schedule_touched_at` too;
+  restriction moves between brands (`restriction-moves.ts`) do not. A touched item whose `mail_date` is no longer its
+  `schedule_date` (a person moved it) is unlinked and its slot refilled. An item with a `calendar_send_stats` row is
+  treated as touched (the stats cascade with the item). Linked items fill their slots like any item, so nothing shows
+  twice, and are left out of Needs linking (an unmatched usual writer is fixed on the Publication Setup editor).
 
 ## Calendar promos link Publication Setup by id
 

@@ -164,7 +164,7 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
     const left = await tx.ispyPublication.count({ where: { brandId: fromId, deletedAt: null } });
     if (left) return { ok: false as const, error: `${from.name} still has ${left} publication${left === 1 ? "" : "s"}. Move them first.` };
     // One brand record: a brand of an organization folds with its organization brand (foldOrgBrand), never half.
-    let orgFold: { organizationId: string; removedName: string; sourceRefs: string[] } | null = null;
+    let orgFold: Awaited<ReturnType<typeof foldOrgBrand>> | null = null;
     if (from.linkedBrandId) {
       // Throws FoldRefused (rolls the whole fold back) when the organization brand can't go.
       orgFold = await foldOrgBrand(tx, from.linkedBrandId, into.linkedBrandId, from.name, into.name, actorId);
@@ -181,7 +181,7 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
     throw error;
   });
   if (!done.ok) return done;
-  if (done.orgFold) await appendOrgAudit(done.orgFold.organizationId, { actorId, action: "brand.deleted", targetType: "brand", targetId: done.removedBrandId ?? fromId, metadata: { name: done.orgFold.removedName, via: "fold", into: done.intoBrand } });
+  if (done.orgFold) await appendOrgAudit(done.orgFold.organizationId, { actorId, action: "brand.deleted", targetType: "brand", targetId: done.removedBrandId ?? fromId, metadata: { name: done.orgFold.removedName, via: "fold", into: done.intoBrand, restrictionsMerged: done.orgFold.restrictions.merged, restrictionsMoved: done.orgFold.restrictions.moved, restrictionsRevived: done.orgFold.restrictions.revived } });
   if (done.orgFold && done.intoBrand) await repointMasterNotes(done.orgFold.organizationId, done.intoBrand, done.orgFold.sourceRefs).catch((error: unknown) => console.error("[publications] master note repoint failed", error));
   await appendPlatformAudit({ actorId, action: "ispy.brand.merged", targetType: "ispy_brand", targetId: fromId, metadata: { into: intoId, intoName: done.into, fromName: done.from, aliasesAdded: done.aliasesAdded, via: "fold" } });
   clearRegistryCache();
@@ -191,7 +191,6 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
   return { ok: true, into: done.into, aliasesAdded: done.aliasesAdded };
 }
 
-/** Rows that move with a Publication Setup record (setup-record-move.ts), so they never block a fold up front. */
 /**
  * Tables the fold moves to the kept brand itself, so they never count as leftovers: content restrictions merge by name
  * onto the kept brand's list or move there (features/calendar/restriction-moves.ts foldRestrictions), keeping every
@@ -199,6 +198,7 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
  */
 const FOLD_FOLLOWERS = new Set(["calendar_content_restrictions"]);
 
+/** Rows that move with a Publication Setup record (setup-record-move.ts), so they never block a fold up front. */
 const SETUP_FOLLOWERS = new Set(["calendar_issues", "calendar_list_mappings", "calendar_promos", "testimonials", "testimonial_capture_links", "track_record_services"]);
 
 /** Table names → words people know, for the "still has" message of a fold. */
@@ -236,7 +236,14 @@ function withoutCopyFollowers(left: { table: string; rows: number }[], loosePlat
  */
 class FoldRefused extends Error {}
 
-async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string | null, fromName: string, intoName: string, actorId: string): Promise<{ organizationId: string; removedName: string; sourceRefs: string[] }> {
+async function foldOrgBrand(
+  tx: IspyTx,
+  fromBrandId: string,
+  intoBrandId: string | null,
+  fromName: string,
+  intoName: string,
+  actorId: string,
+): Promise<{ organizationId: string; removedName: string; sourceRefs: string[]; restrictions: Awaited<ReturnType<typeof foldRestrictions>> }> {
   const refuse = (error: string): never => {
     throw new FoldRefused(error);
   };
@@ -270,7 +277,7 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
   await tx.copyIdea.updateMany({ where: { brandId: fromBrandId }, data: { brandId: intoBrandId } });
   await tx.copyPlatform.updateMany({ where: { brandId: fromBrandId, projectId: null }, data: { brandId: intoBrandId } });
   // Content restrictions: merged by name onto the kept brand's list, or moved there (items keep theirs).
-  await foldRestrictions(tx, fromBrandId, intoBrandId);
+  const restrictions = await foldRestrictions(tx, fromBrandId, intoBrandId);
   const left = (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => !FOLD_FOLLOWERS.has(l.table));
   const rows = left.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows }));
   if (rows.length) return refuse(`${fromName} still has ${rows.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);
@@ -282,5 +289,5 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
   await tx.brand.delete({ where: { id: fromBrandId } });
   await tx.ispyPublication.updateMany({ where: { linkedBrandId: fromBrandId }, data: { linkedBrandId: intoBrandId } });
   await tx.ispyBrand.updateMany({ where: { linkedBrandId: fromBrandId }, data: { linkedBrandId: null } });
-  return { organizationId: fromBrand.organizationId, removedName: fromBrand.name, sourceRefs: notes.map((n) => n.sourceRef).filter((r): r is string => Boolean(r)) };
+  return { organizationId: fromBrand.organizationId, removedName: fromBrand.name, sourceRefs: notes.map((n) => n.sourceRef).filter((r): r is string => Boolean(r)), restrictions };
 }

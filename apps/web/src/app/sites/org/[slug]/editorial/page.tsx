@@ -18,6 +18,7 @@ import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../.
 import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
+import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 
 type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; restr?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
 
@@ -283,6 +284,7 @@ export default async function RunningListPage({ params, searchParams }: { params
                   </Link>
                   {ctx.canWrite && i.brandId === ctx.brand.id ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
                   {brandChip(i.brandId)}
+                  <ScheduleBadge issue={i} />
                   <RestrictionLabels names={i.restrictions} />
                   {/* On phones the stat chips sit in the pill row below, so the title keeps its width. */}
                   <span className="hidden sm:contents">

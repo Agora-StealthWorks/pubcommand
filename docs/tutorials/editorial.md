@@ -122,6 +122,8 @@ The **Planner** shows every issue your publications are due to send, from their 
 
 **Every day, every other week, always the next one.** A publication that sends **Every day** has a box on weekends too. One that sends **Every other week** has boxes only in its weeks. One planned **Indefinite (always the next one)** shows just one open box: the next one. Plan it or skip it (or let its date pass) and the next one appears.
 
+**Added by the schedule.** If an admin ticked **Add to Calendar** on a publishing schedule, its issues are already on the Calendar as **Planned**, marked **From the schedule**. Open one and click **Edit** to fill it in: once you change anything, the schedule leaves it alone. Delete one you don't need and that date is skipped, so it won't come back. Move one to another day and it becomes your own item; the schedule puts a new one on the original day.
+
 **Updates and livestreams have their own boxes.** If a publication has an Update or Livestream schedule, those days get their own boxes, marked **Update** or **Livestream**. Only an update fills an Update box, and only a livestream fills a Livestream box. Skipping one does not skip the others.
 
 **Tips**

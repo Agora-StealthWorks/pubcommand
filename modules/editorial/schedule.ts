@@ -40,6 +40,11 @@ export type PublishingSchedule = {
   endsOn: string | null;
   /** Free notes (the old free-text frequency lands here when it could not be read). */
   note: string | null;
+  /**
+   * "Add to Calendar": the schedule's slots become real calendar items linked to it (calendar_issues.schedule_*),
+   * up to the plan-ahead horizon (Indefinite: the next one). apps/web/src/features/calendar/schedule-feed.ts.
+   */
+  addToCalendar: boolean;
 };
 
 export const TIME_ZONES: readonly (readonly [string, string])[] = [
@@ -87,6 +92,7 @@ export function emptySchedule(kind: ScheduleKind = "none"): PublishingSchedule {
     startsOn: null,
     endsOn: null,
     note: null,
+    addToCalendar: false,
   };
 }
 
@@ -133,6 +139,7 @@ export function parseSchedule(value: unknown): PublishingSchedule | null {
     startsOn: isDay(v.startsOn as string) ? (v.startsOn as string) : null,
     endsOn: isDay(v.endsOn as string) ? (v.endsOn as string) : null,
     note: typeof v.note === "string" && v.note.trim() ? v.note.trim().slice(0, 500) : null,
+    addToCalendar: v.addToCalendar === true,
   };
 }
 
@@ -246,6 +253,7 @@ export function scheduleFromForm(form: FormLike, today: string = todayIn()): { o
   if (s.startsOn && endsOn && endsOn < s.startsOn) return { ok: false, error: "The end date is before the first week." };
   s.endsOn = endsOn || null;
   s.note = text("note", 500) || null;
+  s.addToCalendar = kind !== "none" && ["on", "1", "true", "yes"].includes(text("addToCalendar", 5).toLowerCase());
   return { ok: true, schedule: s };
 }
 

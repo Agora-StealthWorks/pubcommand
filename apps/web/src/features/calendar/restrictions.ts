@@ -51,19 +51,20 @@ export async function issueRestrictionNames(organizationId: string, issueIds: st
 }
 
 /**
- * Set an item's restrictions to exactly these ids (already checked against its brand's list). Returns whether
- * anything changed, with the ids added and removed (for the audit log).
+ * Set an item's restrictions to exactly these ids (already checked against its brand's list), inside the caller's
+ * transaction so the item and its restrictions save together. Returns whether anything changed, with the ids added
+ * and removed (for the audit log).
  */
-export async function setIssueRestrictions(organizationId: string, issueId: string, ids: string[]): Promise<{ changed: boolean; added: string[]; removed: string[] }> {
-  return withOrgContext(rawPrisma(), organizationId, (tx) => writeIssueRestrictions(tx, organizationId, issueId, ids));
-}
-
-/** setIssueRestrictions inside a transaction the caller already holds (so an item and its restrictions save together). */
 export async function writeIssueRestrictions(tx: Prisma.TransactionClient, organizationId: string, issueId: string, ids: string[]): Promise<{ changed: boolean; added: string[]; removed: string[] }> {
   const current = (await tx.calendarIssueRestriction.findMany({ where: { issueId }, select: { restrictionId: true } })).map((r) => r.restrictionId);
   const added = ids.filter((id) => !current.includes(id));
   const removed = current.filter((id) => !ids.includes(id));
   if (removed.length) await tx.calendarIssueRestriction.deleteMany({ where: { issueId, restrictionId: { in: removed } } });
   if (added.length) await tx.calendarIssueRestriction.createMany({ data: added.map((restrictionId) => ({ issueId, restrictionId, organizationId })), skipDuplicates: true });
+  // A person's change: an item a publishing schedule put on the Calendar is theirs now (never moved or removed by the
+  // schedule feed). The restrictions live in their own table, so the calendar_issues trigger does not see it.
+  if (added.length || removed.length) {
+    await tx.calendarIssue.updateMany({ where: { id: issueId, organizationId, schedulePublicationId: { not: null }, scheduleTouchedAt: null }, data: { scheduleTouchedAt: new Date() } });
+  }
   return { changed: Boolean(added.length || removed.length), added, removed };
 }
