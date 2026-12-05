@@ -482,9 +482,19 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
 ## Publishing schedules and the Editorial planner
 
-- **Three categories, a fixed list** (`modules/editorial/categories.ts`): `issue` "Issue", `update` "Update",
-  `livestream` "Livestream". A calendar item's type is `calendar_issues.issue_type`: one of these keys (NOT NULL,
+- **Item types, a fixed list** (`modules/editorial/categories.ts`): three schedule categories, `issue` "Issue",
+  `update` "Update", `livestream` "Livestream", plus `promo_launch` "Promo Launch" (an item type only: no schedule,
+  never fills a Planner slot). A calendar item's type is `calendar_issues.issue_type`: one of these keys (NOT NULL,
   default `issue`, CHECK in the database). It is not a per-brand option list.
+- **Content restrictions** (who an item's content is for): one list per brand, `calendar_content_restrictions`
+  (organization table, tenant row-level security; `brand_id` → `brands` ON DELETE CASCADE, name unique per brand,
+  `sort_order`, soft delete `deleted_at`), edited in Settings → Calendar → Content restrictions. Every brand starts
+  with "Unlimited" and "Pro" (the migration seeds existing brands; a later brand gets them when its list is first
+  read). An item's restrictions are rows of `calendar_issue_restrictions` (`issue_id`, `restriction_id`,
+  `organization_id`; primary key (issue, restriction); tenant row-level security; same-organization foreign keys to
+  `calendar_issues` and `calendar_content_restrictions`, ON DELETE CASCADE). Names are read from the list, never
+  copied; a removed entry stays linked to the items that had it. Typed or agent-sent names resolve to an entry (name
+  or id, case ignored); unknown names are refused, never created.
 - A publication's **publishing schedules** are part of its one Publication Setup record: up to one per category,
   each optional, in `calendar_publications.publishing_schedule` (JSON `{ "issue": {…}, "update": {…},
   "livestream": {…} }`, only the categories that have one; an older single schedule reads as the Issue schedule) and

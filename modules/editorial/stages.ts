@@ -5,7 +5,7 @@
  *   event = eventDate … eventEnd (eventEnd defaults to eventDate)
  *   post  = the day after eventEnd … marketingEnd
  */
-import { itemCategoryLabel, itemCategoryOf } from "./categories";
+import { itemCategoryLabel, itemTypeOf } from "./categories";
 import { addDays, diffDays, isDay } from "./dates";
 
 export type StageKey = "pre" | "event" | "post";
@@ -28,7 +28,7 @@ export const EVENT_STAGES = ["Idea", "Planned", "Scheduled", "Announced", "Pause
 export const EVENT_TYPES = ["Sales event", "Editorial event", "Member event", "Partner event"] as const;
 export const EVENT_FORMATS = ["Webinar", "Livestream", "Open house", "Demo", "Watch party", "Video drop", "Podcast", "In person", "Other"] as const;
 export const ISSUE_STATUSES = ["Idea", "Planned", "Drafting", "Editing", "Scheduled", "Sent"] as const;
-// An issue's type is its category (Issue, Update, Livestream): a fixed list in categories.ts, not an option list.
+// An item's type (Issue, Update, Livestream, Promo Launch) is a fixed list in categories.ts, not an option list.
 
 export type EventDates = {
   marketingStart: string | null;
@@ -137,7 +137,7 @@ export function issueFeedItem(i: {
     date: i.mailDate,
     until: i.mailDate,
     stage: i.status,
-    type: itemCategoryOf(i.issueType),
+    type: itemTypeOf(i.issueType),
     channels: [],
     publicationCode: i.publicationCode,
     recurring: false,
@@ -151,7 +151,7 @@ export type FeedFilter = {
   channel?: string;
   publication?: string;
   stage?: string;
-  /** Issue type (category: issue, update, livestream); events never match it. */
+  /** Item type (issue, update, livestream, promo_launch); events never match it. */
   itemType?: string;
   /** Event type (issues never match a type filter). */
   type?: string;

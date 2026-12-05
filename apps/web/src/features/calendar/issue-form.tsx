@@ -1,11 +1,11 @@
 import { Button, Input, Textarea } from "@pubcommand/ui";
-import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, itemCategoryOf } from "../../../../../modules/editorial/categories";
+import { ITEM_TYPES, ITEM_TYPE_LABELS, itemTypeOf } from "../../../../../modules/editorial/categories";
 import type { LoadedIssue, PublicationView } from "./data";
 import type { FormExtras } from "./options";
 import { IssueListSelect, IssuePublicationScope, IssuePublicationSelect } from "./issue-publication-list";
 import { setupPublicationLabel } from "./registry-links-core";
 import { IssuePeoplePickers, issueListChoices } from "./registry-pickers";
-import { Field, OptionSelect, PromoSelect } from "./ui";
+import { Field, OptionSelect, PromoSelect, RestrictionPicker } from "./ui";
 
 export function IssueForm({
   action,
@@ -17,7 +17,7 @@ export function IssueForm({
   action: (formData: FormData) => Promise<void>;
   publications: PublicationView[];
   loaded?: LoadedIssue;
-  defaults?: { publicationCode?: string; mailDate?: string; issueType?: string };
+  defaults?: { publicationCode?: string; mailDate?: string; issueType?: string; promoProjectId?: string };
   extras: FormExtras;
 }) {
   const i = loaded?.issue;
@@ -37,16 +37,17 @@ export function IssueForm({
             <input type="date" name="mailDate" className="pc-control w-full" defaultValue={loaded?.mailDate ?? defaults?.mailDate ?? ""} />
           </Field>
           <OptionSelect name="status" label="Status" options={extras.options["issue.status"]} value={i?.status ?? (extras.options["issue.status"].includes("Planned") ? "Planned" : undefined)} />
-          <Field label="Type" hint="Fills the matching slot in the Planner.">
-            <select name="issueType" className="pc-control w-full" defaultValue={itemCategoryOf(i?.issueType ?? defaults?.issueType)}>
-              {ITEM_CATEGORIES.map((c) => (
+          <Field label="Type" hint="Issues, updates and livestreams fill the matching slot in the Planner.">
+            <select name="issueType" className="pc-control w-full" defaultValue={itemTypeOf(i?.issueType ?? defaults?.issueType)}>
+              {ITEM_TYPES.map((c) => (
                 <option key={c} value={c}>
-                  {ITEM_CATEGORY_LABELS[c]}
+                  {ITEM_TYPE_LABELS[c]}
                 </option>
               ))}
             </select>
           </Field>
         </div>
+        <RestrictionPicker restrictions={extras.restrictions} chosen={loaded?.restrictionIds ?? []} />
         <div className="grid gap-4 sm:grid-cols-2">
           <IssuePeoplePickers registry={extras.registry} guru={loaded?.guru ?? null} writer={i?.writer ?? null} unreviewed={Boolean(i && !i.linksReviewedAt)} />
           <IssueListSelect choices={issueListChoices(extras.registry, pubs, loaded?.list ?? null)} initialListId={i?.listId ?? null} />
@@ -55,7 +56,7 @@ export function IssueForm({
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <PromoSelect promos={extras.promos} value={i?.promoProjectId} />
+          <PromoSelect promos={extras.promos} value={i?.promoProjectId ?? defaults?.promoProjectId} />
           {extras.tickers ? (
             <Field label="Tickers mentioned" hint="Separate with commas, e.g. NVDA, AAPL. Prices come from market data.">
               <Input name="tickers" maxLength={400} defaultValue={i?.tickers.join(", ") ?? ""} />
