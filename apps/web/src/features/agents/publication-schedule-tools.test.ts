@@ -75,6 +75,15 @@ describe("publication tools and the publishing schedule", () => {
     expect(await run("get_publishing_schedule", { publication: ids.pub })).toMatchObject({ schedules: { issue: { kind: "weekly" }, update: null } });
   });
 
+  it("set_publishing_schedule takes daily, biweekly and an indefinite plan-ahead", async () => {
+    await run("set_publishing_schedule", { publication: ids.pub, category: "livestream", kind: "biweekly", days: ["Thursday"], starts_on: "2027-01-06", ahead_weeks: "indefinite" });
+    const got = await run("get_publishing_schedule", { publication: ids.pub });
+    expect(got).toMatchObject({ schedules: { livestream: { kind: "biweekly", days: [4], startsOn: "2027-01-04", first_week_starting: "2027-01-04", aheadWeeks: null, summary: "Every other Thursday" } } });
+    await run("set_publishing_schedule", { publication: ids.pub, category: "livestream", kind: "daily" });
+    expect(await run("get_publishing_schedule", { publication: ids.pub })).toMatchObject({ schedules: { livestream: { kind: "daily", holidays: "keep", aheadWeeks: 2, summary: "Every day" } } });
+    await run("set_publishing_schedule", { publication: ids.pub, category: "livestream", kind: "none" });
+  });
+
   it("set_publishing_schedule has two doors for organization agents: pubsetup.manage or Calendar settings", async () => {
     const subject = (grants: string[]) => ({
       userId: ids.user,

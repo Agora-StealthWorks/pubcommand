@@ -11,7 +11,7 @@ import { loadPublicationTypes, typesOfSetupRecords } from "../publication-types/
 import { savePublicationSchedule } from "../pubsetup/schedule";
 import { canCalendarSettings } from "../promo-projects/calendar-access";
 import { ITEM_CATEGORIES, parseItemCategory } from "../../../../../modules/editorial/categories";
-import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, hasSlots, parseSchedules, scheduleSummary, schedulesWords, sendTimeLabel } from "../../../../../modules/editorial/schedule";
+import { HOLIDAY_RULES, SCHEDULE_KINDS, WEEKDAY_LONG, emptySchedule, hasSlots, type ScheduleKind, parseSchedules, scheduleSummary, schedulesWords, sendTimeLabel } from "../../../../../modules/editorial/schedule";
 
 /** Pub type: a name or key from Console → Admin Settings → Publication types. Saved to the publication's Publications record. */
 const pubTypeArg = { pub_type: { type: "string", description: "Its Pub type: a publication type name (Front-end, Back-end, Pro, Free…). Saved to its Publications record; an empty string clears it." } };
@@ -135,7 +135,8 @@ function scheduleJson(pub: { frequency: string | null; publishingSchedule: unkno
   const schedules = Object.fromEntries(
     ITEM_CATEGORIES.map((c) => {
       const s = all[c];
-      return [c, s ? { ...s, summary: scheduleSummary(s), send_time_label: sendTimeLabel(s) || null } : null];
+      // Biweekly: startsOn is the Monday of the first week that sends (also given as first_week_starting).
+      return [c, s ? { ...s, summary: scheduleSummary(s), send_time_label: sendTimeLabel(s) || null, ...(s.kind === "biweekly" ? { first_week_starting: s.startsOn } : {}) } : null];
     }),
   );
   return {
@@ -281,7 +282,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
     name: "set_publishing_schedule",
     title: "Set a publishing schedule",
     description:
-      "Set how often a publication sends issues, updates or livestreams: one schedule per category (category: issue by default, update, livestream). kind: weekdays (Mon–Fri), weekly (days), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). The frequency word follows the issue schedule. Replaces that category's whole schedule; the other categories are kept.",
+      "Set how often a publication sends issues, updates or livestreams: one schedule per category (category: issue by default, update, livestream). kind: daily (every day, weekends included; holidays default keep), weekdays (Mon–Fri), weekly (days), biweekly (every other week on days, counted from the week of starts_on, which defaults to this week), monthly (monthly: {nth 1-4 or -1 for last, weekday} or {day 1-31}), custom (dates), none. holidays: skip, next (move to the next business day) or keep (US market holidays). The frequency word follows the issue schedule. Replaces that category's whole schedule; the other categories are kept.",
     inputSchema: {
       type: "object",
       properties: {
@@ -289,14 +290,14 @@ export const PUBLICATION_TOOLS: Tool[] = [
         publication: { type: "string", description: "Id, code, URL name or name." },
         category: { type: "string", enum: [...ITEM_CATEGORIES], description: "Which schedule: issue (default), update or livestream. Each is optional; kind none on an update or livestream removes it." },
         kind: { type: "string", enum: [...SCHEDULE_KINDS] },
-        days: { type: "array", items: { type: "string" }, description: "Weekly: weekday names (Monday…) or numbers 0 (Sunday)–6." },
+        days: { type: "array", items: { type: "string" }, description: "Weekly and biweekly: weekday names (Monday…) or numbers 0 (Sunday)–6." },
         monthly: { type: "object", description: "Monthly: { nth: 1-4 or -1, weekday: name or 0-6 } or { day: 1-31 }." },
         dates: { type: "array", items: { type: "string" }, description: "Custom: YYYY-MM-DD dates." },
         holidays: { type: "string", enum: [...HOLIDAY_RULES] },
         send_time: { type: "string", description: "HH:MM, 24-hour." },
         time_zone: { type: "string", description: "IANA name, e.g. America/New_York (default)." },
-        ahead_weeks: { type: "number", description: "How far ahead the planner shows open slots (1-26, default 2)." },
-        starts_on: { type: "string" },
+        ahead_weeks: { type: ["number", "string"], description: "How far ahead the planner shows open slots: 1-26 weeks (default 2, weekly 4, biweekly 6, monthly 8), or \"indefinite\" (always the next one: a rolling schedule with no end; the planner shows only the next open slot, then the one after once it is filled, skipped or past)." },
+        starts_on: { type: "string", description: "YYYY-MM-DD. Biweekly: the first week that sends (its Monday to Sunday; default this week). Other kinds: optional start." },
         ends_on: { type: "string" },
         note: { type: "string" },
         writer: { type: "string", description: "Usual writer: a guru (editor) of this brand, by id or name. Empty: nobody." },
@@ -336,7 +337,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
       set("holidays", args.holidays);
       set("sendTime", args.send_time);
       set("timeZone", args.time_zone);
-      set("aheadWeeks", args.ahead_weeks ?? (args.kind === "none" ? undefined : 2));
+      set("aheadWeeks", args.ahead_weeks ?? (args.kind === "none" || !SCHEDULE_KINDS.includes(args.kind as ScheduleKind) ? undefined : emptySchedule(args.kind as ScheduleKind).aheadWeeks));
       set("startsOn", args.starts_on);
       set("endsOn", args.ends_on);
       set("note", args.note);

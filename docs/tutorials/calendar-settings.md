@@ -57,15 +57,17 @@ A publishing schedule says how often a publication sends: for example every week
    *You'll see:* each of the brand's publications with its schedule in plain words, the send time, what happens on a market holiday, how far ahead to plan and the usual writer.
 3. Click **Edit** on a publication (or **Set a schedule** if it has none yet).
    *You'll see:* the schedule editor open under that row, in three parts: **Issue** (open), **Update** and **Livestream**. Each has its own schedule. Click **Update** or **Livestream** to open that part; until you set one it says **Not scheduled**.
-4. Under **How often**, pick **Daily on weekdays**, **Weekly** (then pick the days), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
+4. Under **How often**, pick **Every day** (all seven days, weekends included), **Daily on weekdays**, **Weekly** (then pick the days), **Every other week** (pick the days and the **First week starting**; left empty, it starts this week), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
 5. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
-6. Fill in the **Send time**, **Plan this far ahead**, the **Usual writer** (in the Issue part) and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
+6. Fill in the **Send time**, **Plan this far ahead** (a number of weeks, or tick **Indefinite (always the next one)**), the **Usual writer** (in the Issue part) and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
 7. Click **Save schedule**. **Cancel** closes the editor without saving. Each part saves on its own: saving the Update schedule leaves the Issue and Livestream ones as they are.
 
 **Tips**
 - The schedule is the same one you see in **Publication Setup**: change it in either place and both show the change.
 - A publication that only sends when there is news (for example trade alerts) can stay on **No schedule**. The planner then shows no empty boxes for it.
 - From the **Planner**, click a publication's name to jump straight to its schedule here.
+- **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
+- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears.
 
 ## Common questions
 

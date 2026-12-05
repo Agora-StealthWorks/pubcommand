@@ -8,9 +8,9 @@
  */
 import { marketHoliday } from "@pubcommand/market/holidays";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS, type ItemCategory } from "./categories";
-import { addDays, isDay, weekday } from "./dates";
+import { addDays, diffDays, isDay, todayIn, weekday } from "./dates";
 
-export const SCHEDULE_KINDS = ["none", "weekdays", "weekly", "monthly", "custom"] as const;
+export const SCHEDULE_KINDS = ["none", "daily", "weekdays", "weekly", "biweekly", "monthly", "custom"] as const;
 export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
 export const HOLIDAY_RULES = ["skip", "next", "keep"] as const;
 export type HolidayRule = (typeof HOLIDAY_RULES)[number];
@@ -19,7 +19,7 @@ export type MonthlyRule = { mode: "nth"; nth: number; weekday: number } | { mode
 
 export type PublishingSchedule = {
   kind: ScheduleKind;
-  /** Weekly: the weekdays it sends, 0 = Sunday … 6 = Saturday. */
+  /** Weekly and every other week: the weekdays it sends, 0 = Sunday … 6 = Saturday. */
   days: number[];
   /** Monthly: the nth weekday (nth 1–4, or -1 for the last) or a day of the month (1–31; short months use their last day). */
   monthly: MonthlyRule | null;
@@ -30,8 +30,12 @@ export type PublishingSchedule = {
   /** "HH:MM", 24-hour. Display only. */
   sendTime: string | null;
   timeZone: string;
-  /** How far ahead the planner shows open slots, in weeks. */
-  aheadWeeks: number;
+  /**
+   * How far ahead the planner shows open slots, in weeks. null = Indefinite (always the next one): a rolling schedule
+   * with no end; the planner shows only its next open slot, and the one after once that is over (planner.ts).
+   */
+  aheadWeeks: number | null;
+  /** The first day it sends from. Every other week: required, its week (Monday to Sunday) is the first week that sends. */
   startsOn: string | null;
   endsOn: string | null;
   /** Free notes (the old free-text frequency lands here when it could not be read). */
@@ -63,6 +67,8 @@ export const HOLIDAY_LABELS: Record<HolidayRule, string> = {
   keep: "Publish anyway",
 };
 export const MAX_AHEAD_WEEKS = 26;
+/** The form (and agent) value for "Plan this far ahead: Indefinite" (stored as aheadWeeks: null). */
+export const INDEFINITE = "indefinite";
 export const MAX_CUSTOM_DATES = 200;
 /** The planner never computes more than this many days at once. */
 export const MAX_RANGE_DAYS = 400;
@@ -70,13 +76,14 @@ export const MAX_RANGE_DAYS = 400;
 export function emptySchedule(kind: ScheduleKind = "none"): PublishingSchedule {
   return {
     kind,
-    days: kind === "weekly" ? [2] : [],
+    days: kind === "weekly" || kind === "biweekly" ? [2] : [],
     monthly: kind === "monthly" ? { mode: "nth", nth: 1, weekday: 1 } : null,
     dates: [],
-    holidays: kind === "weekdays" ? "skip" : "next",
+    // Every day includes weekends, where market holidays rarely matter: it publishes anyway by default.
+    holidays: kind === "weekdays" ? "skip" : kind === "daily" ? "keep" : "next",
     sendTime: null,
     timeZone: "America/New_York",
-    aheadWeeks: kind === "monthly" ? 8 : kind === "weekly" ? 4 : 2,
+    aheadWeeks: kind === "monthly" ? 8 : kind === "biweekly" ? 6 : kind === "weekly" ? 4 : 2,
     startsOn: null,
     endsOn: null,
     note: null,
@@ -122,7 +129,7 @@ export function parseSchedule(value: unknown): PublishingSchedule | null {
     holidays: isRule(v.holidays) ? v.holidays : base.holidays,
     sendTime: isTime(v.sendTime) ? v.sendTime : null,
     timeZone: typeof v.timeZone === "string" && TIME_ZONE_NAMES[v.timeZone] ? v.timeZone : "America/New_York",
-    aheadWeeks: clampInt(v.aheadWeeks, 1, MAX_AHEAD_WEEKS, base.aheadWeeks),
+    aheadWeeks: v.aheadWeeks === null ? null : clampInt(v.aheadWeeks, 1, MAX_AHEAD_WEEKS, base.aheadWeeks ?? 2),
     startsOn: isDay(v.startsOn as string) ? (v.startsOn as string) : null,
     endsOn: isDay(v.endsOn as string) ? (v.endsOn as string) : null,
     note: typeof v.note === "string" && v.note.trim() ? v.note.trim().slice(0, 500) : null,
@@ -180,8 +187,9 @@ export function schedulesWords(all: PublishingSchedules): string {
 /** True when the schedule produces slots. */
 export function hasSlots(s: PublishingSchedule | null): s is PublishingSchedule {
   if (!s) return false;
-  if (s.kind === "weekdays") return true;
+  if (s.kind === "weekdays" || s.kind === "daily") return true;
   if (s.kind === "weekly") return s.days.length > 0;
+  if (s.kind === "biweekly") return s.days.length > 0 && s.startsOn !== null;
   if (s.kind === "monthly") return s.monthly !== null;
   if (s.kind === "custom") return s.dates.length > 0;
   return false;
@@ -189,14 +197,23 @@ export function hasSlots(s: PublishingSchedule | null): s is PublishingSchedule 
 
 export type FormLike = { get(name: string): unknown; getAll(name: string): unknown[] };
 
-/** The schedule editor's form → a schedule, or the first problem in plain words. */
-export function scheduleFromForm(form: FormLike): { ok: true; schedule: PublishingSchedule } | { ok: false; error: string } {
+/** The Monday of a day's week (weeks run Monday to Sunday, as in the planner). */
+export function mondayOf(day: string): string {
+  return addDays(day, -((weekday(day) + 6) % 7));
+}
+
+/**
+ * The schedule editor's form → a schedule, or the first problem in plain words. `today` (default: today in ET) is
+ * where an every-other-week schedule starts when no first week is given.
+ */
+export function scheduleFromForm(form: FormLike, today: string = todayIn()): { ok: true; schedule: PublishingSchedule } | { ok: false; error: string } {
   const text = (name: string, max = 200) => String(form.get(name) ?? "").trim().slice(0, max);
   const kind = text("kind", 20);
   if (!isKind(kind)) return { ok: false, error: "Pick how often it sends." };
   const s = emptySchedule(kind);
-  s.days = kind === "weekly" ? weekdays(form.getAll("days")) : [];
-  if (kind === "weekly" && !s.days.length) return { ok: false, error: "Pick at least one day of the week." };
+  const weekly = kind === "weekly" || kind === "biweekly";
+  s.days = weekly ? weekdays(form.getAll("days")) : [];
+  if (weekly && !s.days.length) return { ok: false, error: "Pick at least one day of the week." };
   if (kind === "monthly") {
     s.monthly = text("monthlyMode", 10) === "day" ? monthlyOf({ mode: "day", day: Number(text("monthDay", 3)) }) : monthlyOf({ mode: "nth", nth: Number(text("nth", 3)), weekday: Number(text("monthWeekday", 2)) });
     if (!s.monthly) return { ok: false, error: "Pick which day of the month it sends (a day from 1 to 31, or a weekday)." };
@@ -216,15 +233,21 @@ export function scheduleFromForm(form: FormLike): { ok: true; schedule: Publishi
   s.sendTime = time || null;
   const zone = text("timeZone", 60);
   s.timeZone = TIME_ZONE_NAMES[zone] ? zone : "America/New_York";
-  const ahead = Number(text("aheadWeeks", 3));
-  if (kind !== "none" && !(Number.isInteger(ahead) && ahead >= 1 && ahead <= MAX_AHEAD_WEEKS)) return { ok: false, error: `Plan ahead must be 1 to ${MAX_AHEAD_WEEKS} weeks.` };
-  s.aheadWeeks = Number.isInteger(ahead) && ahead >= 1 && ahead <= MAX_AHEAD_WEEKS ? ahead : s.aheadWeeks;
+  const aheadText = text("aheadWeeks", 12).toLowerCase();
+  const ahead = Number(aheadText);
+  if (aheadText === INDEFINITE) s.aheadWeeks = null;
+  else {
+    if (kind !== "none" && !(Number.isInteger(ahead) && ahead >= 1 && ahead <= MAX_AHEAD_WEEKS)) return { ok: false, error: `Plan ahead must be 1 to ${MAX_AHEAD_WEEKS} weeks, or Indefinite.` };
+    s.aheadWeeks = Number.isInteger(ahead) && ahead >= 1 && ahead <= MAX_AHEAD_WEEKS ? ahead : s.aheadWeeks;
+  }
   const startsOn = text("startsOn", 10);
   const endsOn = text("endsOn", 10);
   if (startsOn && !isDay(startsOn)) return { ok: false, error: "The start date is not a date." };
   if (endsOn && !isDay(endsOn)) return { ok: false, error: "The end date is not a date." };
   if (startsOn && endsOn && endsOn < startsOn) return { ok: false, error: "The end date is before the start date." };
-  s.startsOn = startsOn || null;
+  // Every other week counts its weeks from the first week: the Monday of the week picked, this week when empty.
+  s.startsOn = kind === "biweekly" ? mondayOf(startsOn || (isDay(today) ? today : todayIn())) : startsOn || null;
+  if (s.startsOn && endsOn && endsOn < s.startsOn) return { ok: false, error: "The end date is before the first week." };
   s.endsOn = endsOn || null;
   s.note = text("note", 500) || null;
   return { ok: true, schedule: s };
@@ -240,12 +263,19 @@ const sameDays = (a: number[], b: number[]) => a.length === b.length && a.every(
 export function frequencyLabel(s: PublishingSchedule | null): string | null {
   if (!hasSlots(s)) return null;
   if (s.kind === "weekdays") return "Weekdays";
+  if (s.kind === "daily") return "Daily";
+  if (s.kind === "biweekly") return "Every other week";
   if (s.kind === "monthly") return "Monthly";
   if (s.kind === "custom") return "On set dates";
   if (sameDays(s.days, [1, 2, 3, 4, 5])) return "Weekdays";
   if (s.days.length === 7) return "Daily";
   if (s.days.length === 1) return "Weekly";
   return "Several times a week";
+}
+
+/** "Every other Tuesday", "Every other week on Tue, Thu". */
+function everyOtherWeek(days: number[]): string {
+  return days.length === 1 ? `Every other ${WEEKDAY_LONG[days[0]!]}` : `Every other week on ${days.map((d) => WEEKDAY_SHORT[d]!).join(", ")}`;
 }
 
 function dayList(days: number[]): string {
@@ -256,6 +286,8 @@ function dayList(days: number[]): string {
 /** "Mon–Fri", "Every Tuesday", "Monthly · 2nd Wednesday", "12 set dates", "No schedule". */
 export function scheduleSummary(s: PublishingSchedule | null): string {
   if (!hasSlots(s)) return "No schedule";
+  if (s.kind === "daily") return "Every day";
+  if (s.kind === "biweekly") return everyOtherWeek(s.days);
   if (s.kind === "weekdays" || (s.kind === "weekly" && sameDays(s.days, [1, 2, 3, 4, 5]))) return "Weekdays, Mon–Fri";
   if (s.kind === "weekly") return s.days.length === 1 ? `Every ${WEEKDAY_LONG[s.days[0]!]}` : s.days.length === 7 ? "Every day" : dayList(s.days);
   if (s.kind === "monthly" && s.monthly) {
@@ -265,11 +297,14 @@ export function scheduleSummary(s: PublishingSchedule | null): string {
 }
 
 /**
- * The schedule in plain words for the Settings → Calendar table: "Weekdays", "Weekly on Tuesday", "Tue & Thu",
+ * The schedule in plain words for the Settings → Calendar table: "Every day", "Weekdays", "Weekly on Tuesday", "Tue & Thu",
+ * "Every other Tuesday", "Every other week on Tue, Thu",
  * "Every day", "Monthly on the 2nd Wednesday", "Monthly on day 15", "12 set dates", "No schedule".
  */
 export function scheduleWords(s: PublishingSchedule | null): string {
   if (!hasSlots(s)) return "No schedule";
+  if (s.kind === "daily") return "Every day";
+  if (s.kind === "biweekly") return everyOtherWeek(s.days);
   if (s.kind === "weekdays" || (s.kind === "weekly" && sameDays(s.days, [1, 2, 3, 4, 5]))) return "Weekdays";
   if (s.kind === "weekly") {
     if (s.days.length === 7) return "Every day";
@@ -299,8 +334,15 @@ function daysInMonth(day: string): number {
 /** True when the schedule's own rule (before holidays, start and end) sends on this day. */
 export function matchesRule(s: PublishingSchedule, day: string): boolean {
   const wd = weekday(day);
+  if (s.kind === "daily") return true;
   if (s.kind === "weekdays") return wd >= 1 && wd <= 5;
   if (s.kind === "weekly") return s.days.includes(wd);
+  if (s.kind === "biweekly") {
+    // Weeks of the first week +0, +2, +4…, counted in whole days (no time zones); never before the first week.
+    if (!s.startsOn || !s.days.includes(wd)) return false;
+    const weeks = diffDays(mondayOf(s.startsOn), mondayOf(day)) / 7;
+    return weeks >= 0 && weeks % 2 === 0;
+  }
   if (s.kind === "custom") return s.dates.includes(day);
   if (s.kind === "monthly" && s.monthly) {
     const dom = Number(day.slice(8, 10));
@@ -389,7 +431,12 @@ export function nextSendDays(s: PublishingSchedule | null, from: string, count: 
     .map((d) => d.date);
 }
 
-/** The last day the planner shows open slots for this schedule, counted from today. */
-export function horizonEnd(s: PublishingSchedule, today: string): string {
-  return addDays(today, s.aheadWeeks * 7 - 1);
+/** The last day the planner shows open slots for this schedule, counted from today; null when Indefinite (no horizon). */
+export function horizonEnd(s: PublishingSchedule, today: string): string | null {
+  return s.aheadWeeks === null ? null : addDays(today, s.aheadWeeks * 7 - 1);
+}
+
+/** "4 weeks", "1 week", "Indefinite (always the next one)". */
+export function aheadLabel(s: Pick<PublishingSchedule, "aheadWeeks">): string {
+  return s.aheadWeeks === null ? "Indefinite (always the next one)" : `${s.aheadWeeks} week${s.aheadWeeks === 1 ? "" : "s"}`;
 }

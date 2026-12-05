@@ -340,9 +340,14 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   the Issue one). Both editors show three collapsible parts (Issue open; the others say "Not scheduled" until set).
   The publication's frequency word follows the Issue schedule only; the usual writer is set in the Issue part.
   Kinds: weekdays
-  (Mon–Fri), weekly on given days, monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
+  (Mon–Fri), every day (all seven days, weekends included; "Publish anyway" on holidays by default), weekly on given
+  days, every other week on given days (weeks of the first week +0, +2, +4…: `startsOn`, "First week starting",
+  stored as that week's Monday, this week when left empty; nothing before it; 6 weeks ahead by default), monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
   Each has a holiday rule (skip, move to the next business day, publish anyway), a send time and time zone (display
-  only), how far ahead to plan (weeks), optional start and end dates, notes and a usual writer
+  only), how far ahead to plan (1–26 weeks, or **Indefinite (always the next one)**: stored as `aheadWeeks: null`, a
+  rolling schedule with no end; the planner shows only its next open slot, the first from today not filled or
+  skipped, and the one after once that is filled, skipped or past; the loader reads items and skips from today to
+  today + `MAX_RANGE_DAYS` so every week agrees), optional start and end dates, notes and a usual writer
   (`schedule_writer_id` → `pubsetup_editors`).
 - **Market holidays** are the NYSE full-day closures, computed by rule in `packages/market/src/holidays.ts`
   (`marketHoliday`, `marketHolidays`, `isMarketDay`; one-off closures listed there). "Move to next business day" drops
