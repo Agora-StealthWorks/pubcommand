@@ -211,6 +211,25 @@ describe("content restrictions (database)", () => {
     expect(await db.calendarContentRestriction.count({ where: { id: gold.id } })).toBe(1);
   });
 
+  it("a record move brings back a removed entry of the same name on the target brand, and audits what it made", async () => {
+    const { moveSetupRecordToBrand } = await import("../publications/setup-record-move");
+    const db = rawPrisma();
+    const rec = await db.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `RV${S}`, name: "Revive Report" } });
+    const silverA = await db.calendarContentRestriction.create({ data: { organizationId: ids.org, brandId: ids.brand, name: "Silver", sortOrder: 20 } });
+    const bronzeA = await db.calendarContentRestriction.create({ data: { organizationId: ids.org, brandId: ids.brand, name: "Bronze", sortOrder: 21 } });
+    const silverB = await db.calendarContentRestriction.create({ data: { organizationId: ids.org, brandId: ids.brandB, name: "silver", sortOrder: 20, deletedAt: new Date() } });
+    const item = await db.calendarIssue.create({ data: { organizationId: ids.org, brandId: ids.brand, publicationCode: `RV${S}`, title: "Revive item" } });
+    await db.calendarIssueRestriction.createMany({ data: [silverA.id, bronzeA.id].map((restrictionId) => ({ issueId: item.id, restrictionId, organizationId: ids.org })) });
+    expect(await platformTx((tx) => moveSetupRecordToBrand(tx, rec.id, ids.brandB, ids.user))).toMatchObject({ ok: true });
+    expect((await db.calendarContentRestriction.findUnique({ where: { id: silverB.id } }))?.deletedAt).toBeNull();
+    const links = (await db.calendarIssueRestriction.findMany({ where: { issueId: item.id }, select: { restrictionId: true } })).map((l) => l.restrictionId);
+    expect(links).toContain(silverB.id);
+    const bronzeB = await db.calendarContentRestriction.findFirstOrThrow({ where: { brandId: ids.brandB, name: "Bronze" } });
+    expect(links).toContain(bronzeB.id);
+    const audit = await db.auditLog.findFirstOrThrow({ where: { organizationId: ids.org, action: "pubsetup.publication.brand_moved", targetId: rec.id }, select: { metadata: true } });
+    expect(audit.metadata).toMatchObject({ restrictionLinks: 2, restrictionsCreated: [bronzeB.id], restrictionsRevived: [silverB.id] });
+  });
+
   it("a Promo Launch is saved (the type check allows it) and fills no planner slot", async () => {
     const scope = { organizationId: ids.org, brandId: ids.brand, actorId: ids.user };
     const made = await createIssueRecord(scope, form({ title: "Launch day", publicationCode: `CR${S}`, mailDate: "2027-03-03", issueType: "Promo Launch" }));
