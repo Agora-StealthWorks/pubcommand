@@ -23,11 +23,19 @@ ALTER TABLE "calendar_issues" ADD CONSTRAINT "calendar_issues_schedule_link_chec
 CREATE UNIQUE INDEX "calendar_issues_schedule_slot_key" ON "calendar_issues" ("schedule_publication_id", "schedule_category", "schedule_date")
   WHERE "schedule_publication_id" IS NOT NULL AND "deleted_at" IS NULL;
 
--- A person changing a linked item marks it touched; a person removing one records a skip for its date, so the feed
--- does not create it again. The feed itself sets app.schedule_feed = 'on' in its transaction and is not a person.
+-- Clears the whole link when its key is cleared (a deleted publication). A person changing a linked item marks it touched; a person removing one records a skip for its date, so the feed
+-- does not create it again. Writes that are not a person (the feed, registry guru/list merges and removals) set
+-- app.schedule_feed = 'on' in their transaction. publication_code is not watched: a code rename rewrites it and the feed
+-- follows the publication's code anyway.
 CREATE OR REPLACE FUNCTION public.calendar_issues_schedule_touch() RETURNS trigger
 LANGUAGE plpgsql AS $fn$
 BEGIN
+  -- The link is all three columns or none: when the publication goes (ON DELETE SET NULL clears only the key), the
+  -- category and date go with it.
+  IF NEW."schedule_publication_id" IS NULL THEN
+    NEW."schedule_category" := NULL;
+    NEW."schedule_date" := NULL;
+  END IF;
   IF OLD."schedule_publication_id" IS NULL OR coalesce(current_setting('app.schedule_feed', true), '') = 'on' THEN
     RETURN NEW;
   END IF;
@@ -53,7 +61,6 @@ BEGIN
     OR NEW."guru_id" IS DISTINCT FROM OLD."guru_id"
     OR NEW."list_id" IS DISTINCT FROM OLD."list_id"
     OR NEW."mail_date" IS DISTINCT FROM OLD."mail_date"
-    OR NEW."publication_code" IS DISTINCT FROM OLD."publication_code"
     OR NEW."deleted_at" IS DISTINCT FROM OLD."deleted_at"
   ) THEN
     NEW."schedule_touched_at" := now();

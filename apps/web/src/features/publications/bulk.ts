@@ -6,6 +6,7 @@ import { deleteDuplicateInboxes, removePublicationInTx } from "../ispy/merge";
 import { clearRegistryCache, normalizeName, refreshPromoTypes, runLinkRegistry } from "../promo-model/registry-links";
 import { scheduleRecordNotes } from "./brain-notes";
 import { clearRecordDirectoryCache } from "./records";
+import { markSystemWrite } from "../calendar/system-write";
 
 /**
  * Removing registry records: one record (Manage's Remove publication) or many (console → Publications → Publishers,
@@ -135,6 +136,7 @@ async function removeGuruRow(tx: IspyTx, id: string): Promise<Removed | string> 
   const eventGurus = await tx.calendarEventGuru.findMany({ where: { guruId: id }, select: { eventId: true, organizationId: true, sortOrder: true } });
   if (eventGurus.length) await tx.calendarEventGuru.deleteMany({ where: { guruId: id } });
   const calendarIssues = await tx.calendarIssue.findMany({ where: { guruId: id }, select: { id: true, writer: true } });
+  if (calendarIssues.length) await markSystemWrite(tx);
   if (calendarIssues.length) await tx.calendarIssue.updateMany({ where: { guruId: id }, data: { guruId: null } });
   await tx.ispyGuru.update({ where: { id }, data: { isIgnored: true } });
   return {
@@ -419,6 +421,7 @@ async function restoreRow(kind: BulkKind, tx: IspyTx, id: string, undo: UndoData
       if (back.length) links += (await tx.calendarEventGuru.createMany({ data: back.map((r) => ({ organizationId: r.o, eventId: r.e, guruId: id, sortOrder: r.s })), skipDuplicates: true })).count;
     }
     // Issues are by it again, unless they got another guru or someone changed the writer since (their newer choice wins).
+    await markSystemWrite(tx);
     for (const r of undo.calendarIssues ?? []) links += (await tx.calendarIssue.updateMany({ where: { id: r.i, guruId: null, writer: r.w }, data: { guruId: id } })).count;
     return { restored: true, links };
   }

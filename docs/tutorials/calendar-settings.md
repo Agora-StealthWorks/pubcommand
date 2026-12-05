@@ -80,6 +80,8 @@ A publishing schedule says how often a publication sends: for example every week
 | Can a brand mix its own stages with the default ones? | No. A brand uses its own list or the organization's list, never both. |
 | Why can't I set a schedule for the Organization default? | Each publication has its own schedule. Pick the brand the publication belongs to. |
 | I removed an item the schedule added. Will it come back? | No. Removing it skips that date. Undo the skip in the Planner to bring it back. |
+| I restored it from the Trash. Is it still on the schedule? | Yes, if the schedule has not put another item on that date. If it has, yours comes back as a separate item. |
+| How do I spot items the schedule added? | They show a **Scheduled** badge in the List and Calendar views. **Off schedule** means it was kept because someone edited it, but its date is no longer on the schedule. |
 | How do I stop a publication's updates or livestreams? | Open that part, pick **No schedule** and save. The Issue schedule stays. |
 | Which schedule sets the publication's frequency? | The Issue schedule. Update and Livestream schedules only add boxes in the Planner. |
 | A publication is missing from Publishing schedules | Only the brand's live publications show. Add or restore it in **Publication Setup**. |

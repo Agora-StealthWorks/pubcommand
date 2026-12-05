@@ -16,11 +16,22 @@ yet when this was cut).
 - Outlook/Google: individual events through the existing item sync. No RRULE (decided: exceptions for skips, holiday
   moves and edited items would duplicate what per-item events already do).
 
+- QA round: writer linked as the registry guru; feed writes guarded on `schedule_touched_at IS NULL` (a person's edit
+  at the same moment wins); feed removals are hard deletes; Trash restore keeps or clears the link by slot; removing
+  a linked item re-runs the feed; per-publication / per-organization error handling; "Scheduled" badge in List and
+  Calendar views; `publication_code` not watched by the trigger; guru merges/removals and list rewrites mark
+  themselves system writes (`features/calendar/system-write.ts`); Planner skip logic moved to
+  `features/calendar/schedule-skips.ts` (testable).
+
 ## Open
 
-- The List view does not show a "From the schedule" label yet (the item page and agent tools do).
+- Content restrictions (#184, not on `main` when this shipped): once merged, a restriction save that changes a
+  linked item must set `schedule_touched_at` on it (or go through the trigger as a person's write).
 
 ## Lesson
+
+- Postgres 16 accepts `ON DELETE SET NULL (cols)` only for columns of the foreign key itself; clearing the other link
+  columns took a line in the trigger instead.
 
 - Marking "touched" in a trigger catches every write path (forms, agents, quick edits, moves) without touching each
   one; the feed's own writes are told apart with a transaction-local setting.

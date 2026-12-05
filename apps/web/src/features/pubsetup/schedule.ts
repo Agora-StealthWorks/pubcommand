@@ -1,7 +1,7 @@
 import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, Prisma } from "@pubcommand/db";
 import { ITEM_CATEGORY_LABELS, parseItemCategory, type ItemCategory } from "../../../../../modules/editorial/categories";
 import { frequencyLabel, hasSlots, parseSchedules, scheduleFromForm, scheduleSummary, schedulesJson, type FormLike } from "../../../../../modules/editorial/schedule";
-import { syncScheduleFeed } from "../calendar/schedule-feed";
+import { syncScheduleFeedSafely } from "../calendar/schedule-feed";
 import { linkedEditorIds, scheduleRefresh, type PubsetupScope } from "./records";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,7 +87,7 @@ export async function savePublicationSchedule(
     });
   }
   // "Add to Calendar": the linked calendar items follow the schedule now (created, moved, updated or removed).
-  if (feed) await syncScheduleFeed(scope.organizationId, { publicationIds: [pub.id], actorId: scope.actorId, reason: "schedule" });
+  if (feed) await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [pub.id], actorId: scope.actorId, reason: "schedule" });
   scheduleRefresh(scope, [pub.id], await linkedEditorIds(scope.organizationId, pub.id));
   const summary = scheduleSummary(schedule);
   return { ok: true, category, summary: category === "issue" ? summary : `${ITEM_CATEGORY_LABELS[category]} · ${hasSlots(schedule) ? summary : "Not scheduled"}` };

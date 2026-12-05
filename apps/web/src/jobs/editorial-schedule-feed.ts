@@ -15,10 +15,16 @@ export const editorialScheduleFeed = defineJob({
   async run() {
     const orgs = await rawPrisma().organization.findMany({ where: { suspendedAt: null }, select: { id: true } });
     const today = todayIn();
-    const total = { organizations: orgs.length, publications: 0, created: 0, moved: 0, updated: 0, removed: 0, unlinked: 0 };
+    const total = { organizations: orgs.length, publications: 0, created: 0, moved: 0, updated: 0, removed: 0, unlinked: 0, failed: 0 };
     for (const { id } of orgs) {
-      const result = await syncScheduleFeed(id, { today, reason: "job" });
-      for (const k of ["publications", "created", "moved", "updated", "removed", "unlinked"] as const) total[k] += result[k];
+      // One organization failing never stops the others (each publication is already caught inside).
+      try {
+        const result = await syncScheduleFeed(id, { today, reason: "job" });
+        for (const k of ["publications", "created", "moved", "updated", "removed", "unlinked", "failed"] as const) total[k] += result[k];
+      } catch (error) {
+        console.warn(`[schedule-feed] organization ${id} skipped`, error);
+        total.failed += 1;
+      }
     }
     return total;
   },

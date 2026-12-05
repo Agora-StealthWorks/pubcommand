@@ -11,16 +11,20 @@ schedule JSON.
 
 - **Linked items.** With the switch on, each slot from today up to the plan-ahead horizon (Indefinite: only the next
   one; the following one once its date has passed or it was removed) is a `calendar_issues` row: status Planned, the
-  schedule's type, the usual writer, title "<Publication> — <Category>". New columns: `schedule_publication_id` (FK
+  schedule's type, the usual writer (linked as its registry guru; the name only when it is no guru), title "<Publication> — <Category>". New columns: `schedule_publication_id` (FK
   to `calendar_publications`), `schedule_category`, `schedule_date` (partial unique index: one live item per slot),
   `schedule_touched_at`, `off_schedule_at`. Migration `20261206190000_schedule_feed`.
 - **Following the schedule.** `features/calendar/schedule-feed.ts` runs on every schedule save, when a skip is added or
-  undone in the Planner, and daily (`editorial.schedule-feed`). Items nobody has changed move to the new dates, get
-  new values or are removed (soft delete). A database trigger marks an item touched when a person changes anything on
+  undone in the Planner, when a person removes a linked item, and daily (`editorial.schedule-feed`, only for
+  publications with the switch on or live linked items). Items nobody has changed move to the new dates, get new
+  values or are removed for good (hard delete; only while still untouched, so a person's edit at the same moment
+  wins). Registry guru merges, list rewrites and pub code renames are system writes and do not mark items touched. A database trigger marks an item touched when a person changes anything on
   it; touched items are never moved or removed: off the schedule they are unlinked and flagged "No longer on the
   schedule". A person removing a linked item records a skip (same trigger), so it is not recreated. Runs per
-  publication are serialized with an advisory lock; the unique index stops doubles.
-- **Planner.** Linked items fill their slots like any item; nothing shows twice.
+  publication are serialized with an advisory lock; the unique index stops doubles. Restoring a removed item from the
+  Trash keeps its link (and drops the skip) while the slot is free, else brings it back unlinked.
+- **Planner and views.** Linked items fill their slots like any item; nothing shows twice. The List and Calendar
+  views show a **Scheduled** badge (**Off schedule** once unlinked).
 - **Outlook/Google.** Linked items sync as individual events through the existing item sync: a move updates the same
   event, a removal deletes it. No recurring series (RRULE): skips, holiday moves and edited items would each need
   exceptions, and per-item events already show exactly what is planned.

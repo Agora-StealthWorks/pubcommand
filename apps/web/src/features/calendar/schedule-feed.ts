@@ -2,21 +2,26 @@ import { appendOrgAudit, Prisma, rawPrisma, withOrgContext } from "@pubcommand/d
 import { addDays, toDay, todayIn } from "../../../../../modules/editorial/dates";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, type ItemCategory } from "../../../../../modules/editorial/categories";
 import { MAX_RANGE_DAYS, hasSlots, horizonEnd, parseSchedules, scheduledDays, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
+import { loadCalendarRegistry } from "./registry-links";
+import { pickIssueLinks } from "./registry-links-core";
+import { markSystemWrite } from "./system-write";
 import { requestCalendarSync } from "./sync/connections";
 
 /**
  * The schedule feed ("Add to Calendar" on a publishing schedule): each slot of the schedule, up to its plan-ahead
  * horizon (Indefinite: only the next one), is a real calendar item (calendar_issues) linked to the slot
- * (schedule_publication_id, schedule_category, schedule_date). Status Planned, the schedule's category, the usual
- * writer, title "<Publication> — <Category>".
+ * (schedule_publication_id, schedule_category, schedule_date). Status Planned, the schedule's category, title
+ * "<Publication> — <Category>", and the usual writer resolved to the organization's registry guru (guru_id; the
+ * writer text only when no guru matches), the same way a person's save resolves it.
  *
- * Every run (schedule save, skip added or removed, the daily editorial.schedule-feed job) brings the linked items in
- * step with the schedule, from today on:
+ * Every run (schedule save, skip added or removed, a person removing a linked item, the daily
+ * editorial.schedule-feed job) brings the linked items in step with the schedule, from today on:
  * - items nobody touched move to the new dates (the first free slot in order), take the new values, or are removed
- *   (soft delete, link cleared);
+ *   (deleted for good: nobody wrote anything on them; calendar sync deletes their events);
  * - items a person touched (schedule_touched_at, set by a database trigger on any change a person makes) are never
  *   moved or removed: while their date is still a slot they fill it; otherwise they are unlinked and flagged
- *   "No longer on the schedule" (off_schedule_at);
+ *   "No longer on the schedule" (off_schedule_at). Every write of the feed is guarded by "still untouched", so a
+ *   person's edit made at the same moment always wins;
  * - a slot a skip covers, or that an item someone added by hand already fills, gets no item. A person removing a
  *   linked item records a skip (the same trigger), so it is not created again.
  * Past items are left alone. Runs for one publication are serialized (advisory lock) and the partial unique index
@@ -50,18 +55,30 @@ export function wantedDates(input: { schedule: PublishingSchedule; today: string
 }
 
 type Tx = Prisma.TransactionClient;
+type WriterLinks = { guruId: string | null; writer: string | null };
 
-async function syncPublication(tx: Tx, organizationId: string, publicationId: string, today: string, actorId: string | null): Promise<FeedCounts> {
+/** The usual writer (a Publication Setup editor) → the registry guru it is (or matches by name), else the name. */
+async function writerLinks(organizationId: string, publicationId: string): Promise<WriterLinks> {
+  const pub = await withOrgContext(rawPrisma(), organizationId, (tx) =>
+    tx.calendarPublication.findFirst({ where: { id: publicationId, organizationId }, select: { brandId: true, scheduleWriter: { select: { name: true, ispyGuruId: true, deletedAt: true } } } }),
+  );
+  const editor = pub?.scheduleWriter && !pub.scheduleWriter.deletedAt ? pub.scheduleWriter : null;
+  if (!pub || !editor) return { guruId: null, writer: null };
+  const registry = await loadCalendarRegistry(organizationId, pub.brandId);
+  const links = pickIssueLinks({ guruId: editor.ispyGuruId ?? "", listId: "", writer: editor.name }, registry, null, null);
+  return { guruId: links.guruId, writer: links.writer };
+}
+
+async function syncPublication(tx: Tx, organizationId: string, publicationId: string, today: string, actorId: string | null, writer: WriterLinks): Promise<FeedCounts> {
   const counts = zero();
-  await tx.$executeRaw`SELECT set_config('app.schedule_feed', 'on', true)`;
+  await markSystemWrite(tx);
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`schedule-feed:${publicationId}`}))`;
   const pub = await tx.calendarPublication.findFirst({
     where: { id: publicationId, organizationId },
-    select: { id: true, brandId: true, code: true, name: true, active: true, deletedAt: true, publishingSchedule: true, scheduleWriter: { select: { name: true, deletedAt: true } } },
+    select: { id: true, brandId: true, code: true, name: true, active: true, deletedAt: true, publishingSchedule: true },
   });
   if (!pub) return counts;
   const schedules = parseSchedules(pub.publishingSchedule);
-  const writer = pub.scheduleWriter && !pub.scheduleWriter.deletedAt ? pub.scheduleWriter.name : null;
   const from = new Date(`${today}T00:00:00Z`);
   const now = new Date();
 
@@ -70,16 +87,17 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const on = Boolean(pub.active && !pub.deletedAt && hasSlots(schedule) && schedule.addToCalendar);
     const linked = await tx.calendarIssue.findMany({
       where: { organizationId, schedulePublicationId: pub.id, scheduleCategory: category, deletedAt: null, scheduleDate: { gte: from } },
-      select: { id: true, scheduleDate: true, scheduleTouchedAt: true, title: true, writer: true, publicationCode: true, issueType: true },
+      select: { id: true, scheduleDate: true, scheduleTouchedAt: true, title: true, writer: true, guruId: true, publicationCode: true, issueType: true },
       orderBy: { scheduleDate: "asc" },
     });
     const unlink = async (id: string) => {
-      await tx.calendarIssue.updateMany({ where: { id }, data: { schedulePublicationId: null, scheduleCategory: null, scheduleDate: null, offScheduleAt: now } });
-      counts.unlinked += 1;
+      const n = (await tx.calendarIssue.updateMany({ where: { id, deletedAt: null }, data: { schedulePublicationId: null, scheduleCategory: null, scheduleDate: null, offScheduleAt: now } })).count;
+      counts.unlinked += n === 1 ? 1 : 0;
     };
+    // Only while still untouched: a person's edit made at the same moment wins, and the item is then kept.
     const remove = async (id: string) => {
-      await tx.calendarIssue.updateMany({ where: { id }, data: { deletedAt: now, schedulePublicationId: null, scheduleCategory: null, scheduleDate: null, updatedById: actorId } });
-      counts.removed += 1;
+      const n = (await tx.calendarIssue.deleteMany({ where: { id, scheduleTouchedAt: null, deletedAt: null } })).count;
+      counts.removed += n === 1 ? 1 : 0;
     };
     if (!on || !schedule) {
       for (const item of linked) await (item.scheduleTouchedAt ? unlink(item.id) : remove(item.id));
@@ -105,26 +123,29 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const { wanted } = wantedDates({ schedule, today, skipped, filledByHand, touchedOnSlot });
     const wantedSet = new Set(wanted);
     const untouched = linked.filter((i) => !i.scheduleTouchedAt);
-    const values = { title: feedTitle(pub.name, category), writer, publicationCode: pub.code, issueType: category };
-    const differs = (i: (typeof linked)[number]) => i.title !== values.title || i.writer !== values.writer || i.publicationCode !== values.publicationCode || i.issueType !== values.issueType;
+    const values = { title: feedTitle(pub.name, category), writer: writer.guruId ? null : writer.writer, guruId: writer.guruId, publicationCode: pub.code, issueType: category };
+    const differs = (i: (typeof linked)[number]) =>
+      i.title !== values.title || i.writer !== values.writer || i.guruId !== values.guruId || i.publicationCode !== values.publicationCode || i.issueType !== values.issueType;
 
     const staying = untouched.filter((i) => wantedSet.has(toDay(i.scheduleDate)!));
     for (const item of staying) {
       if (!differs(item)) continue;
-      await tx.calendarIssue.updateMany({ where: { id: item.id }, data: { ...values, updatedById: actorId } });
-      counts.updated += 1;
+      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, scheduleTouchedAt: null, deletedAt: null }, data: { ...values, updatedById: actorId } })).count;
+      counts.updated += n === 1 ? 1 : 0;
     }
     const held = new Set(staying.map((i) => toDay(i.scheduleDate)!));
     const targets = wanted.filter((d) => !held.has(d));
     const movers = untouched.filter((i) => !wantedSet.has(toDay(i.scheduleDate)!));
     // Removals first, so a moved item never meets a slot that is still taken.
     for (const item of movers.slice(targets.length)) await remove(item.id);
+    const freed: string[] = [];
     for (const [i, item] of movers.slice(0, targets.length).entries()) {
       const date = new Date(`${targets[i]}T00:00:00Z`);
-      await tx.calendarIssue.updateMany({ where: { id: item.id }, data: { ...values, mailDate: date, scheduleDate: date, updatedById: actorId } });
-      counts.moved += 1;
+      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, scheduleTouchedAt: null, deletedAt: null }, data: { ...values, mailDate: date, scheduleDate: date, updatedById: actorId } })).count;
+      if (n === 1) counts.moved += 1;
+      else freed.push(targets[i]!); // a person edited it meanwhile: it stays, and its target gets a new item
     }
-    for (const day of targets.slice(movers.length)) {
+    for (const day of [...targets.slice(movers.length), ...freed]) {
       const date = new Date(`${day}T00:00:00Z`);
       await tx.calendarIssue.create({
         data: {
@@ -147,36 +168,44 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
   return counts;
 }
 
+/** The organization's publications the feed looks after: a schedule with Add to Calendar on, or live linked items. */
+async function feedPublications(organizationId: string): Promise<string[]> {
+  return withOrgContext(rawPrisma(), organizationId, async (tx) => {
+    const [scheduled, linked] = await Promise.all([
+      tx.calendarPublication.findMany({ where: { organizationId, publishingSchedule: { not: Prisma.DbNull } }, select: { id: true, publishingSchedule: true } }),
+      tx.calendarIssue.findMany({ where: { organizationId, deletedAt: null, schedulePublicationId: { not: null } }, select: { schedulePublicationId: true }, distinct: ["schedulePublicationId"] }),
+    ]);
+    const on = scheduled.filter((p) => Object.values(parseSchedules(p.publishingSchedule)).some((s) => Boolean(s?.addToCalendar))).map((p) => p.id);
+    return [...new Set([...on, ...linked.map((l) => l.schedulePublicationId!)])];
+  });
+}
+
 /**
- * Brings the linked calendar items of these publications (default: every publication of the organization that has
- * a schedule or linked items) in step with their schedules. One audit entry per publication that changed; asks
- * the synced Outlook/Google calendars to run when anything changed.
+ * Brings the linked calendar items of these publications (default: every publication of the organization with Add
+ * to Calendar on or live linked items) in step with their schedules. One audit entry per publication that changed;
+ * asks the synced Outlook/Google calendars to run when anything changed. A publication that fails is logged and
+ * skipped; the others still run.
  */
 export async function syncScheduleFeed(
   organizationId: string,
   options: { publicationIds?: string[]; today?: string; actorId?: string | null; reason?: "job" | "schedule" | "skip" | "item" } = {},
-): Promise<FeedCounts & { publications: number }> {
+): Promise<FeedCounts & { publications: number; failed: number }> {
   const today = options.today ?? todayIn();
   const actorId = options.actorId ?? null;
-  const ids =
-    options.publicationIds ??
-    (
-      await withOrgContext(rawPrisma(), organizationId, (tx) =>
-        tx.calendarPublication.findMany({
-          where: { organizationId, OR: [{ publishingSchedule: { not: Prisma.DbNull } }, { scheduleItems: { some: { deletedAt: null } } }] },
-          select: { id: true },
-        }),
-      )
-    ).map((p) => p.id);
-  const total = { ...zero(), publications: 0 };
+  const ids = options.publicationIds ?? (await feedPublications(organizationId));
+  const total = { ...zero(), publications: 0, failed: 0 };
   for (const id of ids) {
     let counts: FeedCounts;
     try {
-      counts = await withOrgContext(rawPrisma(), organizationId, (tx) => syncPublication(tx, organizationId, id, today, actorId), { timeout: 30_000, maxWait: 10_000 });
+      const writer = await writerLinks(organizationId, id);
+      counts = await withOrgContext(rawPrisma(), organizationId, (tx) => syncPublication(tx, organizationId, id, today, actorId, writer), { timeout: 30_000, maxWait: 10_000 });
     } catch (error) {
-      // Another run created the same slot first (unique index): the next run sees it.
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
-      throw error;
+      // Another run created the same slot first (unique index): the next run sees it. Anything else is logged.
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+        console.warn(`[schedule-feed] publication ${id} skipped`, error);
+        total.failed += 1;
+      }
+      continue;
     }
     total.publications += 1;
     if (!changed(counts)) continue;
@@ -191,4 +220,13 @@ export async function syncScheduleFeed(
   }
   if (changed(total)) await requestCalendarSync(organizationId).catch(() => 0);
   return total;
+}
+
+/** After a person's save (schedule, skip, item removal): the save is done already, so a feed failure is only logged. */
+export async function syncScheduleFeedSafely(organizationId: string, options: Parameters<typeof syncScheduleFeed>[1]): Promise<void> {
+  try {
+    await syncScheduleFeed(organizationId, options);
+  } catch (error) {
+    console.warn("[schedule-feed] not run after a save", error);
+  }
 }
