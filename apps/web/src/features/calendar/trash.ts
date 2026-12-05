@@ -77,7 +77,7 @@ export async function restoreFromTrash(organizationId: string, brandId: string, 
 }
 
 /**
- * Restores an item a schedule put on the Calendar (Add to Calendar). Its slot free: the skip its removal recorded is
+ * Restores an item a schedule put on the Calendar (the schedule feed). Its slot free: the skip its removal recorded is
  * deleted and it keeps its link. Taken (the schedule put another item there): it comes back unlinked. Never fails on
  * the slot's unique key.
  */

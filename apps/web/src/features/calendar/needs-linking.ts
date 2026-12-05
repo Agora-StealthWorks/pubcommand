@@ -5,7 +5,7 @@ import { matchGuru, resolveGuruChoice, setupPublicationLabel, type CalendarRegis
 import { issueSavedLater, teachEventsLater, type CalendarScope, type Fail } from "./records";
 
 /**
- * Setup → Needs linking: the review list of Calendar text that is not linked to a record yet (docs/DATA-MODEL.md
+ * Settings → Calendar → Needs linking: the review list of Calendar text that is not linked to a record yet (docs/DATA-MODEL.md
  * "Calendar events and issues"). It lists:
  * - events with guest host names (calendar_events.hosts) nobody has reviewed;
  * - issues with a typed writer (calendar_issues.writer) nobody has reviewed;
@@ -60,7 +60,7 @@ async function pendingRows(organizationId: string, brandId: string) {
   return { events: events.filter((e) => e.hosts.some((h) => h.trim())), issues };
 }
 
-/** How many events and issues are on Needs linking (the Setup tab's count). */
+/** How many events and issues are on Needs linking (the count on its Settings → Calendar tab). */
 export async function needsLinkingCount(organizationId: string, brandId: string): Promise<number> {
   const { events, issues } = await pendingRows(organizationId, brandId);
   return events.length + issues.length;

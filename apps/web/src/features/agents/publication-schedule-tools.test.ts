@@ -28,6 +28,8 @@ describe("publication tools and the publishing schedule", () => {
     execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
     const db = rawPrisma();
     const plan = await db.plan.create({ data: { key: `ps-${S}`, name: "Schedule tools test", seatLimit: 5, monthlyPriceCents: 0 } });
+    // The schedule feed runs only for organizations with the Calendar app.
+    await db.planModule.create({ data: { planId: plan.id, moduleId: "editorial" } });
     const org = await db.organization.create({ data: { name: `Schedule tools ${S}`, slug: `ps-${S}`, planId: plan.id, seatLimit: 5 } });
     const brand = await db.brand.create({ data: { organizationId: org.id, name: "Schedule tools", slug: `ps-${S}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `ps-${S}@example.com`, name: "Schedule agent" } });
@@ -123,24 +125,22 @@ describe("publication tools and the publishing schedule", () => {
     await expect(tool("update_publication").run(orgCtx(["editorial.settings"]), { publication: ids.pub, fields: { tagline: "x" }, reason: "test" })).rejects.toThrow(/pubsetup.manage/);
   });
 
-  it("set_publishing_schedule with add_to_calendar puts the slots on the Calendar; left out keeps the switch", async () => {
+  it("set_publishing_schedule always puts the slots on the Calendar; add_to_calendar is accepted and ignored", async () => {
     const linked = () => tenantDb(ids.org).calendarIssue.findMany({ where: { schedulePublicationId: ids.pub, deletedAt: null }, select: { id: true, issueType: true, scheduleCategory: true } });
-    const stored = async () => (await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.pub }, select: { publishingSchedule: true } }))?.publishingSchedule as Record<string, { addToCalendar?: boolean }>;
-    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"], add_to_calendar: true });
-    expect((await stored()).issue?.addToCalendar).toBe(true);
+    const stored = async () => (await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.pub }, select: { publishingSchedule: true } }))?.publishingSchedule as Record<string, Record<string, unknown>>;
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"] });
+    expect((await stored()).issue).not.toHaveProperty("addToCalendar");
     const items = await linked();
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((i) => i.issueType === "issue" && i.scheduleCategory === "issue")).toBe(true);
-    const audit = await tenantDb(ids.org).auditLog.findMany({ where: { action: "pubsetup.publication.schedule_calendar_on", targetId: ids.pub } });
-    expect(audit.length).toBeGreaterThan(0);
-    // Sent again without the switch: it stays on.
-    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"] });
-    expect((await stored()).issue?.addToCalendar).toBe(true);
-    expect((await linked()).length).toBe(items.length);
-    // Off: the untouched items go.
+    // The old switch sent as false changes nothing: the items stay.
     await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"], add_to_calendar: false });
-    expect((await stored()).issue?.addToCalendar).toBe(false);
+    expect((await linked()).length).toBe(items.length);
+    // No schedule: the untouched items go.
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "none" });
     expect(await linked()).toEqual([]);
+    // The tests below expect a schedule.
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"] });
   });
 
   it("once there is a schedule, frequency sent to update_publication is left alone (never an error)", async () => {

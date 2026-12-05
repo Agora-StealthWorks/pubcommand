@@ -7,7 +7,7 @@ import { emptySchedule, type PublishingSchedule } from "../../../../../modules/e
 // Outside a request: work scheduled for after the response is dropped.
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { syncScheduleFeed, feedTitle } = await import("./schedule-feed");
+const { syncScheduleFeed, syncScheduleFeedForAll, feedTitle } = await import("./schedule-feed");
 const { addScheduleSkip, removeScheduleSkip } = await import("./schedule-skips");
 const { deleteIssueRecord } = await import("./records");
 const { restoreFromTrash } = await import("./trash");
@@ -17,8 +17,8 @@ const { writeIssueRestrictions } = await import("./restrictions");
 const { repointIssueRestrictions } = await import("./restriction-moves");
 
 /**
- * "Add to Calendar" on a publishing schedule: its slots become calendar items linked to the schedule, kept in step
- * with it. Creates everything it needs (no seed data). Dates are fixed (today passed in), so the real date does not
+ * Every publishing schedule is on the Calendar: its slots become calendar items linked to the schedule, kept in step
+ * with it (there is no switch). Creates everything it needs (no seed data). Dates are fixed (today passed in), so the real date does not
  * matter.
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -26,15 +26,19 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 const suffix = randomBytes(4).toString("hex");
 const S = suffix.toUpperCase().slice(0, 5);
 const ids = { plan: "", org: "", brand: "", user: "", pub: "", rolling: "", editor: "", publisher: "", guru: "", keeper: "" };
-const TUE = { ...emptySchedule("weekly"), days: [2], aheadWeeks: 2, addToCalendar: true } satisfies PublishingSchedule;
+const TUE = { ...emptySchedule("weekly"), days: [2], aheadWeeks: 2 } satisfies PublishingSchedule;
+/** "No schedule": it produces no slots. */
+const NONE = emptySchedule("none");
 
 const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
-describe("schedule feed (Add to Calendar)", () => {
+describe("schedule feed (every schedule is on the Calendar)", () => {
   beforeAll(async () => {
     execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
     const db = rawPrisma();
     const plan = await db.plan.create({ data: { key: `sf-${suffix}`, name: "Feed test", seatLimit: 5, monthlyPriceCents: 0 } });
+    // The feed runs only for organizations with the Calendar app.
+    await db.planModule.create({ data: { planId: plan.id, moduleId: "editorial" } });
     const org = await db.organization.create({ data: { name: `Feed ${suffix}`, slug: `sf-${suffix}`, planId: plan.id, seatLimit: 5 } });
     const brand = await db.brand.create({ data: { organizationId: org.id, name: "Feed", slug: `sf-${suffix}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `sf-${suffix}@example.com`, name: "Feed staff" } });
@@ -103,28 +107,87 @@ describe("schedule feed (Add to Calendar)", () => {
     expect((await live(ids.pub)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate))).toEqual(["2027-03-11"]);
   });
 
-  it("turning Add to Calendar off removes the untouched items and keeps edited ones", async () => {
-    await setSchedule(ids.pub, { ...TUE, days: [4], addToCalendar: false });
+  it("a stored addToCalendar: false is ignored: the schedule is still on the Calendar", async () => {
+    const pub = await newPub("OF", "Old Switch Weekly");
+    await setSchedule(pub, { ...TUE, addToCalendar: false } as PublishingSchedule);
+    await run(pub, "2027-03-01");
+    expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09"]);
+  });
+
+  it("removing the schedule removes the untouched items and keeps edited ones", async () => {
+    await setSchedule(ids.pub, NONE);
     expect(await run(ids.pub, "2027-03-01")).toMatchObject({ removed: 1 });
     const items = await live(ids.pub);
     expect(items.filter((i) => i.schedulePublicationId)).toEqual([]);
     expect(items.map((i) => i.title)).toEqual(["Big Fed preview"]);
   });
 
-  it("Indefinite rolls one at a time: the next is created only once the last one is over", async () => {
+  it("Indefinite is a rolling window that never ends: weekly keeps 6 weeks ahead, one more as each date passes", async () => {
     await setSchedule(ids.rolling, { ...TUE, aheadWeeks: null });
+    const dates = async () => (await live(ids.rolling)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate));
     await run(ids.rolling, "2027-03-01");
-    expect((await live(ids.rolling)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02"]);
-    await run(ids.rolling, "2027-03-02");
-    expect((await live(ids.rolling)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02"]);
-    // Its date has passed: the next one comes, and the past one stays as it was.
+    expect(await dates()).toEqual(["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06"]);
+    // A day later the window reaches the next Tuesday: one more comes in, and the past one stays as it was.
     await run(ids.rolling, "2027-03-03");
-    expect((await live(ids.rolling)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09"]);
-    // Removing the upcoming one skips it; the one after takes its place.
+    expect(await dates()).toEqual(["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06", "2027-04-13"]);
+    // Removing one skips it; it is not created again.
     const next = (await live(ids.rolling)).find((i) => day(i.scheduleDate) === "2027-03-09")!;
     await tenantDb(ids.org).calendarIssue.updateMany({ where: { id: next.id }, data: { deletedAt: new Date(), updatedById: ids.user } });
     await run(ids.rolling, "2027-03-03");
-    expect((await live(ids.rolling)).filter((i) => i.schedulePublicationId).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-16"]);
+    expect(await dates()).toEqual(["2027-03-02", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06", "2027-04-13"]);
+  });
+
+  it("Indefinite weekdays (Trade of the Day) puts every weekday of the next 2 weeks on the Calendar", async () => {
+    const pub = await newPub("TD", "Trade of the Day");
+    await setSchedule(pub, { ...emptySchedule("weekdays"), aheadWeeks: null });
+    await run(pub, "2027-03-01");
+    expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual([
+      "2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05",
+      "2027-03-08", "2027-03-09", "2027-03-10", "2027-03-11", "2027-03-12",
+    ]);
+    await run(pub, "2027-03-02");
+    expect((await linkedOf(pub)).map((i) => day(i.scheduleDate)).slice(-1)).toEqual(["2027-03-15"]);
+  });
+
+  it("fixed 12 weeks → Indefinite: an edited item on a send day past the shorter window stays linked", async () => {
+    const pub = await newPub("TW", "Twelve Weeks");
+    await setSchedule(pub, { ...TUE, aheadWeeks: 12 });
+    await run(pub, "2027-03-01");
+    expect(await linkedOf(pub)).toHaveLength(12);
+    const far = (await linkedOf(pub)).find((i) => day(i.scheduleDate) === "2027-05-04")!;
+    await tenantDb(ids.org).calendarIssue.updateMany({ where: { id: far.id }, data: { title: "May deep dive", updatedById: ids.user } });
+    // Indefinite weekly keeps 6 weeks ahead (to 2027-04-11): the untouched items past it go, the edited one stays.
+    await setSchedule(pub, { ...TUE, aheadWeeks: null });
+    await run(pub, "2027-03-01");
+    const row = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: far.id }, select: { schedulePublicationId: true, offScheduleAt: true, deletedAt: true } });
+    expect(row).toMatchObject({ schedulePublicationId: pub, offScheduleAt: null, deletedAt: null });
+    expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06", "2027-05-04"]);
+  });
+
+  it("the daily run keeps going when one organization fails, skips organizations without the Calendar, and a second run creates nothing", async () => {
+    const db = rawPrisma();
+    const bare = await db.plan.create({ data: { key: `sf-bare-${suffix}`, name: "Feed test (no Calendar)", seatLimit: 5, monthlyPriceCents: 0 } });
+    const failing = await db.organization.create({ data: { name: `Feed failing ${suffix}`, slug: `sf-fail-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const noCalendar = await db.organization.create({ data: { name: `Feed bare ${suffix}`, slug: `sf-bare-${suffix}`, planId: bare.id, seatLimit: 5 } });
+    try {
+      const pub = await newPub("AL", "All Orgs Weekly");
+      await setSchedule(pub, TUE);
+      const seen: string[] = [];
+      const sync: typeof syncScheduleFeed = (organizationId, options) => {
+        seen.push(organizationId);
+        if (organizationId === failing.id) throw new Error("boom");
+        return syncScheduleFeed(organizationId, { ...options, publicationIds: [pub] });
+      };
+      const organizationIds = [failing.id, noCalendar.id, ids.org];
+      const first = await syncScheduleFeedForAll({ today: "2027-03-01", organizationIds, sync });
+      expect(first).toMatchObject({ organizations: 2, failed: 1, created: 2 });
+      expect(seen.sort()).toEqual([failing.id, ids.org].sort());
+      expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09"]);
+      expect(await syncScheduleFeedForAll({ today: "2027-03-01", organizationIds, sync })).toMatchObject({ created: 0, moved: 0, removed: 0 });
+    } finally {
+      await db.organization.deleteMany({ where: { id: { in: [failing.id, noCalendar.id] } } });
+      await db.plan.deleteMany({ where: { id: bare.id } });
+    }
   });
 
   it("the usual writer becomes the registry guru (no copied name); registry merges and code renames are not a person's edit", async () => {
@@ -264,7 +327,7 @@ describe("schedule feed (Add to Calendar)", () => {
     expect(kept).toMatchObject({ deletedAt: null, schedulePublicationId: null });
     expect(day(kept!.mailDate)).toBe("2027-03-02");
     expect(await tenantDb(ids.org).calendarSendStat.count({ where: { issueId: first!.id } })).toBe(1);
-    await setSchedule(pub, { ...TUE, days: [4], addToCalendar: false });
+    await setSchedule(pub, NONE);
     await run(pub, "2027-03-01");
     expect(await tenantDb(ids.org).calendarIssue.count({ where: { id: first!.id, deletedAt: null } })).toBe(1);
   });

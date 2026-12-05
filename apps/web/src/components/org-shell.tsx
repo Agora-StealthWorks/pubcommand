@@ -3,6 +3,7 @@ import { brandProfile, can } from "@pubcommand/core";
 import { CATEGORY_ORDER, FIXED_NAV_ITEMS, navIconImages, visibleApps, type AppCardSettings } from "@/lib/apps";
 import { applyMenuLayout, type MenuLayout } from "@/features/navigation/menu-layout";
 import { canManagePublications } from "@/features/pubsetup/module";
+import { canCalendarSetup } from "@/features/promo-projects/calendar-access";
 import { stopImpersonation } from "@/server/platform-actions";
 import { AppFrame } from "./app-frame";
 import { OrgNav, OrgPageTitle, type FixedNavIcons, type OrgNavGroup } from "./org-nav";
@@ -60,8 +61,10 @@ export function OrgShell({
   const canSettings = can(subject, "settings.manage", scope);
   // Publication Setup lives under Settings; publication admins without settings.manage land straight on it.
   const canPublications = subject.entitledModuleIds.includes("pubsetup") && canManagePublications(subject, scope);
-  const settingsHref = canSettings ? "/settings" : "/settings/publication-setup";
-  const showSettings = canSettings || canPublications;
+  // Calendar writers reach the Calendar setup (Settings → Calendar, moved from the Calendar's old Setup tab).
+  const canCalendar = Boolean(brand) && canCalendarSetup(subject, scope, true);
+  const settingsHref = canSettings ? "/settings" : canPublications ? "/settings/publication-setup" : "/settings/calendar";
+  const showSettings = canSettings || canPublications || canCalendar;
   const brandLogo = brand ? brandLogos[brand.id] ?? null : null;
   const groups = applyMenuLayout(apps, CATEGORY_ORDER, menuLayout);
   // Plain data for the client nav (it reads the current page in the browser).

@@ -116,7 +116,7 @@ export function EventForm({ action, channels, loaded, scope = "single", defaultD
             </div>
           </fieldset>
         ) : (
-          <p className="text-xs text-muted">Add channels or rooms under Setup to tag where events run.</p>
+          <p className="text-xs text-muted">Add channels or rooms in Settings → Calendar to tag where events run.</p>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <HostPicker registry={extras.registry} gurus={loaded?.gurus ?? []} guestHosts={e?.hosts ?? []} unreviewed={Boolean(e && !e.linksReviewedAt)} />

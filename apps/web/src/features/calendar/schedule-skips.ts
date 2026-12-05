@@ -4,9 +4,9 @@ import type { CalendarScope } from "./records";
 import { syncScheduleFeedSafely } from "./schedule-feed";
 
 /**
- * Skipped schedule dates (editorial_schedule_skips), as Calendar → Planner adds and undoes them. With Add to Calendar
- * on, the publication's linked items follow at once: a skipped date loses its untouched item (and an Indefinite
- * schedule's next one comes in); an undone skip gets its item back. The caller has checked editorial.write and that
+ * Skipped schedule dates (editorial_schedule_skips), as Calendar → Planner adds and undoes them. The publication's
+ * linked calendar items (the schedule feed) follow at once: a skipped date loses its untouched item; an undone skip
+ * gets its item back. The caller has checked editorial.write and that
  * the publication is the brand's.
  */
 export async function addScheduleSkip(scope: CalendarScope, publicationId: string, category: ItemCategory, date: string, reason: string | null): Promise<void> {
@@ -28,7 +28,7 @@ export async function addScheduleSkip(scope: CalendarScope, publicationId: strin
   await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [publicationId], actorId: scope.actorId, reason: "skip" });
 }
 
-/** Undo a skipped date of the brand: the slot is open again (and gets its linked item back with Add to Calendar). */
+/** Undo a skipped date of the brand: the slot is open again (and gets its linked calendar item back). */
 export async function removeScheduleSkip(scope: CalendarScope, skipId: string): Promise<boolean> {
   const db = tenantDb(scope.organizationId);
   const skip = await db.editorialScheduleSkip.findFirst({ where: { id: skipId, brandId: scope.brandId }, select: { id: true, calendarPublicationId: true, category: true, skipDate: true } });

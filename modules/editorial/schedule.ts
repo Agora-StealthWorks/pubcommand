@@ -31,8 +31,9 @@ export type PublishingSchedule = {
   sendTime: string | null;
   timeZone: string;
   /**
-   * How far ahead the planner shows open slots, in weeks. null = Indefinite (always the next one): a rolling schedule
-   * with no end; the planner shows only its next open slot, and the one after once that is over (planner.ts).
+   * How far ahead the planner and the Calendar show slots, in weeks. null = Indefinite: a rolling window that never
+   * ends, a set length ahead by kind (ROLLING_WINDOW: two weeks for daily and weekdays, six for weekly and every other
+   * week, three months for monthly, six months for set dates). As each day passes, one more comes in at the far end.
    */
   aheadWeeks: number | null;
   /** The first day it sends from. Every other week: required, its week (Monday to Sunday) is the first week that sends. */
@@ -40,11 +41,9 @@ export type PublishingSchedule = {
   endsOn: string | null;
   /** Free notes (the old free-text frequency lands here when it could not be read). */
   note: string | null;
-  /**
-   * "Add to Calendar": the schedule's slots become real calendar items linked to it (calendar_issues.schedule_*),
-   * up to the plan-ahead horizon (Indefinite: the next one). apps/web/src/features/calendar/schedule-feed.ts.
-   */
-  addToCalendar: boolean;
+  // Every schedule with slots is on the Calendar (apps/web/src/features/calendar/schedule-feed.ts): its slots up to
+  // the plan-ahead horizon are real calendar items linked to it. The old opt-in switch (`addToCalendar` in stored
+  // JSON) is ignored.
 };
 
 export const TIME_ZONES: readonly (readonly [string, string])[] = [
@@ -92,7 +91,6 @@ export function emptySchedule(kind: ScheduleKind = "none"): PublishingSchedule {
     startsOn: null,
     endsOn: null,
     note: null,
-    addToCalendar: false,
   };
 }
 
@@ -139,7 +137,6 @@ export function parseSchedule(value: unknown): PublishingSchedule | null {
     startsOn: isDay(v.startsOn as string) ? (v.startsOn as string) : null,
     endsOn: isDay(v.endsOn as string) ? (v.endsOn as string) : null,
     note: typeof v.note === "string" && v.note.trim() ? v.note.trim().slice(0, 500) : null,
-    addToCalendar: v.addToCalendar === true,
   };
 }
 
@@ -253,7 +250,6 @@ export function scheduleFromForm(form: FormLike, today: string = todayIn()): { o
   if (s.startsOn && endsOn && endsOn < s.startsOn) return { ok: false, error: "The end date is before the first week." };
   s.endsOn = endsOn || null;
   s.note = text("note", 500) || null;
-  s.addToCalendar = kind !== "none" && ["on", "1", "true", "yes"].includes(text("addToCalendar", 5).toLowerCase());
   return { ok: true, schedule: s };
 }
 
@@ -435,12 +431,46 @@ export function nextSendDays(s: PublishingSchedule | null, from: string, count: 
     .map((d) => d.date);
 }
 
-/** The last day the planner shows open slots for this schedule, counted from today; null when Indefinite (no horizon). */
-export function horizonEnd(s: PublishingSchedule, today: string): string | null {
-  return s.aheadWeeks === null ? null : addDays(today, s.aheadWeeks * 7 - 1);
+/**
+ * Indefinite (aheadWeeks null): how far ahead the rolling window reaches, by kind. It never ends: the daily feed job
+ * tops it up, so as each date passes one more comes in at the far end.
+ */
+export const ROLLING_WINDOW: Record<ScheduleKind, { days?: number; months?: number; words: string }> = {
+  none: { days: 14, words: "2 weeks" },
+  daily: { days: 14, words: "2 weeks" },
+  weekdays: { days: 14, words: "2 weeks" },
+  weekly: { days: 42, words: "6 weeks" },
+  biweekly: { days: 42, words: "6 weeks" },
+  monthly: { months: 3, words: "3 months" },
+  custom: { months: 6, words: "6 months" },
+};
+
+/** The same day `months` months later (a short month uses its last day). */
+function addMonths(day: string, months: number): string {
+  const y = Number(day.slice(0, 4));
+  const m = Number(day.slice(5, 7)) - 1 + months;
+  const target = new Date(Date.UTC(y, m, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(Number(day.slice(8, 10)), last));
+  return target.toISOString().slice(0, 10);
 }
 
-/** "4 weeks", "1 week", "Indefinite (always the next one)". */
-export function aheadLabel(s: Pick<PublishingSchedule, "aheadWeeks">): string {
-  return s.aheadWeeks === null ? "Indefinite (always the next one)" : `${s.aheadWeeks} week${s.aheadWeeks === 1 ? "" : "s"}`;
+/**
+ * The last day the planner and the Calendar show slots for this schedule, counted from today: the plan-ahead weeks,
+ * or for Indefinite its rolling window (ROLLING_WINDOW).
+ */
+export function horizonEnd(s: Pick<PublishingSchedule, "aheadWeeks" | "kind">, today: string): string {
+  if (s.aheadWeeks !== null) return addDays(today, s.aheadWeeks * 7 - 1);
+  const w = ROLLING_WINDOW[s.kind];
+  return w.months ? addDays(addMonths(today, w.months), -1) : addDays(today, (w.days ?? 14) - 1);
+}
+
+/** "4 weeks", "1 week", "Indefinite (keeps going, always 2 weeks ahead)". */
+export function aheadLabel(s: Pick<PublishingSchedule, "aheadWeeks" | "kind">): string {
+  return s.aheadWeeks === null ? indefiniteLabel(s.kind) : `${s.aheadWeeks} week${s.aheadWeeks === 1 ? "" : "s"}`;
+}
+
+/** "Indefinite (keeps going, always 2 weeks ahead)". */
+export function indefiniteLabel(kind: ScheduleKind): string {
+  return `Indefinite (keeps going, always ${ROLLING_WINDOW[kind].words} ahead)`;
 }

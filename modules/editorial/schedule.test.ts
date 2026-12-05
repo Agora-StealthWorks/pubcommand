@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_CATEGORIES, itemCategoryOf, parseItemCategory } from "./categories";
+import { ITEM_CATEGORIES, itemCategoryOf, parseItemCategory, quickAddKind } from "./categories";
 import { isDay } from "./dates";
 import { buildPlanner, isLiveEventType, slotStatusOf, weekStart, type PlannerIssue, type PlannerPublication } from "./planner";
 import {
+  aheadLabel,
   anySlots,
   emptySchedule,
   emptySchedules,
   frequencyLabel,
+  horizonEnd,
   nextSendDays,
   parseSchedule,
   parseSchedules,
@@ -374,13 +376,13 @@ describe("the editorial planner", () => {
   });
 });
 
-describe("plan ahead: Indefinite (always the next one)", () => {
+describe("plan ahead: Indefinite (a rolling window that never ends)", () => {
   const rolling = sched({ kind: "weekly", days: [2], holidays: "next", aheadWeeks: null });
   const pub: PlannerPublication = { id: "p-r", code: "RL", name: "Rolling Letter", color: "#333", schedules: { ...emptySchedules(), issue: rolling } };
   const item = (mailDate: string): PlannerIssue => ({ id: `i-${mailDate}`, publicationCode: "RL", mailDate, title: "x", status: "Planned", category: "issue", writer: null, subject: null });
-  const openDays = (p: ReturnType<typeof buildPlanner>) =>
+  const openDays = (p: ReturnType<typeof buildPlanner>, beyond = false) =>
     Object.entries(p.rows[0]?.cells ?? {})
-      .filter(([, entries]) => entries.some((e) => e.kind === "open"))
+      .filter(([, entries]) => entries.some((e) => e.kind === "open" && e.beyondHorizon === beyond))
       .map(([day]) => day);
   const plan = (over: Partial<Parameters<typeof buildPlanner>[0]>) => buildPlanner({ publications: [pub], issues: [], skips: [], from: "2027-01-11", to: "2027-02-07", today: "2027-01-12", ...over });
 
@@ -391,31 +393,59 @@ describe("plan ahead: Indefinite (always the next one)", () => {
     expect(parseSchedule({ kind: "weekly", days: [2] })).toMatchObject({ aheadWeeks: 4 });
   });
 
-  it("shows only one open slot, the next one", () => {
+  it("shows every slot in its window, like any schedule (weekly: 6 weeks)", () => {
     const p = plan({});
-    expect(openDays(p)).toEqual(["2027-01-12"]);
-    expect(p.counts.unplanned).toBe(1);
+    expect(openDays(p)).toEqual(["2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02"]);
+    expect(p.counts.unplanned).toBe(4);
+    // Filled and skipped slots are not open.
+    expect(openDays(plan({ issues: [item("2027-01-12")], skips: [{ id: "s", publicationId: "p-r", category: "issue", date: "2027-01-19", reason: null }] }))).toEqual(["2027-01-26", "2027-02-02"]);
+    // Past the window: shown as open later, the same as past the plan-ahead weeks.
+    expect(openDays(plan({ from: "2027-03-01", to: "2027-03-07" }), true)).toEqual(["2027-03-02"]);
   });
 
-  it("filling, skipping or passing the open slot reveals the next one", () => {
-    expect(openDays(plan({ issues: [item("2027-01-12")] }))).toEqual(["2027-01-19"]);
-    expect(openDays(plan({ issues: [item("2027-01-12")], skips: [{ id: "s", publicationId: "p-r", category: "issue", date: "2027-01-19", reason: null }] }))).toEqual(["2027-01-26"]);
-    // Its date passed without an issue: the next Tuesday is open, the past one is not shown.
-    const passed = plan({ today: "2027-01-13" });
-    expect(openDays(passed)).toEqual(["2027-01-19"]);
-    expect(passed.rows[0]!.cells["2027-01-12"]).toBeUndefined();
-    // A filled day stays visible.
-    expect(plan({ issues: [item("2027-01-12")] }).rows[0]!.cells["2027-01-12"]).toEqual([expect.objectContaining({ kind: "issue" })]);
+  it("an untouched schedule item still needs planning; once someone changes it, it is assigned", () => {
+    const fed = (mailDate: string): PlannerIssue => ({ ...item(mailDate), status: "Planned", fromScheduleUntouched: true });
+    expect(slotStatusOf("Planned", true)).toBe("unplanned");
+    expect(slotStatusOf("Planned", false)).toBe("assigned");
+    const p = plan({ issues: [fed("2027-01-12"), fed("2027-01-19"), item("2027-01-26")] });
+    const cell = (d: string) => p.rows[0]!.cells[d]!;
+    expect(cell("2027-01-12")).toEqual([expect.objectContaining({ kind: "issue", status: "unplanned" })]);
+    expect(cell("2027-01-26")).toEqual([expect.objectContaining({ kind: "issue", status: "assigned" })]);
+    // Two untouched items and one open slot (Feb 2) are unplanned; the touched one is assigned.
+    expect(p.counts).toMatchObject({ unplanned: 3, assigned: 1 });
+    expect(p.dueSoon[0]!.dates).toEqual(["2027-01-12", "2027-01-19"]);
   });
 
-  it("uses items outside the range shown (ahead), so every week agrees", () => {
-    const next = plan({ from: "2027-01-18", to: "2027-01-24", ahead: { issues: [item("2027-01-12")], skips: [] } });
-    expect(openDays(next)).toEqual(["2027-01-19"]);
-    // A week after the open slot shows no open slot.
-    expect(openDays(plan({ from: "2027-02-01", to: "2027-02-07" }))).toEqual([]);
-  });
-
-  it("never ends", () => {
+  it("never ends: the window moves with today", () => {
     expect(openDays(plan({ from: "2031-03-03", to: "2031-03-09", today: "2031-03-03" }))).toEqual(["2031-03-04"]);
+  });
+
+  it("reaches 2 weeks for daily and weekdays, 6 for weekly and every other week, 3 months for monthly, 6 for set dates", () => {
+    const today = "2027-01-12";
+    expect(horizonEnd(sched({ kind: "daily", aheadWeeks: null }), today)).toBe("2027-01-25");
+    expect(horizonEnd(sched({ kind: "weekdays", aheadWeeks: null }), today)).toBe("2027-01-25");
+    expect(horizonEnd(sched({ kind: "weekly", days: [2], aheadWeeks: null }), today)).toBe("2027-02-22");
+    expect(horizonEnd(sched({ kind: "biweekly", days: [2], startsOn: "2027-01-11", aheadWeeks: null }), today)).toBe("2027-02-22");
+    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), today)).toBe("2027-04-11");
+    expect(horizonEnd(sched({ kind: "custom", dates: ["2027-02-01"], aheadWeeks: null }), today)).toBe("2027-07-11");
+    expect(horizonEnd(sched({ kind: "weekly", days: [2], aheadWeeks: 2 }), today)).toBe("2027-01-25");
+    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), "2027-11-30")).toBe("2028-02-28");
+    expect(aheadLabel(sched({ kind: "weekdays", aheadWeeks: null }))).toBe("Indefinite (keeps going, always 2 weeks ahead)");
+    expect(aheadLabel(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }))).toBe("Indefinite (keeps going, always 3 months ahead)");
+  });
+
+  it("ignores the old Add to Calendar switch in stored JSON", () => {
+    expect(parseSchedule({ kind: "weekly", days: [2], addToCalendar: false })).not.toHaveProperty("addToCalendar");
+  });
+});
+
+describe("quickAddKind (the List's quick add: events and promo launches only)", () => {
+  it("creates a Promo Launch item, refuses issues, updates and livestreams, and makes anything else an event", () => {
+    expect(quickAddKind("promo_launch")).toBe("promo_launch");
+    expect(quickAddKind("Promo Launch")).toBe("promo_launch");
+    for (const kind of ["issue", "update", "livestream", "Livestream"]) expect(quickAddKind(kind), kind).toBe("refused");
+    expect(quickAddKind("event")).toBe("event");
+    expect(quickAddKind("")).toBe("event");
+    expect(quickAddKind(null)).toBe("event");
   });
 });

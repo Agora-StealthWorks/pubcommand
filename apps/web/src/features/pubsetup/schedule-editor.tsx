@@ -9,10 +9,12 @@ import {
   INDEFINITE,
   MAX_AHEAD_WEEKS,
   NTH_LABELS,
+  ROLLING_WINDOW,
   TIME_ZONE_NAMES,
   WEEKDAY_LONG,
   WEEKDAY_SHORT,
   emptySchedule,
+  indefiniteLabel,
   nextSendDays,
   scheduleFromForm,
   type HolidayRule,
@@ -166,7 +168,7 @@ export function ScheduleEditor({
             </div>
             <label className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted">
               <input type="radio" name="kind-choice" checked={kind === "none"} onChange={() => pickKind("none")} />
-              {isIssue ? "No schedule (it sends when there is something to send, so the planner shows no slots)" : `Not scheduled (no ${noun} slots in the planner)`}
+              {isIssue ? "No schedule (it sends when there is something to send, so the Editorial Calendar shows no slots)" : `Not scheduled (no ${noun} slots in the Editorial Calendar)`}
             </label>
           </fieldset>
 
@@ -263,9 +265,9 @@ export function ScheduleEditor({
               </span>
               <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 font-normal">
                 <input type="checkbox" checked={indefinite} onChange={(e) => setAheadWeeks(e.target.checked ? INDEFINITE : lastWeeks)} />
-                Indefinite (always the next one)
+                {indefiniteLabel(kind)}
               </label>
-              <span className="block text-xs font-normal text-muted">{indefinite ? "The Planner shows one open slot, the next one. When it is filled, skipped or its date has passed, the next one appears. It never ends." : "Slots further out show as \u201cOpen later\u201d."}</span>
+              <span className="block text-xs font-normal text-muted">{indefinite ? `It never ends: the Calendar and the Editorial Calendar always show the next ${ROLLING_WINDOW[kind].words}, and one more is added as each date passes.` : "Slots further out show as \u201cOpen later\u201d."}</span>
             </div>
             {isIssue ? (
               <label className="block text-sm font-medium">
@@ -305,15 +307,9 @@ export function ScheduleEditor({
             )}
           </div>
           {kind !== "none" ? (
-            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
-              <input type="checkbox" name="addToCalendar" value="on" defaultChecked={start.addToCalendar} className="mt-0.5" />
-              <span>
-                <span className="block font-semibold">Add to Calendar</span>
-                <span className="block text-muted">
-                  Put each {noun} on the Calendar (and synced Outlook or Google calendars) up to the plan-ahead weeks, or just the next one when Indefinite. Changing the schedule moves the ones nobody has edited yet; edited ones are kept.
-                </span>
-              </span>
-            </label>
+            <p className="rounded-lg border border-line bg-canvas p-3 text-sm text-muted">
+              Each {noun} goes on the Calendar (and synced Outlook or Google calendars) as a planned item, up to the plan-ahead time. Changing the schedule moves the ones nobody has edited yet; edited ones are kept.
+            </p>
           ) : null}
           <label className="block text-sm font-medium">
             Notes
@@ -340,7 +336,7 @@ export function ScheduleEditor({
           <section className="rounded-lg border border-line p-3" aria-live="polite">
             <h3 className="text-sm font-semibold">Next {ITEM_CATEGORY_PLURALS[category].toLowerCase()}</h3>
             {kind === "none" ? (
-              <p className="mt-1 text-sm text-muted">{isIssue ? "No schedule" : "Not scheduled"}: the planner shows no open {noun} slots for {name}.</p>
+              <p className="mt-1 text-sm text-muted">{isIssue ? "No schedule" : "Not scheduled"}: the Editorial Calendar shows no open {noun} slots for {name}.</p>
             ) : preview.error ? (
               <p className="mt-1 text-sm text-[#b42318]">{preview.error}</p>
             ) : preview.days.length ? (
@@ -354,7 +350,7 @@ export function ScheduleEditor({
             ) : (
               <p className="mt-1 text-sm text-muted">No sends in the next year.</p>
             )}
-            <p className="mt-2 text-xs text-muted">These appear as open slots in Calendar → Planner.</p>
+            <p className="mt-2 text-xs text-muted">These appear as open slots in Calendar → Editorial Calendar.</p>
           </section>
         </div>
       </div>

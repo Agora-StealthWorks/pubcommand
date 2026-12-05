@@ -18,10 +18,16 @@ import { effectiveStages, mapStagesByName } from "../../../../../../../../../mod
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
 import { HOLIDAY_LABELS, aheadLabel } from "../../../../../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../../../../../modules/editorial/stages";
+import { CUB_COLLECTOR_ENABLED } from "../../../../../../../../../modules/editorial/features";
+import { TabLink } from "@/components/tab-link";
+import { calendarPage } from "@/features/calendar/context";
+import { needsLinkingCount } from "@/features/calendar/needs-linking";
+import { CalendarSetupSectionView } from "@/features/calendar/setup-section";
+import { CALENDAR_SETUP_SECTIONS, isCalendarSetupSection, type CalendarSetupSection } from "@/features/calendar/setup-sections";
 
 export const metadata = { title: "Calendar settings" };
 
-type Query = { brand?: string; edit?: string; at?: string; cat?: string; error?: string; notice?: string; mapping?: string };
+type Query = { brand?: string; edit?: string; at?: string; cat?: string; error?: string; notice?: string; mapping?: string; section?: string };
 
 const box = "rounded-xl border border-line bg-white";
 const check = "h-4 w-4";
@@ -30,11 +36,59 @@ const check = "h-4 w-4";
  * Settings → Calendar: promo project stages and the copy platform email, for the organization default or one brand
  * (a brand without its own uses the default). Publishing schedules belong to publications, so that section is per brand
  * only: it lists the brand's publications and edits each schedule on its Publication Setup record.
+ *
+ * Sub-tabs (`?section=`) hold the Calendar's setup, moved here from the old Calendar Setup tab: publications and
+ * channels, needs linking, dropdown choices, CUB emails and trash. Those work on the brand the person is in and keep
+ * the old Setup tab's access: anyone who can read the Calendar sees them (brand-scoped members included), and changes
+ * need Calendar write access (the actions check it). The General tab (stages, email, schedules, restrictions) keeps
+ * the Calendar settings rule; people without it see only the setup tabs.
  */
 export default async function CalendarSettingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
   const { slug } = await params;
   const query = await searchParams;
-  const viewer = await calendarSettingsContext(slug);
+  const [viewer, cal] = await Promise.all([calendarSettingsContext(slug), calendarPage(slug)]);
+  if (!viewer && !cal) return <Denied title="Only an admin can change Calendar settings" />;
+  const linkCount = cal ? await needsLinkingCount(cal.resolved.id, cal.brand.id) : 0;
+  const asked = isCalendarSetupSection(query.section) && (query.section !== "emails" || CUB_COLLECTOR_ENABLED) ? query.section : null;
+  // Without Calendar settings the General tab is not theirs: they land on the first setup tab.
+  const section: CalendarSetupSection | null = cal ? (asked ?? (viewer ? null : "publications")) : null;
+  // The sub-tabs keep the brand picked for the General tab (?brand=).
+  const brandParam: Record<string, string> = query.brand ? { brand: query.brand } : {};
+  const tabHref = (key: string) => {
+    const qs = new URLSearchParams({ ...brandParam, ...(key ? { section: key } : {}) }).toString();
+    return qs ? `/settings/calendar?${qs}` : "/settings/calendar";
+  };
+  const tabs = [...(viewer ? [["", "General"] as const] : []), ...(cal ? CALENDAR_SETUP_SECTIONS : [])].filter(
+    ([key]) => (key !== "emails" || CUB_COLLECTOR_ENABLED) && (key !== "links" || linkCount > 0 || section === "links"),
+  );
+  const subTabs =
+    tabs.length > 1 ? (
+      <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" aria-label="Calendar settings pages">
+        {tabs.map(([key, label]) => (
+          <TabLink
+            key={key || "general"}
+            href={tabHref(key)}
+            exact
+            query={{ section: key || null }}
+            className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium"
+            activeClassName="bg-accent text-white"
+            inactiveClassName="border border-line bg-white hover:bg-canvas"
+          >
+            {key === "links" ? `${label} (${linkCount})` : label}
+          </TabLink>
+        ))}
+      </nav>
+    ) : null;
+  if (cal && section) {
+    return (
+      <div className="min-w-0 max-w-5xl space-y-5">
+        <PageHeader title="Calendar" description={`These settings are for ${cal.brand.name}. To change another brand, switch brands at the top of the app.`} />
+        {subTabs}
+        <Flash error={query.error} notice={query.notice} />
+        <CalendarSetupSectionView ctx={cal} section={section} />
+      </div>
+    );
+  }
   if (!viewer) return <Denied title="Only an admin can change Calendar settings" />;
   const target = settingsBrand(viewer, query.brand);
   const [stageRows, template, projectCounts, schedules, restrictions] = await Promise.all([
@@ -57,6 +111,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
   return (
     <div className="min-w-0 max-w-5xl space-y-5">
       <PageHeader title="Calendar" description="Promo project stages, the copy platform email, publishing schedules and content restrictions, for the whole organization or one brand." />
+      {subTabs}
       {/* Publishing schedule messages show in their section or row (`at`), not up here. */}
       {query.at ? null : <Flash error={query.error} notice={query.notice} />}
 
@@ -83,24 +138,24 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
         <p className="w-full text-xs text-muted">Brands without their own settings use the organization default.</p>
       </form>
 
-      <nav aria-label="Calendar settings sections" className="flex flex-wrap gap-2 text-sm">
+      <nav aria-label="Jump to a section" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {viewer.canStages ? (
-          <a href="#stages" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+          <a href="#stages" className="font-medium text-accent hover:underline">
             Promo project stages
           </a>
         ) : null}
         {viewer.canEmail && template ? (
-          <a href="#email" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+          <a href="#email" className="font-medium text-accent hover:underline">
             Copy platform email
           </a>
         ) : null}
         {viewer.canStages ? (
-          <a href="#schedules" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+          <a href="#schedules" className="font-medium text-accent hover:underline">
             Publishing schedules
           </a>
         ) : null}
         {viewer.canStages ? (
-          <a href="#restrictions" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+          <a href="#restrictions" className="font-medium text-accent hover:underline">
             Content restrictions
           </a>
         ) : null}
@@ -302,7 +357,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
             <h2 id="schedules-heading" className="font-semibold">
               Publishing schedules <span className="ml-1 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{target.name}</span>
             </h2>
-            <p className="mt-1 text-sm text-muted">How often each publication sends. The Editorial planner uses these to show the issues that still need to be planned.</p>
+            <p className="mt-1 text-sm text-muted">How often each publication sends. Their slots go on the Calendar and show in the Editorial Calendar, where the ones still to plan are filled in.</p>
           </div>
           {query.at === "schedules" ? (
             <div className="px-4 pt-4">
@@ -438,7 +493,7 @@ function ScheduleList({
                   </>
                 ) : (
                   <span className="w-full text-muted lg:col-span-5 lg:w-auto">
-                    {r.others.length ? "No issue schedule." : "No schedule."}{r.schedule?.note ? ` ${r.schedule.note}` : r.legacyFrequency ? ` Old frequency: “${r.legacyFrequency}”.` : ""}{r.others.length ? "" : " The planner shows no slots for it."}
+                    {r.others.length ? "No issue schedule." : "No schedule."}{r.schedule?.note ? ` ${r.schedule.note}` : r.legacyFrequency ? ` Old frequency: “${r.legacyFrequency}”.` : ""}{r.others.length ? "" : " The Editorial Calendar shows no slots for it."}
                   </span>
                 )}
                 <span className="ml-auto lg:ml-0 lg:text-right">

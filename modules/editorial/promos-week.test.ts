@@ -3,7 +3,8 @@ import { CUB_COLLECTOR_ENABLED } from "./features";
 import { manifest } from "./manifest";
 import { launchDay, launchFormat, nameList, planLaunchEvent, promoChanges, promoIsSchedulable, type PromoSnapshot } from "./promos";
 import { filterFeed, type FeedItem } from "./stages";
-import { eventTypeColor, mondayOf, weekOffset, weekStrip, weekTitle } from "./week";
+import { upcomingEditorial } from "./upcoming";
+import { dayListHref, eventTypeColor, mondayOf, weekOffset, weekStrip, weekTitle } from "./week";
 
 const base = { name: "Year-End Promo", stage: "Committed", format: "VSL", product: "PSU", gurus: ["Nate"], launchDate: "2026-12-10", targetedDate: null, launchEventCreated: false };
 
@@ -70,6 +71,22 @@ describe("this week strip", () => {
     expect(both.days[2]!.events.map((e) => e.name)).toEqual(["Alpha open house", "Beta"]);
   });
 
+  it("shows the calendar items it is given (the List passes livestreams and promo launches) on their mail date, and counts every item", () => {
+    const issues = [
+      { id: "i1", title: "Trade of the Day — Issue", publicationCode: "TOD", mailDate: "2026-11-16" },
+      { id: "i2", title: "McCall Innovations Report — Issue", publicationCode: "MIR", mailDate: "2026-11-17" },
+      { id: "i3", title: "Launch", publicationCode: "AAA", mailDate: "2026-11-17" },
+      { id: "i4", title: "Saturday send", publicationCode: "TOD", mailDate: "2026-11-21" },
+    ];
+    const strip = weekStrip(events, "2026-11-20", 0, issues);
+    expect(strip.days.map((d) => d.issues.map((i) => i.id))).toEqual([["i1"], ["i3", "i2"], [], [], []]);
+    expect(strip.days[0]!.events.map((e) => e.id)).toEqual(["a"]);
+    // Two events (one runs three days, counted once) and three issues in Mon–Fri.
+    expect(strip.total).toBe(5);
+    expect(weekStrip(events, "2026-11-20", 0).days[0]!.issues).toEqual([]);
+    expect(dayListHref("2026-11-17")).toBe("/editorial?f=1&from=2026-11-17&to=2026-11-17&itype=live");
+  });
+
   it("moves by whole weeks and names them", () => {
     const next = weekStrip(events, "2026-11-20", 1);
     expect(next.days[0]!.date).toBe("2026-11-23");
@@ -104,5 +121,24 @@ describe("switched-off features", () => {
     for (const on of ["/editorial/analytics", "/editorial/whats-working"]) expect(paths).toContain(on);
     expect(paths).not.toContain("/editorial/stats");
     expect(manifest.jobs?.map((j) => j.name)).not.toContain("editorial.airtable-sync");
+  });
+});
+
+describe("upcoming editorial", () => {
+  const items = [
+    { id: "a", title: "Old", publicationCode: "TOD", mailDate: "2026-12-04", issueType: "issue" },
+    { id: "b", title: "Trade of the Day — Issue", publicationCode: "TOD", mailDate: "2026-12-07", issueType: "issue" },
+    { id: "c", title: "Launch", publicationCode: "MIR", mailDate: "2026-12-07", issueType: "promo_launch" },
+    { id: "d", title: "Live Q&A", publicationCode: "MIR", mailDate: "2026-12-08", issueType: "livestream" },
+    { id: "e", title: "Flash", publicationCode: "AAA", mailDate: "2026-12-07", issueType: "update" },
+    { id: "f", title: "Undated", publicationCode: "AAA", mailDate: null, issueType: "issue" },
+  ];
+
+  it("lists issues, updates and livestreams from today on, by day, without promo launches", () => {
+    expect(upcomingEditorial(items, { today: "2026-12-05" }).map((d) => [d.date, d.items.map((i) => i.id)])).toEqual([
+      ["2026-12-07", ["e", "b"]],
+      ["2026-12-08", ["d"]],
+    ]);
+    expect(upcomingEditorial(items, { today: "2026-12-05", category: "livestream" }).map((d) => d.items.map((i) => i.id))).toEqual([["d"]]);
   });
 });

@@ -90,8 +90,8 @@ export default async function IssuePage({
             <>
               {" "}
               Pick the right one on{" "}
-              <Link href="/editorial/setup?tab=links" className="font-semibold underline">
-                Setup → Needs linking
+              <Link href="/settings/calendar?section=links" className="font-semibold underline">
+                Settings → Calendar → Needs linking
               </Link>{" "}
               or with Edit.
             </>

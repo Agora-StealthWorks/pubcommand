@@ -83,7 +83,7 @@ export type IssueListRow = {
   issueType: string | null;
   subjectLines: string[];
   writer: string | null;
-  /** Put on the Calendar by its publishing schedule ("Add to Calendar"; calendar_issues.schedule_*). */
+  /** Put on the Calendar by its publishing schedule (the schedule feed; calendar_issues.schedule_*). */
   fromSchedule: boolean;
   /** A touched item that is no longer on its schedule ("No longer on the schedule"). */
   offSchedule: boolean;
@@ -148,6 +148,27 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
       };
     }),
   };
+}
+
+/**
+ * Upcoming editorial: only the issues, updates and livestreams from `from` to `to` (no events, no promo launches, no
+ * Mini-Blog stats), with the writer read from the registry guru.
+ */
+export async function loadUpcomingIssues(organizationId: string, brandIds: BrandIds, from: string, to: string) {
+  const issues = await tenantDb(organizationId).calendarIssue.findMany({
+    where: { brandId: brandWhere(brandIds), deletedAt: null, mailDate: { gte: fromDay(from)!, lte: fromDay(to)! }, NOT: { issueType: "promo_launch" } },
+    select: { id: true, brandId: true, title: true, publicationCode: true, mailDate: true, status: true, issueType: true, writer: true, guruId: true, schedulePublicationId: true, offScheduleAt: true },
+    orderBy: [{ mailDate: "asc" }, { title: "asc" }],
+    take: 3000,
+  });
+  const writerGurus = await guruNames(issues.map((i) => i.guruId));
+  return issues.map(({ mailDate, guruId, schedulePublicationId, offScheduleAt, ...row }) => ({
+    ...row,
+    fromSchedule: Boolean(schedulePublicationId),
+    offSchedule: Boolean(offScheduleAt),
+    writer: (guruId ? writerGurus.get(guruId) : null) ?? row.writer,
+    mailDate: toDay(mailDate),
+  }));
 }
 
 export function feedItems(range: Awaited<ReturnType<typeof loadRange>>): FeedItem[] {

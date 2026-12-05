@@ -13,17 +13,17 @@ import { loadOptions } from "./options";
 import { restoreRecord } from "./records";
 import { marketConfigured, refreshTickerPrices, showsTickers } from "./tickers";
 import { purgeFromTrash, trashSeries } from "./trash";
+import { calendarSetupHref } from "./setup-sections";
 
-const SETUP = "/editorial/setup";
 
 // ── Email templates ─────────────────────────────────────────────────────────
 
 export async function saveTemplateAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", `${SETUP}#emails`);
-  if (!CUB_COLLECTOR_ENABLED) redirect(SETUP);
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("emails"));
+  if (!CUB_COLLECTOR_ENABLED) redirect(calendarSetupHref("emails"));
   const kind = field(formData, "kind", 40);
-  if (!isCubEmailKind(kind)) redirect(SETUP);
-  const back = `${SETUP}?tab=emails#${kind}`;
+  if (!isCubEmailKind(kind)) redirect(calendarSetupHref("emails"));
+  const back = calendarSetupHref("emails", kind);
   const subject = field(formData, "subject", 250);
   const body = String(formData.get("body") ?? "").slice(0, 10_000);
   if (!subject || !body.trim()) redirect(withMessage(back, "error", "A template needs a subject and a body."));
@@ -41,16 +41,16 @@ export async function saveTemplateAction(formData: FormData) {
 
 export async function resetTemplateAction(formData: FormData) {
   await assertAgentMay("delete", "editorial");
-  const ctx = await calendarAction("editorial.write", SETUP);
-  if (!CUB_COLLECTOR_ENABLED) redirect(SETUP);
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("emails"));
+  if (!CUB_COLLECTOR_ENABLED) redirect(calendarSetupHref("emails"));
   const kind = field(formData, "kind", 40);
-  if (!isCubEmailKind(kind)) redirect(SETUP);
+  if (!isCubEmailKind(kind)) redirect(calendarSetupHref("emails"));
   const db = tenantDb(ctx.resolved.id);
   const existing = await db.calendarEmailTemplate.findFirst({ where: { brandId: ctx.brand.id, kind } });
   // Keep the reviewer group; only the wording goes back to the default.
   if (existing) await db.calendarEmailTemplate.updateMany({ where: { id: existing.id }, data: { subject: TEMPLATES[kind].subject, body: TEMPLATES[kind].body, enabled: true, updatedById: ctx.actorId } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.email_template.reset", targetType: "calendar_email_template", targetId: kind });
-  redirect(withMessage(`${SETUP}?tab=emails#${kind}`, "notice", "Back to the default wording."));
+  redirect(withMessage(calendarSetupHref("emails", kind), "notice", "Back to the default wording."));
 }
 
 // ── Field options ───────────────────────────────────────────────────────────
@@ -63,10 +63,10 @@ async function writeOptions(organizationId: string, brandId: string, fieldKey: s
 }
 
 export async function optionAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", SETUP);
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("options"));
   const fieldKey = field(formData, "field", 40);
-  if (!isOptionField(fieldKey)) redirect(SETUP);
-  const back = `${SETUP}?tab=options#${fieldKey}`;
+  if (!isOptionField(fieldKey)) redirect(calendarSetupHref("options"));
+  const back = calendarSetupHref("options", fieldKey);
   const op = field(formData, "op", 10);
   const value = cleanOption(field(formData, "value", 80));
   const current = (await loadOptions(ctx.resolved.id, ctx.brand.id))[fieldKey];
@@ -108,14 +108,14 @@ export async function trashSeriesAction(formData: FormData) {
   if (!UUID.test(seriesId)) redirect("/editorial");
   const count = await trashSeries(ctx.resolved.id, ctx.brand.id, seriesId);
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.series.trashed", targetType: "calendar_series", targetId: seriesId, metadata: { occurrences: count } });
-  redirect(withMessage("/editorial", "notice", `The series and ${count} occurrences went to the trash. Restore them from Setup → Trash.`));
+  redirect(withMessage("/editorial", "notice", `The series and ${count} occurrences went to the trash. Restore them from Settings → Calendar → Trash.`));
 }
 
 export async function restoreAction(formData: FormData) {
-  const ctx = await calendarAction("editorial.write", `${SETUP}?tab=trash`);
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("trash"));
   const kind = field(formData, "kind", 10);
   const id = field(formData, "id", 40);
-  const back = `${SETUP}?tab=trash`;
+  const back = calendarSetupHref("trash");
   if (!isTrashKind(kind) || !UUID.test(id)) redirect(back);
   const result = await restoreRecord({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, kind, id);
   if (!result.ok) redirect(withMessage(back, "error", result.error));
@@ -125,10 +125,10 @@ export async function restoreAction(formData: FormData) {
 
 export async function purgeAction(formData: FormData) {
   await assertAgentMay("delete", "editorial");
-  const ctx = await calendarAction("editorial.write", `${SETUP}?tab=trash`);
+  const ctx = await calendarAction("editorial.write", calendarSetupHref("trash"));
   const kind = field(formData, "kind", 10);
   const id = field(formData, "id", 40);
-  const back = `${SETUP}?tab=trash`;
+  const back = calendarSetupHref("trash");
   if (!isTrashKind(kind) || !UUID.test(id) || formData.get("confirm") !== "1") redirect(withMessage(back, "error", "Tick the box to confirm."));
   const count = await purgeFromTrash(ctx.resolved.id, ctx.brand.id, kind, id);
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: `calendar.${kind}.purged`, targetType: `calendar_${kind}`, targetId: id, metadata: { count } });

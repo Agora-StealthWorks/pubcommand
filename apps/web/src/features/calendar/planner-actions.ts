@@ -58,7 +58,7 @@ export async function skipDateAction(_prev: PlannerActionState, formData: FormDa
   const date = field(formData, "mailDate", 10);
   if (!isDay(date)) return { ok: false, error: "Pick a date." };
   const category = parseItemCategory(field(formData, "category", 20)) ?? "issue";
-  // Add to Calendar: a linked item nobody touched on that date is removed (and the next one comes in).
+  // Schedule feed: a linked item nobody touched on that date is removed.
   await addScheduleSkip({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, pub.id, category, date, field(formData, "reason", 300) || null);
   revalidatePath("/editorial/planner");
   return { ok: true, message: `${pub.name} ${ITEM_CATEGORY_LABELS[category].toLowerCase()} skipped on that date.`, at: Date.now() };
@@ -83,7 +83,7 @@ export async function undoSkipAction(formData: FormData): Promise<void> {
   const ctx = await calendarAction("editorial.write", "/editorial/planner");
   const id = field(formData, "skipId", 40);
   if (!UUID.test(id)) return;
-  // Add to Calendar: the date gets its linked item back.
+  // Schedule feed: the date gets its linked item back.
   await removeScheduleSkip({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, id);
   revalidatePath("/editorial/planner");
 }

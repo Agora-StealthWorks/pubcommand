@@ -196,7 +196,7 @@ export default async function EventPage({
               </form>
             ) : null}
           </div>
-          <p className="mt-2 text-xs text-muted">Deleted items go to the trash (Setup → Trash), where you can restore them.</p>
+          <p className="mt-2 text-xs text-muted">Deleted items go to the trash (Settings → Calendar → Trash), where you can restore them.</p>
         </details>
       ) : null}
       <p>

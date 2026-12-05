@@ -80,7 +80,7 @@ export default async function CubPage({ params, searchParams }: { params: Promis
                 <Field label="Body" hint={`Merge fields: ${TEMPLATES["cub-request"].mergeFields.map((f) => `{{${f.token}}}`).join(" ")}`}>
                   <Textarea name="emailBody" rows={10} defaultValue={requestTpl.body} />
                 </Field>
-                <p className="text-xs text-muted">This changes this round only. Change the saved wording under Setup → Emails.</p>
+                <p className="text-xs text-muted">This changes this round only. Change the saved wording under Settings → Calendar → Emails.</p>
               </div>
             </details>
             <Button type="submit" className="w-full sm:w-auto">

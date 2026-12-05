@@ -70,7 +70,7 @@ when shown; nothing keeps a copy.
   event form, **Publication** sits in the top block with Name, Stage and Promo. Host gurus go with the edit's series scope (this
   occurrence, or it and the later ones), and new occurrences of a repeating event take the hosts of the latest
   occurrence; the publication travels in the series profile like the other shared fields.
-- **Setup → Needs linking** (`/editorial/setup?tab=links`, `needs-linking.ts`): guest host names and typed writers
+- **Settings → Calendar → Needs linking** (`/settings/calendar?section=links`, `needs-linking.ts`): guest host names and typed writers
   nobody has reviewed, and issues whose publication code is none of the brand's Publication Setup publications. The
   tab shows its count, "Needs linking (3)", and is hidden when nothing needs linking. An editor (`editorial.write`)
   types or picks the guru or publication (one shared list per page; possible matches are named, and a single one is
@@ -111,7 +111,7 @@ when shown; nothing keeps a copy.
 
 ## Added in calendar2
 
-- `emails.ts`: CUB email kinds (`cub-request`, `cub-reminder`, `cub-owner-confirm`, `cub-complete`), merge fields, defaults, and `planCubTick`: the reminder goes at 9:05 am ET on the business day before the deadline (skipped when the round started after that moment), "revisions ready" after the deadline. Stamp columns make the `editorial.cub-emails` job (every 15 min) idempotent. Templates and the reviewer group are edited under Setup → Emails; without `RESEND_API_KEY` emails are logged and the UI says email is not set up.
+- `emails.ts`: CUB email kinds (`cub-request`, `cub-reminder`, `cub-owner-confirm`, `cub-complete`), merge fields, defaults, and `planCubTick`: the reminder goes at 9:05 am ET on the business day before the deadline (skipped when the round started after that moment), "revisions ready" after the deadline. Stamp columns make the `editorial.cub-emails` job (every 15 min) idempotent. Templates and the reviewer group are edited under Settings → Calendar → Emails; without `RESEND_API_KEY` emails are logged and the UI says email is not set up.
 - `options.ts`: per-brand option lists (event stage/type/format, issue status, promo stage; the item type is the fixed list in `categories.ts`); defaults until a brand saves its own. Promo pipeline columns.
 - `trash.ts`: restore rules. A series is trashed with its live occurrences at one instant and restored with exactly those.
 - `recurrence.ts` → `extensionPlan`: the `editorial.series-extend` job keeps open-ended series planned six months ahead, never re-creating deleted occurrences.
@@ -126,10 +126,13 @@ when shown; nothing keeps a copy.
 | Flag | What it hides | Also re-add |
 | --- | --- | --- |
 | `PROMO_DRAFTS_ENABLED` (on since step 4) | Settings → Calendar's "Analyze the newest draft automatically" column | `editorialDraftAnalysis` in `apps/web/src/jobs/index.ts` |
-| `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Setup → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
+| `CUB_COLLECTOR_ENABLED` | CUB Collector tab, `/editorial/cub*` pages and file routes, public `/p/cub/*` reviewer/owner pages and routes (404), Settings → Calendar → Emails (CUB emails only), CUB actions | `editorialCubEmails` in `apps/web/src/jobs/index.ts` |
 
-Nav now: List · Calendar · Timeline · Analytics · What's Working · Promo projects · Planner · Tickers (finance brands)
-· Setup. Analytics and What's Working show only to people who can open Reporting. There is no Send stats tab: its table is
+Nav now: List · Calendar · Timeline · Upcoming editorial · Editorial Calendar (the planner, `/editorial/planner`) ·
+Promo projects · Analytics · What's Working · Tickers (finance brands). There is no Setup tab: the Calendar's setup
+(publications and channels, needs linking, field options, emails, trash) is in organization **Settings → Calendar**
+(below). The header has **+ Event** only: issues, updates and livestreams are planned in the Editorial Calendar
+(`/editorial/issues/new` still works for deep links: a promo project's **+ Add its launch send**, agents). Analytics and What's Working show only to people who can open Reporting. There is no Send stats tab: its table is
 the **Sends** section of Analytics, and `/editorial/stats` (old links) redirects to Analytics keeping `days`, `from`
 and `to` (`analytics.ts` `statsRedirect`).
 
@@ -184,7 +187,17 @@ promo projects. Migration `20261206100000_calendar_settings_projects` moved ever
 
 ## List view (calendar3)
 
-`week.ts`: the "This week" strip on `/editorial`: Monday–Friday of the week (`?week=±N`), every event from its event date to its end date, ignoring the list filters, today's column highlighted. Card colors come from `eventTypeColor()` by event type. Below it: quick add, filters (search, events/issues, channel, event type, publication, stage, "Upcoming / active only", "Hide recurring events") and the list rows with publication and stage pills.
+`week.ts`: the "This week" strip on `/editorial` ("Upcoming / Active Events"): Monday–Friday of the week (`?week=±N`),
+the **live events** only: every event from its event date to its end date (sales events, promo project launch events
+and the rest), plus **Livestream** items (live fulfillment) and **Promo Launch** items (sales sends) on their mail
+date. Issues and updates are editorial: they are not in the strip (see Upcoming editorial and the Editorial
+Calendar). It ignores the list filters; today's column is highlighted. Event cards are colored by event type
+(`eventTypeColor()`); item cards show the publication code chip in its color, the type label and the **Scheduled**
+badge for schedule-linked items, and link to the item. A day shows up to `WEEK_DAY_LIMIT` (6) items, then "+N more",
+a link to the List filtered to that day's live items (`dayListHref`: `itype=live`, the List's **Live events only**
+type filter: events, livestreams and promo launches, `LIVE_FILTER` in `filterFeed`). The header counts every item in the week ("N items").
+Below it: quick add (**Event** or **Promo Launch** only; issues, updates and livestreams are planned in the
+Editorial Calendar, and the action refuses them), filters (search, events/issues, channel, event type, publication, stage, "Upcoming / active only", "Hide recurring events") and the list rows with publication and stage pills.
 
 ## Promo projects
 
@@ -259,6 +272,19 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   entry back). Names are unique per brand, case ignored. Every change writes an audit row
   (`calendar.restriction.created|renamed|reordered|removed|restored`, target `calendar_content_restriction`). Code:
   `features/promo-projects/restriction-settings-actions.ts`.
+- **Calendar setup** (Settings → Calendar sub-tabs, `?section=`; moved from the old Calendar **Setup** tab):
+  **General** (the sections above, the default; `canCalendarSettings`), **Publications and channels** (`publications`:
+  the brand's publications, managed in Publication Setup, and its channels and rooms), **Needs linking** (`links`,
+  shown with its count while anything needs linking), **Dropdown choices** (`options`), **CUB emails** (`emails`, CUB
+  Collector only) and **Trash** (`trash`). The sub-tabs are one scrollable row and keep `?brand=`. The setup tabs keep
+  the old Setup tab's access: anyone with `editorial.read` for the brand they are in (`calendarPage`, brand-scoped
+  members included) sees them, and changes still need `editorial.write` (the actions check it). People without
+  Calendar settings see only those tabs; the Settings layout shows its **Calendar** tab to Calendar readers, and the
+  sidebar's **Settings** link opens `/settings/calendar` for Calendar writers who have no other Settings page
+  (`canCalendarSetup` in `features/promo-projects/calendar-access.ts`). They work on the brand the person is in (not
+  the **Settings for** picker), which the page header says. `/editorial/setup?tab=…` redirects to
+  the matching section (`features/calendar/setup-sections.ts` `setupRedirect`); the publication logo route stays at
+  `/editorial/setup/logo/<id>`. Code: `features/calendar/setup-section.tsx`.
 - **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
   person may read (`editorial.read` for that brand: brand-scoped roles, brand memberships and exclusions count;
   `features/calendar/brand-scope.ts`) and shows only when more than one remains. Each item then shows its brand, and
@@ -333,17 +359,27 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
   stage keeps the promo live and says so (notice and history: "the promo stays live").
 - **Console → Promo projects → a project** lists its drafts with their copy for platform admins.
 
-## Planner (`/editorial/planner`)
+## Upcoming editorial (`/editorial/upcoming`)
 
-The Planner tab shows the issues each publication is due to send, from its **publishing schedule**, before anyone has
-planned them. Slots are computed, never stored, so nothing duplicates `calendar_issues`.
+A plain list of the editorial items (issues, updates and livestreams, scheduled or not) for the next 6 months (`loadUpcomingIssues`: issues only, no events or stats), grouped by day
+(`modules/editorial/upcoming.ts`). Each row: publication code chip, type label (not for a plain issue), title (opens
+the item), status pill, writer and the **Scheduled** badge. Filters: the **All brands** switch, a brand picker when All brands is
+on, and **Type** (`itype`). Promo launches are left out (they are sales sends, on the List). The List itself is
+unchanged apart from its strip and quick add: it still lists events and every item type, with its filters.
+
+## Editorial Calendar (the planner, `/editorial/planner`)
+
+The Editorial Calendar tab (called the Planner before; the route is unchanged) shows the issues each publication is
+due to send, from its **publishing schedule**, and is where issues, updates and livestreams are created. Open slots
+are computed, never stored; every slot up to the plan-ahead horizon is also on the Calendar as a linked item (the
+schedule feed, below), which fills it.
 
 - **Item types:** every calendar issue has one of four types, the fixed list in `modules/editorial/categories.ts`:
   **Issue** (`issue`, the default), **Update** (`update`), **Livestream** (`livestream`) and **Promo Launch**
   (`promo_launch`). `calendar_issues.issue_type` holds the key (NOT NULL, default `issue`, CHECK). Issue, Update and
   Livestream are the **schedule categories** (`ITEM_CATEGORIES`): each can have a publishing schedule and fills its
-  Planner slots. Promo Launch is an item type only (`ITEM_TYPES`): it has no schedule and never fills a slot (the
-  Planner leaves it out). The Type picker is on the issue form and quick add (all four) and the Planner popup (the
+  Editorial Calendar slots. Promo Launch is an item type only (`ITEM_TYPES`): it has no schedule and never fills a slot (the
+  Editorial Calendar leaves it out). The Type picker is on the issue form (all four), quick add (Promo Launch) and the Editorial Calendar popup (the
   three categories); List, Calendar, Timeline and the issue page show the label, and the List has a **Type** filter
   (`itype`). A new issue made for a promo project starts as a Promo Launch: the promo project page's
   **+ Add its launch send** opens New issue with the project linked, the launch date and the type set, and an agent
@@ -375,10 +411,11 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   days, every other week on given days (weeks of the first week +0, +2, +4…: `startsOn`, "First week starting",
   stored as that week's Monday, this week when left empty; nothing before it; 6 weeks ahead by default), monthly on the nth (or last) weekday or a day of the month, custom dates, or none.
   Each has a holiday rule (skip, move to the next business day, publish anyway), a send time and time zone (display
-  only), how far ahead to plan (1–26 weeks, or **Indefinite (always the next one)**: stored as `aheadWeeks: null`, a
-  rolling schedule with no end; the planner shows only its next open slot, the first from today not filled or
-  skipped, and the one after once that is filled, skipped or past; the loader reads items and skips from today to
-  today + `MAX_RANGE_DAYS` so every week agrees; it looks up to 400 days ahead for the next slot), optional start and end dates, notes and a usual writer
+  only), how far ahead to plan (1–26 weeks, or **Indefinite (keeps going, always N ahead)**: stored as
+  `aheadWeeks: null`, a rolling window that never ends: `ROLLING_WINDOW` / `horizonEnd` in `schedule.ts` reach 2 weeks
+  ahead for every day and weekdays, 6 weeks for weekly and every other week, 3 months for monthly, 6 months for set
+  dates; as each date passes one more comes in at the far end, and slots past the window show as "Open · later" like
+  any plan-ahead horizon), optional start and end dates, notes and a usual writer
   (`schedule_writer_id` → `pubsetup_editors`).
 - **Market holidays** are the NYSE full-day closures, computed by rule in `packages/market/src/holidays.ts`
   (`marketHoliday`, `marketHolidays`, `isMarketDay`; one-off closures listed there). "Move to next business day" drops
@@ -388,19 +425,21 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
 - **Matching:** slots are per type: an Issue slot is filled only by an issue of type Issue, an Update slot only by an
   update, a Livestream slot only by a livestream. A day's items of one type for a publication (same publication code,
   mail date and type, not deleted) fill that day's slots of that type in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
-  Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
+  Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned, and so is an item the schedule feed put there that nobody touched yet (`schedule_publication_id` set, `schedule_touched_at` null: `fromScheduleUntouched`, `slotStatusOf`), shown as a dashed **Unplanned** card and counted as open. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
-- **Add to Calendar (schedule feed):** each schedule (each category of each publication) has an **Add to Calendar**
-  switch, off by default (`addToCalendar` in the schedule JSON). On, its slots become real calendar items
+- **Schedule feed (every schedule is on the Calendar):** there is no switch. Every schedule with slots (each
+  category of each publication; a stored `addToCalendar` from the old opt-in is ignored) puts its slots on the
+  Calendar as real calendar items
   (`calendar_issues`, status Planned, the schedule's type, the usual writer linked as its registry guru (the name is
   kept only when the writer is no guru), title "<Publication> — <Category>")
   linked to the slot (`schedule_publication_id`, `schedule_category`, `schedule_date`; one live item per slot), up to
-  the plan-ahead weeks; for Indefinite only the next one, and the next once its date has passed or it was removed.
+  the plan-ahead weeks, or for Indefinite its rolling window (topped up every day).
   `features/calendar/schedule-feed.ts` (`syncScheduleFeed`) runs on every schedule save, when a skip is added or
-  undone, when a person removes a linked item, and every day (job `editorial.schedule-feed`, 04:23, only for
-  publications with Add to Calendar on or live linked items; one publication or organization failing is logged and
-  the rest still run). From today on, items nobody has changed move to the new dates, take new values (title, writer,
+  undone, when a person removes a linked item, every day (job `editorial.schedule-feed`, 04:23, for publications
+  with a schedule or live linked items) and once on every boot (`instrumentation.ts`, `syncScheduleFeedForAll`,
+  fire-and-forget and logged, so a deploy fills every schedule at once). One publication or organization failing is
+  logged and the rest still run; removing a schedule removes its untouched items. From today on, items nobody has changed move to the new dates, take new values (title, writer,
   code) or are removed for good (a hard delete: they never were a person's; the synced Outlook/Google event goes
   too); items a person changed
   (`schedule_touched_at`, set by a database trigger) are never moved or removed: off the schedule they are unlinked
@@ -412,9 +451,8 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   date leaves its slot (off schedule) and the slot is filled again. An item with send stats is kept like an edited one
   (never moved or deleted: its stats would go with it). Linked items are left out of **Needs linking**: when the usual
   writer is no registry guru, link the editor to its guru in Publication Setup. Slots filled by an item added by hand, or skipped, get no item. Runs per
-  publication are serialized (advisory lock). Audit: `pubsetup.publication.schedule_calendar_on` / `_off`, and one
-  `calendar.schedule_feed.synced` per publication and run with the counts (created, moved, updated, removed,
-  unlinked). Linked items fill their Planner slots like any item, show a **Scheduled** badge in the List and Calendar
+  publication are serialized (advisory lock). Audit: one `calendar.schedule_feed.synced` per publication and run with the counts (created, moved, updated, removed,
+  unlinked). Linked items fill their Editorial Calendar slots like any item, show a **Scheduled** badge in the List and Calendar
   views (**Off schedule** once unlinked) and **From the schedule** on the item page, and
   sync to Outlook/Google as individual events through the item sync (a move updates the same event; a removal
   deletes it). There is no recurring series (RRULE): skips, holiday moves and edited items make per-item events the
@@ -441,7 +479,7 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   table link to that section (`/settings/calendar?brand=<id>#schedules`). Otherwise Publication Setup managers
   (`pubsetup.manage`, including people limited to one brand) get the same links to the publication's own schedule
   page in Publication Setup.
-- The Planner shows the current brand.
+- The Editorial Calendar shows the current brand.
 
 Code: `modules/editorial/schedule.ts` (schedule shape, form parsing, labels, `scheduledDays`, `nextSendDays`),
 `modules/editorial/planner.ts` (`buildPlanner`), both unit tested in `schedule.test.ts`;

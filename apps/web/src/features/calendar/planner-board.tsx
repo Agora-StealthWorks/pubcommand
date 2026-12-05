@@ -25,6 +25,8 @@ const STATUS_STYLE: Record<string, { card: string; badge: string }> = {
   published: { card: "border-l-[#98a2b3] bg-[#f2f4f7] text-muted", badge: "text-[#344054]" },
   ready: { card: "border-l-[#079455] bg-white", badge: "bg-[#dcfae6] text-[#067647]" },
   assigned: { card: "border-l-accent bg-white", badge: "bg-[#e0eaff] text-[#1d4ed8]" },
+  // A schedule item nobody has touched yet: on the Calendar, but still to plan (dashed, like an open slot).
+  unplanned: { card: "border-dashed border-l-[#98a2b3] bg-white", badge: "bg-canvas text-muted" },
 };
 
 /**
@@ -46,7 +48,7 @@ function dayLabel(day: string) {
   return `${WEEKDAY_SHORT[weekday(day)]} ${fmtDay(day)}`;
 }
 
-/** Calendar → Planner: the open issue slots publishing schedules imply, the issues that fill them, and live events. */
+/** Calendar → Editorial Calendar (the planner): the open issue slots publishing schedules imply, the issues that fill them, and live events. */
 export function PlannerBoard({
   planner,
   publications,
@@ -88,7 +90,9 @@ export function PlannerBoard({
   };
 
   const rows = planner.rows.filter((r) => !filters.pub || r.publication.code === filters.pub);
-  const visible = (entries: PlannerEntry[] | undefined) => (entries ?? []).filter((e) => !filters.open || (e.kind === "open" && !e.past));
+  // "Only unplanned": open slots and schedule items nobody has touched yet, not past.
+  const visible = (entries: PlannerEntry[] | undefined) =>
+    (entries ?? []).filter((e) => !filters.open || ((e.kind === "open" || (e.kind === "issue" && e.status === "unplanned")) && !e.past));
   const weekStarts: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 7)) weekStarts.push(d);
   const c = planner.counts;
@@ -98,7 +102,7 @@ export function PlannerBoard({
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 max-w-2xl">
-          <h2 className="text-lg font-semibold">Editorial planner</h2>
+          <h2 className="text-lg font-semibold">Editorial Calendar</h2>
           <p className="text-sm text-muted">
             Every issue your publications are due to send, from their publishing schedules, before anyone has planned them. Click an open slot to plan it; it becomes a real issue on the calendar.
           </p>
@@ -596,7 +600,7 @@ function PlanDialog({
         </form>
       ) : null}
       <p className="px-5 pb-4 text-xs text-muted">
-        Create {noun} adds a real {noun} to the calendar, assigned to the writer.{slot ? ` Skip this date marks the ${noun} on ${fmtDayFull(target.date)} as skipped; you can add a reason or undo it on the planner.` : ""}
+        Create {noun} adds a real {noun} to the calendar, assigned to the writer.{slot ? ` Skip this date marks the ${noun} on ${fmtDayFull(target.date)} as skipped; you can add a reason or undo it in the Editorial Calendar.` : ""}
       </p>
     </dialog>
   );

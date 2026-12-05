@@ -484,7 +484,7 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
 
 - **Item types, a fixed list** (`modules/editorial/categories.ts`): three schedule categories, `issue` "Issue",
   `update` "Update", `livestream` "Livestream", plus `promo_launch` "Promo Launch" (an item type only: no schedule,
-  never fills a Planner slot). A calendar item's type is `calendar_issues.issue_type`: one of these keys (NOT NULL,
+  never fills an Editorial Calendar (planner) slot). A calendar item's type is `calendar_issues.issue_type`: one of these keys (NOT NULL,
   default `issue`, CHECK in the database). It is not a per-brand option list.
 - **Content restrictions** (who an item's content is for): one list per brand, `calendar_content_restrictions`
   (organization table, tenant row-level security; `brand_id` → `brands` ON DELETE CASCADE, name unique per brand,
@@ -504,7 +504,7 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
   one usual writer for the publication, `schedule_writer_id` → `pubsetup_editors` (ON DELETE SET NULL).
   `calendar_publications.frequency` is a cache of the **Issue** schedule's plain word, recomputed when the Issue
   schedule is saved (the schedule sits on the same row); before a schedule is set it holds the old free text.
-- **Planner slots are never stored.** They are computed per category from the schedules and the market holiday
+- **Editorial Calendar (planner) open slots are never stored.** They are computed per category from the schedules and the market holiday
   calendar (`modules/editorial/schedule.ts`, `packages/market/src/holidays.ts`) and matched to `calendar_issues` by
   publication code, mail date **and type**: a slot is filled only by an item of its own category. Planning a slot
   creates an ordinary `calendar_issues` row of that type.
@@ -512,8 +512,9 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
   date someone chose not to publish (`calendar_publication_id` → `calendar_publications` ON DELETE CASCADE,
   `category` issue/update/livestream with a CHECK, unique per publication, category and date, reason, created by).
   Undo deletes the row.
-- **Add to Calendar (the schedule feed).** A schedule with `addToCalendar: true` (in the schedule JSON) has its slots
-  as real `calendar_issues` rows, linked by id to the slot: `schedule_publication_id` → `calendar_publications` (ON
+- **The schedule feed (every schedule is on the Calendar).** Every schedule with slots has them, up to its plan-ahead
+  horizon (Indefinite: a rolling window that never ends, `horizonEnd`), as real `calendar_issues` rows (a stored
+  `addToCalendar` from the old opt-in switch is ignored), linked by id to the slot: `schedule_publication_id` → `calendar_publications` (ON
   DELETE SET NULL), `schedule_category`, `schedule_date` (all three or none, CHECK), one live row per slot (partial
   unique index `calendar_issues_schedule_slot_key` where linked and not deleted). The title ("<Publication> —
   <Category>"), writer and code are written from the publication and recomputed while nobody has changed the item. The
@@ -572,8 +573,8 @@ lists of those publications; `features/calendar/registry-links.ts` `loadCalendar
   publication. Changing the issue's publication clears it, and so does a list moving to another publication or being
   retired (`features/calendar/issue-lists.ts`).
 - **Typed text is input:** a guest host or writer naming exactly one of the organization's gurus (name or alias)
-  becomes the link on save. Text that names no guru, or several, stays as typed and goes on the Calendar's **Setup →
-  Needs linking** list until an editor picks the record or keeps the text (`links_reviewed_at`; changed text goes back
+  becomes the link on save. Text that names no guru, or several, stays as typed and goes on **Settings → Calendar →
+  Needs linking** until an editor picks the record or keeps the text (`links_reviewed_at`; changed text goes back
   on the list). Issues whose code is none of the brand's Publication Setup publications are listed there too, until an
   editor links a publication or ignores that code (`calendar_issues.ignored_publication_code`). Nothing creates a
   registry record from this text.

@@ -10,6 +10,8 @@ export const manifest = defineModule({
     { path: "/editorial", title: "Running list" },
     { path: "/editorial/calendar", title: "Calendar" },
     { path: "/editorial/timeline", title: "Timeline" },
+    { path: "/editorial/upcoming", title: "Upcoming editorial: issues, updates and livestreams from today on" },
+    { path: "/editorial/planner", title: "Editorial Calendar: plan the issues the publishing schedules need" },
     { path: "/editorial/analytics", title: "Analytics: send results by week, month or quarter (from Reporting)" },
     { path: "/editorial/whats-working", title: "What's Working: the best issues of the last 30 days, explained" },
     { path: "/editorial/events/:id", title: "Event" },
@@ -17,7 +19,6 @@ export const manifest = defineModule({
     { path: "/editorial/promos", title: "Promo projects" },
     { path: "/editorial/promos/:id", title: "Promo project" },
     { path: "/editorial/tickers", title: "Tickers (finance brands)" },
-    { path: "/editorial/setup", title: "Setup: channels, field options, trash" },
     { path: "/editorial/sync", title: "Sync: subscribe links and Microsoft 365 / Google calendars" },
   ],
   permissions: [
@@ -41,7 +42,7 @@ export const manifest = defineModule({
     { name: "editorial.brain-catchup", description: "Teach the brand Brain about issues and events saved elsewhere" },
     { name: "editorial.ticker-prices", description: "Prices for tickers mentioned in editorial (finance brands)" },
     { name: "editorial.calendar-sync", description: "Push Calendar changes to connected Microsoft 365 and Google calendars" },
-    { name: "editorial.schedule-feed", description: "Put publishing schedule slots on the Calendar (Add to Calendar) up to each plan-ahead horizon" },
+    { name: "editorial.schedule-feed", description: "Put every publishing schedule's slots on the Calendar up to its plan-ahead horizon (Indefinite: a rolling window, topped up daily)" },
     { name: "editorial.draft-analysis", description: "Promo projects: run waiting draft analyses and retry interrupted ones" },
   ],
   settingsSchema: {

@@ -11,7 +11,7 @@ const GURUS = "nl-gurus";
 const PUBLICATIONS = "nl-publications";
 
 /**
- * Setup → Needs linking (features/calendar/needs-linking.ts). The gurus and publications are drawn once, as shared
+ * Settings → Calendar → Needs linking (features/calendar/needs-linking.ts). The gurus and publications are drawn once, as shared
  * <datalist>s every row's picker uses, so a long list stays light. The save resolves the picked label (or id).
  */
 export function NeedsLinkingPanel({ items, registry, publications, canWrite }: { items: NeedsLinkingItem[]; registry: CalendarRegistry; publications: PublicationView[]; canWrite: boolean }) {

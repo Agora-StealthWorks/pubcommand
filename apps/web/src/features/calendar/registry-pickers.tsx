@@ -107,7 +107,7 @@ function NotLinkedNote({ names }: { names: string[] }) {
   return (
     <p className="rounded-lg bg-[#fff7e6] px-3 py-2 text-xs text-[#7a4b00]">
       Not linked to a guru yet ({names.join(", ")}). If it is one of your gurus, pick the guru instead.{" "}
-      <Link href="/editorial/setup?tab=links" className="font-semibold underline">
+      <Link href="/settings/calendar?section=links" className="font-semibold underline">
         See all names to link
       </Link>
     </p>
