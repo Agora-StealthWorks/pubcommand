@@ -120,6 +120,8 @@ The **Planner** shows every issue your publications are due to send, from their 
 
 **A second item on the same day** (for example a bonus): click **+ Another item** under that day's item. It starts as the same type as the item above it; change the **Type** if you need to.
 
+**Every day, every other week, always the next one.** A publication that sends **Every day** has a box on weekends too. One that sends **Every other week** has boxes only in its weeks. One planned **Indefinite (always the next one)** shows just one open box: the next one. Plan it or skip it (or let its date pass) and the next one appears.
+
 **Updates and livestreams have their own boxes.** If a publication has an Update or Livestream schedule, those days get their own boxes, marked **Update** or **Livestream**. Only an update fills an Update box, and only a livestream fills a Livestream box. Skipping one does not skip the others.
 
 **Tips**

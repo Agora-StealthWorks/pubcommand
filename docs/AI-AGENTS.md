@@ -217,9 +217,9 @@ The MCP server is `POST /api/mcp`: Streamable HTTP, stateless, JSON responses. C
 saved to its Publications record); a publication's publishing schedules (one per category: Issue, Update,
 Livestream, each optional) are read with `get_publishing_schedule` (read: `schedules.issue`, `schedules.update`,
 `schedules.livestream`, null when not scheduled, plus `summary`, `frequency` and `usual_writer`) and set with
-`set_publishing_schedule` (admin: `category` issue (default) / update / livestream, kind weekdays / weekly with days /
+`set_publishing_schedule` (admin: `category` issue (default) / update / livestream, kind daily (every day, weekends included; holidays default keep) / weekdays / weekly with days / biweekly with days (every other week, counted from the week of `starts_on`, default this week; returned as `first_week_starting`) /
 monthly nth weekday or day / custom dates / none (on an update or livestream, none removes it), holiday rule skip /
-next / keep, send time, plan-ahead weeks, start and end, notes, usual writer by guru name or id (one per publication;
+next / keep, send time, plan-ahead weeks (`ahead_weeks` 1–26 or "indefinite": always the next one, a rolling schedule with no end), start and end, notes, usual writer by guru name or id (one per publication;
 left alone unless `writer` is sent, "" clears it); it saves through Publication Setup's own schedule save, replaces
 only that category's schedule, and the frequency word follows the Issue schedule).
 `set_publishing_schedule` follows the same rule as Settings → Calendar → Publishing schedules: an organization agent

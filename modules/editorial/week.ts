@@ -3,14 +3,12 @@
  * happening on each day (event date through its end date). Days are "YYYY-MM-DD" in the
  * team's calendar terms (today comes from todayIn(), US Eastern), never UTC timestamps.
  */
-import { addDays, fmtDay, weekday } from "./dates";
+import { addDays, fmtDay, mondayOf } from "./dates";
+
+export { mondayOf };
 
 export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as const;
 
-/** Monday of the week containing `day` (a Saturday or Sunday belongs to the week before it). */
-export function mondayOf(day: string): string {
-  return addDays(day, -((weekday(day) + 6) % 7));
-}
 
 /** Clamp a ?week= offset to a sane whole number of weeks. */
 export function weekOffset(raw: string | null | undefined): number {

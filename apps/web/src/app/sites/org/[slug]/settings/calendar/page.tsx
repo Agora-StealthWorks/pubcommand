@@ -16,7 +16,7 @@ import { parseItemCategory, type ItemCategory } from "../../../../../../../../..
 import { PLATFORM_MERGE_FIELDS } from "../../../../../../../../../modules/copy-tools/platform";
 import { effectiveStages, mapStagesByName } from "../../../../../../../../../modules/editorial/projects";
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
-import { HOLIDAY_LABELS } from "../../../../../../../../../modules/editorial/schedule";
+import { HOLIDAY_LABELS, aheadLabel } from "../../../../../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../../../../../modules/editorial/stages";
 
 export const metadata = { title: "Calendar settings" };
@@ -420,7 +420,7 @@ function ScheduleList({
                       <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${HOLIDAY_BADGE[s.holidays]}`}>{HOLIDAY_LABELS[s.holidays]}</span>
                     </span>
                     <span>
-                      {s.aheadWeeks} week{s.aheadWeeks === 1 ? "" : "s"}
+                      {aheadLabel(s)}
                       <span className="lg:hidden"> ahead</span>
                     </span>
                     <span className="flex min-w-0 items-center gap-2">
