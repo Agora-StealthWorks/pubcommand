@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { platformTx, rawPrisma } from "@pubcommand/db";
+import { platformTx, rawPrisma, seedContentRestrictions } from "@pubcommand/db";
 
 // Outside a request: work scheduled for after the response is dropped (Brain notes).
 vi.mock("next/server", () => ({ after: () => undefined }));
@@ -45,6 +45,14 @@ describe("one brand record", () => {
       // The busy brand also has a note: a refused fold must leave it where it is.
       ids.busyNote = (await tx.knowledgePage.create({ data: { organizationId: org.id, brandId: ids.busy, title: `Busy note ${S}`, slug: `obbn-${suffix}`, body: "x" } })).id;
       ids.form = (await tx.form.create({ data: { organizationId: org.id, brandId: ids.busy, title: `Busy form ${S}`, slug: `obf-${suffix}` } })).id;
+      // Content restrictions: both brands have the starting list (as every brand does); the old brand also has its own
+      // entry and a Publication Setup record with an item restricted to Pro and that entry.
+      for (const b of [ids.keep!, ids.old!, ids.busy!]) await seedContentRestrictions(tx, org.id, b);
+      ids.oldPro = (await tx.calendarContentRestriction.findFirstOrThrow({ where: { brandId: ids.old, name: "Pro" } })).id;
+      ids.oldOwn = (await tx.calendarContentRestriction.create({ data: { organizationId: org.id, brandId: ids.old, name: "Founders VIP", sortOrder: 2 } })).id;
+      await tx.calendarPublication.create({ data: { organizationId: org.id, brandId: ids.old, code: `FV${S.slice(0, 4)}`, name: `Founders Letter ${S}` } });
+      ids.item = (await tx.calendarIssue.create({ data: { organizationId: org.id, brandId: ids.old, publicationCode: `FV${S.slice(0, 4)}`, title: `Restricted ${S}` } })).id;
+      await tx.calendarIssueRestriction.createMany({ data: [ids.oldPro, ids.oldOwn].map((restrictionId) => ({ issueId: ids.item!, restrictionId, organizationId: org.id })) });
     });
   });
 
@@ -95,6 +103,14 @@ describe("one brand record", () => {
     expect(orgBrand).toBeNull();
     expect(reg?.deletedAt).not.toBeNull();
     expect(reg?.linkedBrandId).toBeNull();
+    // Content restrictions: the item moved and keeps both, now on the kept brand's list (Pro merged by name, the old
+    // brand's own entry moved there); nothing is left on the old brand.
+    const links = await platformTx((tx) => tx.calendarIssueRestriction.findMany({ where: { issueId: ids.item }, select: { restrictionId: true } }));
+    const entries = await platformTx((tx) => tx.calendarContentRestriction.findMany({ where: { id: { in: links.map((l) => l.restrictionId) } }, select: { brandId: true, name: true } }));
+    expect(entries.map((e) => [e.brandId, e.name]).sort()).toEqual([[ids.keep, "Founders VIP"], [ids.keep, "Pro"]].sort());
+    const kept = await platformTx((tx) => tx.calendarContentRestriction.findMany({ where: { brandId: ids.keep }, select: { name: true } }));
+    expect(kept.map((e) => e.name).sort()).toEqual(["Founders VIP", "Pro", "Unlimited"]);
+    expect(await platformTx((tx) => tx.calendarIssue.findUnique({ where: { id: ids.item }, select: { brandId: true } }))).toEqual({ brandId: ids.keep });
   });
 
   it("a role limited to the brand blocks the fold", async () => {

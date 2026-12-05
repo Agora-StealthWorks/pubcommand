@@ -11,7 +11,7 @@ import { getSender } from "@/features/email/org-email";
 import { SenderForm } from "@/features/email/sender-form";
 import { Detail, PubChip, PubLogoTile, SafeLink, StatusBadge, imageUrl } from "@/features/pubsetup/ui";
 import { fmtDayFull, todayIn, weekday } from "../../../../../../../../../../../modules/editorial/dates";
-import { HOLIDAY_LABELS, WEEKDAY_SHORT, hasSlots, nextSendDays, scheduleSummary, sendTimeLabel } from "../../../../../../../../../../../modules/editorial/schedule";
+import { HOLIDAY_LABELS, WEEKDAY_SHORT, aheadLabel, hasSlots, nextSendDays, scheduleSummary, sendTimeLabel } from "../../../../../../../../../../../modules/editorial/schedule";
 import { ITEM_CATEGORY_PLURALS } from "../../../../../../../../../../../modules/editorial/categories";
 
 const BRANDING_LABELS: Record<string, string> = {
@@ -208,7 +208,7 @@ export default async function PublicationPage({ params, searchParams }: { params
                     </div>
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted">Plan ahead</dt>
-                      <dd className="text-right">{schedule.aheadWeeks} week{schedule.aheadWeeks === 1 ? "" : "s"}</dd>
+                      <dd className="text-right">{aheadLabel(schedule)}</dd>
                     </div>
                   </>
                 ) : null}

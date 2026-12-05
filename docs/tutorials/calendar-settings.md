@@ -4,7 +4,7 @@ app: editorial
 category: Settings
 audience: org-admin
 order: 25
-summary: Choose the stages your promo projects move through, who gets each copy platform, and how often each publication sends.
+summary: Choose the stages your promo projects move through, who gets each copy platform, how often each publication sends, and the content restrictions (like Unlimited and Pro) items can have.
 ---
 
 # Set up the Calendar for your organization
@@ -15,6 +15,7 @@ summary: Choose the stages your promo projects move through, who gets each copy 
 > - **Stage**: a step a promo project moves through, like Idea, Writing or Legal.
 > - **Organization default**: the settings every brand uses until it gets its own.
 > - **Copy platform**: the brief that starts a promo, sent from Copy tools.
+> - **Content restriction**: who an item's content is for, like **Unlimited** or **Pro**.
 
 ## Pick what you are setting up
 
@@ -57,15 +58,28 @@ A publishing schedule says how often a publication sends: for example every week
    *You'll see:* each of the brand's publications with its schedule in plain words, the send time, what happens on a market holiday, how far ahead to plan and the usual writer.
 3. Click **Edit** on a publication (or **Set a schedule** if it has none yet).
    *You'll see:* the schedule editor open under that row, in three parts: **Issue** (open), **Update** and **Livestream**. Each has its own schedule. Click **Update** or **Livestream** to open that part; until you set one it says **Not scheduled**.
-4. Under **How often**, pick **Daily on weekdays**, **Weekly** (then pick the days), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
+4. Under **How often**, pick **Every day** (all seven days, weekends included), **Daily on weekdays**, **Weekly** (then pick the days), **Every other week** (pick the days and the **First week starting**; left empty, it starts this week), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
 5. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
-6. Fill in the **Send time**, **Plan this far ahead**, the **Usual writer** (in the Issue part) and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
+6. Fill in the **Send time**, **Plan this far ahead** (a number of weeks, or tick **Indefinite (always the next one)**), the **Usual writer** (in the Issue part) and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
 7. Click **Save schedule**. **Cancel** closes the editor without saving. Each part saves on its own: saving the Update schedule leaves the Issue and Livestream ones as they are.
 
 **Tips**
 - The schedule is the same one you see in **Publication Setup**: change it in either place and both show the change.
 - A publication that only sends when there is news (for example trade alerts) can stay on **No schedule**. The planner then shows no empty boxes for it.
 - From the **Planner**, click a publication's name to jump straight to its schedule here.
+- **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
+- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears. It looks up to 400 days ahead for that next one.
+
+## Set the content restrictions (like Unlimited and Pro)
+
+A content restriction says who a calendar item's content is for. Every brand starts with **Unlimited** and **Pro**. An item can have more than one: ticking both means it is for **Unlimited and Pro**.
+
+1. Under **Settings for**, pick a brand and click **Show**. (Each brand has its own list, so **Organization default** has none: pick a brand.)
+2. Click **Content restrictions** at the top, or scroll down to it.
+3. To add one, type its name in **+ Add a content restriction** and click **Add**.
+4. To rename one, change its name and click **Rename**. Items that have it show the new name.
+5. To change the order, click **↑** or **↓**. The tick boxes on items follow this order.
+6. To remove one, click **Remove**. Items that already have it keep it, but nobody can pick it anymore. It moves to **Removed**, where **Bring back** puts it back in the list.
 
 ## Common questions
 
@@ -78,3 +92,5 @@ A publishing schedule says how often a publication sends: for example every week
 | How do I stop a publication's updates or livestreams? | Open that part, pick **No schedule** and save. The Issue schedule stays. |
 | Which schedule sets the publication's frequency? | The Issue schedule. Update and Livestream schedules only add boxes in the Planner. |
 | A publication is missing from Publishing schedules | Only the brand's live publications show. Add or restore it in **Publication Setup**. |
+| Where do people pick a content restriction? | On a calendar item's form, next to **Type**, and in **+ Quick add**. |
+| I removed a content restriction by mistake | Click **Bring back** under **Removed**, or add the same name again. Items that had it still have it. |

@@ -2,12 +2,14 @@ import { appendOrgAudit } from "@pubcommand/db";
 import type { IspyTx } from "../ispy/db";
 import { learnedKey } from "../../../../../modules/knowledge/main-brain";
 import { mainBrain } from "../main-brain/db";
+import { repointIssueRestrictions } from "../calendar/restriction-moves";
 
 /**
  * Moving a Publication Setup record (calendar_publications) to another PubCommand brand of the same organization, with
  * everything that hangs off it by brand: its issues and send-stat list mappings (by brand + pub code), its calendar
  * promos, testimonials, testimonial capture links and Track Record service (by record id), its editors that edit no
- * other publication, and its Brain notes (publication, Track Record, those editors). The record keeps its id and code; its slug gets a "-2"… suffix when the brand already uses it, and its category becomes the target
+ * other publication, and its Brain notes (publication, Track Record, those editors). Its issues' content restrictions
+ * re-point to the target brand's entries of the same name (made when missing; restriction-moves.ts). The record keeps its id and code; its slug gets a "-2"… suffix when the brand already uses it, and its category becomes the target
  * brand's category of the same name (else none). A pub code the target brand already has (even archived) is refused.
  * Used by "Move publications to another brand" (move-brand.ts) so a publication whose record decides its brand moves
  * with its record. Audited on the organization: `pubsetup.publication.brand_moved`.
@@ -30,7 +32,10 @@ export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBra
   }
   const from = rec.brandId;
   await tx.calendarPublication.update({ where: { id: rec.id }, data: { brandId: toBrandId, slug, categoryId } });
-  const issues = await tx.calendarIssue.updateMany({ where: { brandId: from, publicationCode: rec.code }, data: { brandId: toBrandId } });
+  const movedIssueIds = (await tx.calendarIssue.findMany({ where: { brandId: from, publicationCode: rec.code }, select: { id: true } })).map((i) => i.id);
+  const issues = await tx.calendarIssue.updateMany({ where: { id: { in: movedIssueIds } }, data: { brandId: toBrandId } });
+  // Their content restrictions follow by name: the target brand's entry of the same name (made when missing).
+  const restrictionLinks = await repointIssueRestrictions(tx, movedIssueIds, toBrandId);
   // Send-stat label mappings: unique per brand + label, so a label the target already maps stays where it is.
   const taken = new Set((await tx.calendarListMapping.findMany({ where: { brandId: toBrandId }, select: { labelKey: true } })).map((m) => m.labelKey));
   const mappings = await tx.calendarListMapping.findMany({ where: { brandId: from, pubCode: rec.code }, select: { id: true, labelKey: true } });
@@ -62,7 +67,7 @@ export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBra
     action: "pubsetup.publication.brand_moved",
     targetType: "calendar_publication",
     targetId: rec.id,
-    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length, editors: movedEditors.length },
+    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length, editors: movedEditors.length, restrictionLinks },
   });
   return { ok: true, organizationId: rec.organizationId, sourceRefs };
 }

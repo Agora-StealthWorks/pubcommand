@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { fmtDayFull, todayIn, weekday } from "../../../../../modules/editorial/dates";
 import {
   HOLIDAY_LABELS,
+  INDEFINITE,
   MAX_AHEAD_WEEKS,
   NTH_LABELS,
   TIME_ZONE_NAMES,
@@ -21,8 +22,10 @@ import {
 import { ITEM_CATEGORY_NOUNS, ITEM_CATEGORY_PLURALS, type ItemCategory } from "../../../../../modules/editorial/categories";
 
 const KINDS: readonly (readonly [Exclude<ScheduleKind, "none">, string, string])[] = [
+  ["daily", "Every day", "Seven days a week, weekends included"],
   ["weekdays", "Daily on weekdays", "Monday to Friday"],
   ["weekly", "Weekly", "On the days you pick"],
+  ["biweekly", "Every other week", "On the days you pick, every second week"],
   ["monthly", "Monthly", "A weekday or a date"],
   ["custom", "Custom", "Pick the dates yourself"],
 ];
@@ -83,7 +86,10 @@ export function ScheduleEditor({
   const [holidays, setHolidays] = useState<HolidayRule>(start.holidays);
   const [sendTime, setSendTime] = useState(start.sendTime ?? "");
   const [timeZone, setTimeZone] = useState(start.timeZone);
-  const [aheadWeeks, setAheadWeeks] = useState(String(start.aheadWeeks));
+  // A number of weeks, or "indefinite" (no horizon).
+  const [aheadWeeks, setAheadWeeks] = useState(start.aheadWeeks === null ? INDEFINITE : String(start.aheadWeeks));
+  const [lastWeeks, setLastWeeks] = useState(start.aheadWeeks === null ? String(emptySchedule(start.kind).aheadWeeks ?? 2) : String(start.aheadWeeks));
+  const indefinite = aheadWeeks === INDEFINITE;
   const [startsOn, setStartsOn] = useState(start.startsOn ?? "");
   const [endsOn, setEndsOn] = useState(start.endsOn ?? "");
 
@@ -118,6 +124,16 @@ export function ScheduleEditor({
     return { error: null, days: nextSendDays(parsed.schedule, todayIn(), 4) };
   }, [kind, days, monthlyMode, nth, monthWeekday, monthDay, dates, holidays, sendTime, timeZone, aheadWeeks, startsOn, endsOn]);
 
+  // A new kind starts with its own holiday rule and plan-ahead weeks (Every day publishes anyway on holidays); going
+  // back to the saved kind restores the saved values.
+  const pickKind = (value: ScheduleKind) => {
+    setKind(value);
+    const base = initial && initial.kind === value ? initial : emptySchedule(value);
+    setHolidays(base.holidays);
+    setAheadWeeks(base.aheadWeeks === null ? INDEFINITE : String(base.aheadWeeks));
+    if (base.aheadWeeks !== null) setLastWeeks(String(base.aheadWeeks));
+  };
+
   const toggleDay = (d: number) => setDays((current) => (current.includes(d) ? current.filter((x) => x !== d) : [...current, d].sort((a, b) => a - b)));
 
   return (
@@ -140,7 +156,7 @@ export function ScheduleEditor({
             <div className="grid gap-2 sm:grid-cols-2">
               {KINDS.map(([value, label, hint]) => (
                 <label key={value} className={card(kind === value)}>
-                  <input type="radio" name="kind-choice" className="mt-0.5" checked={kind === value} onChange={() => setKind(value)} />
+                  <input type="radio" name="kind-choice" className="mt-0.5" checked={kind === value} onChange={() => pickKind(value)} />
                   <span>
                     <span className="block font-semibold">{label}</span>
                     <span className="block text-muted">{hint}</span>
@@ -149,14 +165,14 @@ export function ScheduleEditor({
               ))}
             </div>
             <label className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted">
-              <input type="radio" name="kind-choice" checked={kind === "none"} onChange={() => setKind("none")} />
+              <input type="radio" name="kind-choice" checked={kind === "none"} onChange={() => pickKind("none")} />
               {isIssue ? "No schedule (it sends when there is something to send, so the planner shows no slots)" : `Not scheduled (no ${noun} slots in the planner)`}
             </label>
           </fieldset>
 
-          {kind === "weekly" ? (
+          {kind === "weekly" || kind === "biweekly" ? (
             <fieldset className="rounded-lg border border-line p-3">
-              <legend className="px-1 text-sm font-medium">Sends on</legend>
+              <legend className="px-1 text-sm font-medium">{kind === "biweekly" ? "Sends every other week on" : "Sends on"}</legend>
               <div className="flex flex-wrap gap-2">
                 {[1, 2, 3, 4, 5, 6, 0].map((d) => (
                   <label key={d} className={`inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm font-medium ${days.includes(d) ? "border-accent bg-accent text-white" : "border-line bg-white hover:bg-canvas"}`}>
@@ -226,13 +242,31 @@ export function ScheduleEditor({
                 </select>
               </div>
             </div>
-            <label className="block text-sm font-medium">
-              Plan this far ahead
+            <div className="text-sm font-medium">
+              <span id="plan-ahead-label">Plan this far ahead</span>
               <span className="mt-1 flex items-center gap-2 font-normal">
-                <input type="number" name="aheadWeeks" min={1} max={MAX_AHEAD_WEEKS} value={aheadWeeks} onChange={(e) => setAheadWeeks(e.target.value)} className="pc-control w-20" />
+                <input type="hidden" name="aheadWeeks" value={aheadWeeks} />
+                <input
+                  type="number"
+                  min={1}
+                  max={MAX_AHEAD_WEEKS}
+                  value={indefinite ? "" : aheadWeeks}
+                  disabled={indefinite}
+                  onChange={(e) => {
+                    setAheadWeeks(e.target.value);
+                    setLastWeeks(e.target.value);
+                  }}
+                  className="pc-control w-20"
+                  aria-label="Plan this far ahead, in weeks"
+                />
                 weeks
               </span>
-            </label>
+              <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 font-normal">
+                <input type="checkbox" checked={indefinite} onChange={(e) => setAheadWeeks(e.target.checked ? INDEFINITE : lastWeeks)} />
+                Indefinite (always the next one)
+              </label>
+              <span className="block text-xs font-normal text-muted">{indefinite ? "The Planner shows one open slot, the next one. When it is filled, skipped or its date has passed, the next one appears. It never ends." : "Slots further out show as \u201cOpen later\u201d."}</span>
+            </div>
             {isIssue ? (
               <label className="block text-sm font-medium">
                 Usual writer
@@ -249,14 +283,26 @@ export function ScheduleEditor({
                 </span>
               </label>
             ) : null}
-            <div>
-              <span className="text-sm font-medium">Starts / ends (optional)</span>
-              <div className="mt-1 flex items-center gap-2">
-                <input type="date" name="startsOn" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="Starts on" />
-                <span className="text-sm text-muted">to</span>
-                <input type="date" name="endsOn" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="Ends on" />
+            {kind === "biweekly" ? (
+              <div>
+                <span className="text-sm font-medium">First week starting</span>
+                <div className="mt-1 flex items-center gap-2">
+                  <input type="date" name="startsOn" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="First week starting" />
+                  <span className="text-sm text-muted">ends</span>
+                  <input type="date" name="endsOn" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="Ends on (optional)" />
+                </div>
+                <span className="mt-1 block text-xs text-muted">The week of this date sends, then every second week after it. Empty: this week.</span>
               </div>
-            </div>
+            ) : (
+              <div>
+                <span className="text-sm font-medium">Starts / ends (optional)</span>
+                <div className="mt-1 flex items-center gap-2">
+                  <input type="date" name="startsOn" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="Starts on" />
+                  <span className="text-sm text-muted">to</span>
+                  <input type="date" name="endsOn" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} className="pc-control min-w-0 flex-1" aria-label="Ends on" />
+                </div>
+              </div>
+            )}
           </div>
           <label className="block text-sm font-medium">
             Notes

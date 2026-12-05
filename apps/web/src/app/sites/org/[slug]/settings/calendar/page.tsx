@@ -8,12 +8,15 @@ import { defaultStagesAction, ownStagesAction, resetCopyEmailAction, saveCopyEma
 import { calendarSettingsContext, settingsBrand } from "@/features/promo-projects/settings-context";
 import { loadScheduleRows, type ScheduleRow } from "@/features/promo-projects/schedule-settings";
 import { saveScheduleFromSettingsAction } from "@/features/promo-projects/schedule-settings-actions";
+import { restrictionAction } from "@/features/promo-projects/restriction-settings-actions";
+import { loadRestrictions, type Restriction } from "@/features/calendar/restrictions";
+import { liveRestrictions } from "../../../../../../../../../modules/editorial/restrictions";
 import { ScheduleCategoryEditors } from "@/features/pubsetup/schedule-categories";
 import { parseItemCategory, type ItemCategory } from "../../../../../../../../../modules/editorial/categories";
 import { PLATFORM_MERGE_FIELDS } from "../../../../../../../../../modules/copy-tools/platform";
 import { effectiveStages, mapStagesByName } from "../../../../../../../../../modules/editorial/projects";
 import { PROMO_DRAFTS_ENABLED } from "../../../../../../../../../modules/editorial/features";
-import { HOLIDAY_LABELS } from "../../../../../../../../../modules/editorial/schedule";
+import { HOLIDAY_LABELS, aheadLabel } from "../../../../../../../../../modules/editorial/schedule";
 import { contrastInk } from "../../../../../../../../../modules/editorial/stages";
 
 export const metadata = { title: "Calendar settings" };
@@ -34,11 +37,12 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
   const viewer = await calendarSettingsContext(slug);
   if (!viewer) return <Denied title="Only an admin can change Calendar settings" />;
   const target = settingsBrand(viewer, query.brand);
-  const [stageRows, template, projectCounts, schedules] = await Promise.all([
+  const [stageRows, template, projectCounts, schedules, restrictions] = await Promise.all([
     loadStageRows(viewer.organizationId),
     viewer.canEmail ? loadPlatformTemplate(viewer.organizationId, target.brandId) : null,
     withOrgContext(rawPrisma(), viewer.organizationId, (tx) => tx.promoProject.groupBy({ by: ["stageId"], where: { organizationId: viewer.organizationId, deletedAt: null }, _count: { _all: true } })),
     viewer.canStages && target.brandId ? loadScheduleRows(viewer.organizationId, target.brandId) : null,
+    viewer.canStages && target.brandId ? loadRestrictions(viewer.organizationId, target.brandId) : null,
   ]);
   const inUse = new Map(projectCounts.map((c) => [c.stageId, c._count._all]));
   const ownStages = target.brandId ? stageRows.filter((s) => s.brandId === target.brandId) : [];
@@ -52,7 +56,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
 
   return (
     <div className="min-w-0 max-w-5xl space-y-5">
-      <PageHeader title="Calendar" description="Promo project stages, the copy platform email and publishing schedules, for the whole organization or one brand." />
+      <PageHeader title="Calendar" description="Promo project stages, the copy platform email, publishing schedules and content restrictions, for the whole organization or one brand." />
       {/* Publishing schedule messages show in their section or row (`at`), not up here. */}
       {query.at ? null : <Flash error={query.error} notice={query.notice} />}
 
@@ -93,6 +97,11 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
         {viewer.canStages ? (
           <a href="#schedules" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
             Publishing schedules
+          </a>
+        ) : null}
+        {viewer.canStages ? (
+          <a href="#restrictions" className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-medium hover:bg-canvas">
+            Content restrictions
           </a>
         ) : null}
       </nav>
@@ -315,6 +324,26 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
           )}
         </section>
       ) : null}
+      {viewer.canStages ? (
+        <section id="restrictions" className={`${box} scroll-mt-4`} aria-labelledby="restrictions-heading">
+          <div className="border-b border-line p-4">
+            <h2 id="restrictions-heading" className="font-semibold">
+              Content restrictions <span className="ml-1 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{target.name}</span>
+            </h2>
+            <p className="mt-1 text-sm text-muted">Who a calendar item&apos;s content is for. Each item can have several (both Unlimited and Pro means it is for both). Pick them next to Type on the item&apos;s form.</p>
+          </div>
+          {query.at === "restrictions" ? (
+            <div className="px-4 pt-4">
+              <Flash error={query.error} notice={query.notice} />
+            </div>
+          ) : null}
+          {!target.brandId || !restrictions ? (
+            <p className="p-4 text-sm">Pick a brand above to see its list. Each brand has its own content restrictions.</p>
+          ) : (
+            <RestrictionList brandId={target.brandId} list={restrictions} />
+          )}
+        </section>
+      ) : null}
       {viewer.canStages ? <p className="text-xs text-muted">The schedule lives on the publication&apos;s Publication Setup record. Market holidays follow the NYSE calendar.</p> : null}
     </div>
   );
@@ -391,7 +420,7 @@ function ScheduleList({
                       <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${HOLIDAY_BADGE[s.holidays]}`}>{HOLIDAY_LABELS[s.holidays]}</span>
                     </span>
                     <span>
-                      {s.aheadWeeks} week{s.aheadWeeks === 1 ? "" : "s"}
+                      {aheadLabel(s)}
                       <span className="lg:hidden"> ahead</span>
                     </span>
                     <span className="flex min-w-0 items-center gap-2">
@@ -451,6 +480,68 @@ function ScheduleList({
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+const smallBtn = "inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-medium hover:bg-canvas disabled:opacity-40";
+
+/** One brand's content restrictions: rename, move, remove (items keep it), bring back, add. */
+function RestrictionList({ brandId, list }: { brandId: string; list: Restriction[] }) {
+  const live = liveRestrictions(list);
+  const removed = list.filter((r) => r.deletedAt).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <div className="space-y-4 p-4">
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {live.map((r, i) => (
+          <li key={r.id}>
+            <form action={restrictionAction} className="flex flex-wrap items-center gap-2 p-2">
+              <input type="hidden" name="brand" value={brandId} />
+              <input type="hidden" name="id" value={r.id} />
+              <Input name="name" defaultValue={r.name} maxLength={60} aria-label={`Name of ${r.name}`} className="w-full sm:w-64" />
+              <Button type="submit" name="op" value="rename" variant="secondary">
+                Rename
+              </Button>
+              <button type="submit" name="op" value="up" className={smallBtn} disabled={i === 0} aria-label={`Move ${r.name} up`}>
+                ↑
+              </button>
+              <button type="submit" name="op" value="down" className={smallBtn} disabled={i === live.length - 1} aria-label={`Move ${r.name} down`}>
+                ↓
+              </button>
+              <button type="submit" name="op" value="remove" className={`${smallBtn} text-[#b42318]`}>
+                Remove
+              </button>
+            </form>
+          </li>
+        ))}
+        {live.length === 0 ? <li className="p-3 text-sm text-muted">The list is empty. Add one below.</li> : null}
+      </ul>
+      <form action={restrictionAction} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="brand" value={brandId} />
+        <Input name="name" placeholder="+ Add a content restriction" maxLength={60} aria-label="New content restriction" className="w-full sm:w-64" />
+        <Button type="submit" name="op" value="add">
+          Add
+        </Button>
+      </form>
+      {removed.length ? (
+        <div className="text-sm">
+          <p className="text-muted">Removed (items that had them keep them):</p>
+          <ul className="mt-1 flex flex-wrap gap-2">
+            {removed.map((r) => (
+              <li key={r.id}>
+                <form action={restrictionAction} className="inline-flex items-center gap-2 rounded-md border border-dashed border-line px-2">
+                  <input type="hidden" name="brand" value={brandId} />
+                  <input type="hidden" name="id" value={r.id} />
+                  <span className="text-muted line-through">{r.name}</span>
+                  <button type="submit" name="op" value="restore" className="min-h-11 text-sm font-semibold text-accent hover:underline">
+                    Bring back
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { eventFeedItem, issueFeedItem, type FeedItem } from "../../../../../modu
 import { eventDates } from "./events";
 import { UUID } from "./context";
 import { eventGurus, guruNames, listNames, publicationNames, registryPublicationForCode } from "./registry-links";
+import { issueRestrictionIds, issueRestrictionNames } from "./restrictions";
 
 export type PublicationView = { id: string; code: string; name: string; color: string; description: string | null; hasLogo: boolean; active: boolean; sortOrder: number };
 export type ChannelView = { id: string; name: string; color: string };
@@ -82,6 +83,8 @@ export type IssueListRow = {
   issueType: string | null;
   subjectLines: string[];
   writer: string | null;
+  /** Content restriction names (read from the brand's list now). */
+  restrictions: string[];
   /** Stats of the Mini-Blog post that created this issue (views, unique views, CTR). */
   post: { views: number; uniqueViews: number; clicks: number; ctr: number | null } | null;
 };
@@ -113,7 +116,7 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
       take: 3000,
     }),
   ]);
-  const [postStats, hostGurus, writerGurus] = await Promise.all([
+  const [postStats, hostGurus, writerGurus, restrictionNames] = await Promise.all([
     statsForCalendarIssues(
       organizationId,
       issues.map((issue) => issue.id),
@@ -123,6 +126,7 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
     }),
     eventGurus(organizationId, events.map((e) => e.id)),
     guruNames(issues.map((i) => i.guruId)),
+    issueRestrictionNames(organizationId, issues.map((i) => i.id)),
   ]);
   return {
     // Names are read from the registry here: hosts = the linked gurus, then the guest hosts; writer = the linked guru.
@@ -132,6 +136,7 @@ export async function loadRange(organizationId: string, brandIds: BrandIds, from
       return {
         ...row,
         writer: (guruId ? writerGurus.get(guruId) : null) ?? row.writer,
+        restrictions: restrictionNames.get(row.id) ?? [],
         mailDate: toDay(mailDate),
         post: post ? { views: post.views, uniqueViews: post.uniqueViews, clicks: post.clicks, ctr: post.ctr } : null,
       };
@@ -174,7 +179,13 @@ export async function loadIssue(organizationId: string, brandId: string, id: str
   if (!UUID.test(id)) return null;
   const issue = await tenantDb(organizationId).calendarIssue.findFirst({ where: { id, brandId, deletedAt: null } });
   if (!issue) return null;
-  const [gurus, lists, registryPublication] = await Promise.all([guruNames([issue.guruId]), listNames([issue.listId]), registryPublicationForCode(organizationId, brandId, issue.publicationCode)]);
+  const [gurus, lists, registryPublication, restrictionIds, restrictionNames] = await Promise.all([
+    guruNames([issue.guruId]),
+    listNames([issue.listId]),
+    registryPublicationForCode(organizationId, brandId, issue.publicationCode),
+    issueRestrictionIds(organizationId, [issue.id]),
+    issueRestrictionNames(organizationId, [issue.id]),
+  ]);
   return {
     issue,
     mailDate: toDay(issue.mailDate),
@@ -182,6 +193,9 @@ export async function loadIssue(organizationId: string, brandId: string, id: str
     guru: issue.guruId && gurus.has(issue.guruId) ? { id: issue.guruId, name: gurus.get(issue.guruId)! } : null,
     list: issue.listId && lists.has(issue.listId) ? { id: issue.listId, name: lists.get(issue.listId)! } : null,
     registryPublication,
+    /** Content restrictions: ids (for the form) and names in list order (read from the brand's list). */
+    restrictionIds: restrictionIds.get(issue.id) ?? [],
+    restrictions: restrictionNames.get(issue.id) ?? [],
   };
 }
 

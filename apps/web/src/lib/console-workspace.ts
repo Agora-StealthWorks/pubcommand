@@ -1,4 +1,4 @@
-import { rawPrisma } from "@pubcommand/db";
+import { rawPrisma, seedContentRestrictions } from "@pubcommand/db";
 
 /**
  * The admin console's own workspace.
@@ -58,6 +58,7 @@ async function createIfMissing(): Promise<string> {
       await tx.orgSettings.create({ data: { organizationId: organization.id, displayName: CONSOLE_ORG_NAME, timezone: "America/New_York" } });
       const brand = await tx.brand.create({ data: { organizationId: organization.id, name: CONSOLE_BRAND_NAME, slug: "pubcommand", niche: "finance" } });
       await tx.workspace.create({ data: { organizationId: organization.id, brandId: brand.id, name: "General", slug: "general" } });
+      await seedContentRestrictions(tx, organization.id, brand.id);
       return organization.id;
     }));
   await db.$transaction(async (tx) => {
@@ -80,6 +81,7 @@ async function createIfMissing(): Promise<string> {
     if (brands === 0) {
       const brand = await tx.brand.create({ data: { organizationId, name: CONSOLE_BRAND_NAME, slug: "pubcommand", niche: "finance" } });
       await tx.workspace.create({ data: { organizationId, brandId: brand.id, name: "General", slug: "general" } });
+      await seedContentRestrictions(tx, organizationId, brand.id);
     }
   });
   return organizationId;

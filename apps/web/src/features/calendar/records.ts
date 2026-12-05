@@ -1,10 +1,11 @@
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { after } from "next/server";
-import { itemCategoryOf, parseItemCategory } from "../../../../../modules/editorial/categories";
+import { itemTypeOf, parseItemType } from "../../../../../modules/editorial/categories";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { acceptOption, type OptionLists } from "../../../../../modules/editorial/options";
 import { normalizeScope, type SeriesScope } from "../../../../../modules/editorial/recurrence";
 import { validateEventDates } from "../../../../../modules/editorial/stages";
+import { resolveRestrictions } from "../../../../../modules/editorial/restrictions";
 import { parseTickers } from "../../../../../modules/editorial/tickers";
 import { type TrashKind } from "../../../../../modules/editorial/trash";
 import { field, int, list, money, optional, time, url } from "./context";
@@ -16,6 +17,7 @@ import { restoreFromTrash } from "./trash";
 import { eventGuruIds, loadCalendarRegistry, setEventGurus } from "./registry-links";
 import { pickEventLinks, pickIssueLinks, registryPublicationOf, reviewedAfterSave } from "./registry-links-core";
 import { syncCalendarsSoon } from "./sync/soon";
+import { issueRestrictionIds, loadRestrictions, writeIssueRestrictions } from "./restrictions";
 
 /**
  * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
@@ -70,7 +72,7 @@ export function eventInputFrom(formData: FormData, options: OptionLists | null, 
   };
 }
 
-/** The issue form → the issue's fields. The type (Issue, Update, Livestream) is the category; one the form leaves out or garbles keeps the current one (or Issue). */
+/** The issue form → the issue's fields. The type (Issue, Update, Livestream, Promo Launch): one the form leaves out or garbles keeps the current one (or Issue). */
 export function issueDataFrom(formData: FormData, options: OptionLists, current: string | null = null, currentType: string | null = null) {
   const status = field(formData, "status", 60);
   return {
@@ -83,7 +85,7 @@ export function issueDataFrom(formData: FormData, options: OptionLists, current:
       .filter(Boolean)
       .slice(0, 10),
     status: acceptOption("issue.status", status, options, current, options["issue.status"].includes("Planned") ? "Planned" : (options["issue.status"][0] ?? "Planned")),
-    issueType: parseItemCategory(field(formData, "issueType", 20)) ?? itemCategoryOf(currentType),
+    issueType: parseItemType(field(formData, "issueType", 20)) ?? itemTypeOf(currentType),
     writer: optional(formData, "writer", 120),
     body: optional(formData, "body", 100_000),
     notes: optional(formData, "notes", 10_000),
@@ -101,6 +103,19 @@ function eventLinkInput(formData: FormData, guestHosts: string[]) {
     guruIds: formData.getAll("guruIds").map((v) => String(v).trim()),
     guestHosts,
   };
+}
+
+/**
+ * The ticked content restrictions (`restrictionIds`), checked against the brand's list: live entries, or removed ones
+ * the item already has. null when the form has no restriction field (`restrictionsField`), so the item keeps its own.
+ */
+async function restrictionsFrom(scope: CalendarScope, formData: FormData, current: string[]): Promise<{ ok: true; ids: string[] | null } | Fail> {
+  if (formData.get("restrictionsField") !== "1") return { ok: true, ids: null };
+  const sent = formData.getAll("restrictionIds").map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+  const list = await loadRestrictions(scope.organizationId, scope.brandId);
+  const { ids, unknown } = resolveRestrictions(sent, list, current);
+  if (unknown.length) return { ok: false, error: "That content restriction is no longer in the list. Reload the page and pick again." };
+  return { ok: true, ids };
 }
 
 /** The picked promo project, if it belongs to this brand. "" clears the link. */
@@ -250,30 +265,39 @@ async function issueLinksFrom(scope: CalendarScope, formData: FormData, writer: 
 
 export async function createIssueRecord(scope: CalendarScope, formData: FormData): Promise<{ ok: true; id: string } | Fail> {
   const data = { ...issueDataFrom(formData, await loadOptions(scope.organizationId, scope.brandId)), promoProjectId: await promoIdFrom(scope, formData) };
+  // An item made for a promo project with no type picked is that promo's launch send.
+  if (!parseItemType(field(formData, "issueType", 20)) && data.promoProjectId) data.issueType = "promo_launch";
   if (!data.title) return { ok: false, error: "Give the issue a title." };
   const record = await publicationRecord(scope, data.publicationCode);
   if (!record) return { ok: false, error: NO_PUBLICATION };
   const picked = await issueLinksFrom(scope, formData, data.writer, record.id, null);
   if (!picked.ok) return picked;
   const links = picked.links;
-  const issue = await tenantDb(scope.organizationId).calendarIssue.create({
-    data: {
-      organizationId: scope.organizationId,
-      brandId: scope.brandId,
-      ...data,
-      ...links,
-      mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null,
-      createdById: scope.actorId,
-      updatedById: scope.actorId,
-    },
-    select: { id: true },
+  const restrictions = await restrictionsFrom(scope, formData, []);
+  if (!restrictions.ok) return restrictions;
+  // The item and its content restrictions save together.
+  const issue = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+    const made = await tx.calendarIssue.create({
+      data: {
+        organizationId: scope.organizationId,
+        brandId: scope.brandId,
+        ...data,
+        ...links,
+        mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null,
+        createdById: scope.actorId,
+        updatedById: scope.actorId,
+      },
+      select: { id: true },
+    });
+    if (restrictions.ids?.length) await writeIssueRestrictions(tx, scope.organizationId, made.id, restrictions.ids);
+    return made;
   });
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "calendar.issue.created",
     targetType: "calendar_issue",
     targetId: issue.id,
-    metadata: { guruId: links.guruId, listId: links.listId, type: data.issueType },
+    metadata: { guruId: links.guruId, listId: links.listId, type: data.issueType, ...(restrictions.ids?.length ? { restrictionIds: restrictions.ids } : {}) },
   });
   issueSavedLater(scope, issue.id);
   return { ok: true, id: issue.id };
@@ -287,15 +311,24 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
   const picked = await issueLinksFrom(scope, formData, data.writer, record.id, issue);
   if (!picked.ok) return picked;
   const links = picked.links;
+  const restrictions = await restrictionsFrom(scope, formData, (await issueRestrictionIds(scope.organizationId, [issue.id])).get(issue.id) ?? []);
+  if (!restrictions.ok) return restrictions;
   // Leftover writer text an editor already kept as typed stays reviewed; new or changed text goes back on Needs linking.
   const linksReviewedAt = reviewedAfterSave([issue.writer], [links.writer], issue.linksReviewedAt);
-  await tenantDb(scope.organizationId).calendarIssue.updateMany({
-    where: { id: issue.id },
-    data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
+  const restricted = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+    await tx.calendarIssue.updateMany({
+      where: { id: issue.id, organizationId: scope.organizationId },
+      data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
+    });
+    return restrictions.ids ? writeIssueRestrictions(tx, scope.organizationId, issue.id, restrictions.ids) : null;
   });
   const linksChanged = issue.guruId !== links.guruId || issue.listId !== links.listId;
   const typeChanged = issue.issueType !== data.issueType;
-  const metadata = { ...(linksChanged ? { guruId: links.guruId, listId: links.listId } : {}), ...(typeChanged ? { type: data.issueType, previousType: issue.issueType } : {}) };
+  const metadata = {
+    ...(linksChanged ? { guruId: links.guruId, listId: links.listId } : {}),
+    ...(typeChanged ? { type: data.issueType, previousType: issue.issueType } : {}),
+    ...(restricted?.changed ? { restrictionsAdded: restricted.added, restrictionsRemoved: restricted.removed } : {}),
+  };
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "calendar.issue.updated",

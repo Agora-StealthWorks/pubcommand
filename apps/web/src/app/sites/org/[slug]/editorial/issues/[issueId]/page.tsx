@@ -6,14 +6,14 @@ import { deleteIssueAction, issueAssistAction } from "@/features/calendar/action
 import { AssistPanel } from "@/features/calendar/assist-panel";
 import { calendarPage } from "@/features/calendar/context";
 import { listPublications, loadIssue } from "@/features/calendar/data";
-import { count, ExternalLink, LinkButton, PromoLine, PubChip, Section, Stat } from "@/features/calendar/ui";
+import { count, ExternalLink, LinkButton, PromoLine, PubChip, RestrictionLabels, Section, Stat } from "@/features/calendar/ui";
 import { projectTitle } from "@/features/promo-projects/data";
 import { issueSendStats } from "@/features/calendar/send-stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { statsForCalendarIssues } from "@/features/miniblog/stats";
 import { LINK_KIND_LABEL, byKind, formatPct } from "../../../../../../../../../../modules/miniblog/stats";
 import { formatStat } from "../../../../../../../../../../modules/editorial/analytics";
-import { itemCategoryLabel } from "../../../../../../../../../../modules/editorial/categories";
+import { ITEM_TYPE_BADGE, ITEM_TYPE_LABELS, itemTypeOf } from "../../../../../../../../../../modules/editorial/categories";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 
 export default async function IssuePage({
@@ -53,9 +53,17 @@ export default async function IssuePage({
           <h2 className="mt-1 break-words [overflow-wrap:anywhere] text-2xl font-semibold tracking-tight">{i.title}</h2>
           <p className="mt-1 text-sm text-muted">
             {mailDate ? `Mails ${fmtDayFull(mailDate)}` : "No mail date"} · {i.status}
-            {` · ${itemCategoryLabel(i.issueType)}`}
             {loaded.guru || i.writer ? ` · ${[loaded.guru?.name, i.writer].filter(Boolean).join(", ")}` : ""}
           </p>
+          {itemTypeOf(i.issueType) !== "issue" || loaded.restrictions.length ? (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {/* A plain issue shows no type label, as in the List. */}
+              {itemTypeOf(i.issueType) === "issue" ? null : (
+                <span className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${ITEM_TYPE_BADGE[itemTypeOf(i.issueType)]}`}>{ITEM_TYPE_LABELS[itemTypeOf(i.issueType)]}</span>
+              )}
+              <RestrictionLabels names={loaded.restrictions} />
+            </p>
+          ) : null}
         </div>
         {ctx.canWrite ? (
           <LinkButton href={`/editorial/issues/${i.id}/edit`} primary>

@@ -39,9 +39,9 @@ Tip: the more you fill in (audience, positioning, prices), the better the AI in 
 The publishing schedule says how often the publication sends. The Calendar's **Planner** uses it to show the issues that still need to be planned, and websites show its frequency ("Weekdays", "Weekly"…).
 
 1. Open the publication and find the **Publishing schedule** card. Click **Set a schedule** (or **Edit**).
-2. Under **How often**, pick **Daily on weekdays**, **Weekly** (then click the days), **Monthly** (for example "the 2nd Wednesday" or "day 15") or **Custom** (type the dates).
+2. Under **How often**, pick **Every day** (weekends included), **Daily on weekdays**, **Weekly** (then click the days), **Every other week** (click the days and pick the **First week starting**; empty means this week), **Monthly** (for example "the 2nd Wednesday" or "day 15") or **Custom** (type the dates).
 3. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
-4. Set the **Send time**, how many weeks to **Plan this far ahead**, and the **Usual writer** (they are filled in when someone plans an issue).
+4. Set the **Send time**, how many weeks to **Plan this far ahead** (or tick **Indefinite (always the next one)** to always have just the next one waiting), and the **Usual writer** (they are filled in when someone plans an issue).
 5. Check **Next issues** on the right, then click **Save schedule**.
    *You'll see:* the schedule on the publication's page, and its open slots in Calendar → Planner.
 

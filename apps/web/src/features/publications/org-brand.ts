@@ -1,5 +1,5 @@
 import { slugifyName } from "@pubcommand/core";
-import { appendOrgAudit, appendPlatformAudit } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit, seedContentRestrictions } from "@pubcommand/db";
 import { canonListName } from "../../../../../modules/ispy/index";
 import { ispyDb } from "../ispy/db";
 import { ensureIspyBrand, ensurePublisherForOrg } from "../ispy/structure";
@@ -59,6 +59,7 @@ export async function ensureOrgBrandForRegistryBrand(ispyBrandId: string, actorI
       const free = !(await tx.brand.findUnique({ where: { id: b.id }, select: { id: true } }));
       const made = await tx.brand.create({ data: { ...(free ? { id: b.id } : {}), organizationId: org.id, name: b.name.slice(0, 80), slug, niche }, select: { id: true } });
       await tx.workspace.create({ data: { organizationId: org.id, brandId: made.id, name: "General", slug: "general" } });
+      await seedContentRestrictions(tx, org.id, made.id);
       brandId = made.id;
       status = "created";
     }

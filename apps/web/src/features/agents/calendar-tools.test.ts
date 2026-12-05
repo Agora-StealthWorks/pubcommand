@@ -339,3 +339,47 @@ describe("calendar tools: registry links on events and issues", () => {
     expect(iss?.kind === "issue" ? iss.writer?.name : null).toBe(`twin ${suffix}`);
   });
 });
+
+describe("calendar tools: content restrictions and Promo Launch", () => {
+  it("lists the brand's content restrictions (Unlimited and Pro to start) and the item types", async () => {
+    const data = (await tool("calendar_options").run(orgCtx(RW), {})).data as { choices: Record<string, unknown> };
+    const key = Object.keys(data.choices).find((k) => k.startsWith("issue.restrictions"))!;
+    expect((data.choices[key] as { name: string }[]).map((r) => r.name)).toEqual(["Unlimited", "Pro"]);
+    const types = Object.entries(data.choices).find(([k]) => k.startsWith("issue.issueType"))![1];
+    expect(types).toEqual(["issue", "update", "livestream", "promo_launch"]);
+  });
+
+  it("takes restrictions by name or id, returns them, refuses unknown names and never adds them to the list", async () => {
+    const ctx = orgCtx(RW);
+    const list = await db.calendarContentRestriction.findMany({ where: { brandId: ids.brandA }, orderBy: { sortOrder: "asc" } });
+    const pro = list.find((r) => r.name === "Pro")!;
+    await expect(tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Bad restriction", publicationCode: "XAI", restrictions: ["Platinum"] } })).rejects.toThrow(/Unknown content restriction: Platinum/);
+    expect(await db.calendarContentRestriction.count({ where: { brandId: ids.brandA } })).toBe(2);
+    const made = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Members letter", publicationCode: "XAI", mailDate: "2027-04-06", restrictions: ["unlimited", pro.id] } })).data as {
+      record: { id: string; restrictions: { name: string }[] };
+    };
+    expect(made.record.restrictions.map((r) => r.name)).toEqual(["Unlimited", "Pro"]);
+    // An update without restrictions keeps them; [] clears them.
+    const kept = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { title: "Members letter (moved)" } })).data as { record: { restrictions: unknown[] } };
+    expect(kept.record.restrictions).toHaveLength(2);
+    const onlyPro = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { restrictions: ["Pro"] } })).data as { record: { restrictions: { name: string }[] } };
+    expect(onlyPro.record.restrictions.map((r) => r.name)).toEqual(["Pro"]);
+    const listed = (await tool("calendar_list").run(ctx, { from: "2027-04-01", to: "2027-04-10", kinds: ["issue"], restriction: "pro" })).data as { issues: { id: string; restrictions: string[] }[] };
+    expect(listed.issues.map((i) => [i.id, i.restrictions])).toEqual([[made.record.id, ["Pro"]]]);
+    const cleared = (await tool("calendar_update").run(ctx, { kind: "issue", id: made.record.id, fields: { restrictions: [] } })).data as { record: { restrictions: unknown[] } };
+    expect(cleared.record.restrictions).toEqual([]);
+    const audits = await db.auditLog.findMany({ where: { organizationId: ids.orgA, targetId: made.record.id, action: "calendar.issue.updated" }, select: { metadata: true } });
+    expect(audits.some((a) => Array.isArray((a.metadata as { restrictionsRemoved?: unknown } | null)?.restrictionsRemoved))).toBe(true);
+  });
+
+  it("takes promo_launch as a type, and makes a new issue linked to a promo a Promo Launch by default", async () => {
+    const ctx = orgCtx(RW);
+    const promo = (await tool("calendar_create").run(ctx, { kind: "promo", fields: { name: `Launch promo ${suffix}`, stage: "Writing" } })).data as { record: { id: string } };
+    const linked = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Launch send", publicationCode: "XAI", mailDate: "2027-05-04", promo: promo.record.id } })).data as { record: { issueType: string } };
+    expect(linked.record.issueType).toBe("promo_launch");
+    const picked = (await tool("calendar_create").run(ctx, { kind: "issue", fields: { title: "Promo update", publicationCode: "XAI", promo: promo.record.id, issueType: "update" } })).data as { record: { id: string; issueType: string } };
+    expect(picked.record.issueType).toBe("update");
+    const changed = (await tool("calendar_update").run(ctx, { kind: "issue", id: picked.record.id, fields: { issueType: "Promo Launch" } })).data as { record: { issueType: string } };
+    expect(changed.record.issueType).toBe("promo_launch");
+  });
+});
