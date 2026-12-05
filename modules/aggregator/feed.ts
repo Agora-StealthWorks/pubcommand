@@ -2,7 +2,6 @@
  * Feed rules with no database: frequency, how long a feed runs, when it is due, who can see it,
  * and the small normalizers (URLs, sources, tickers, data type names). Tested in aggregator.test.ts.
  */
-import { createHash } from "node:crypto";
 
 export const FREQUENCIES = ["HOURLY", "EVERY_6H", "DAILY", "WEEKLY", "MANUAL"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
@@ -190,13 +189,6 @@ export function parseSourceInput(raw: string): { kind: "site" | "x_account"; key
 
 export function sourceLabel(source: { kind: string; key: string }): string {
   return source.kind === "x_account" ? `@${source.key}` : source.key;
-}
-
-/** Hash of the article's words, so the same story at two addresses is caught. Null for very short text. */
-export function contentHash(text: string): string | null {
-  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
-  if (words.length < 60) return null;
-  return createHash("sha256").update(words.slice(0, 400).join(" ")).digest("hex");
 }
 
 // ---------------------------------------------------------------------------

@@ -6,7 +6,6 @@ import { ingestUrl, ingestX } from "../research/ingest";
 import { htmlTitle, htmlToText, normalizeText } from "../../../../../modules/research/ingest";
 import { parsePostUrl } from "../../../../../modules/research/x";
 import {
-  contentHash,
   easternDay,
   matchTypes,
   nextRunAfter,
@@ -18,6 +17,7 @@ import {
   isFrequency,
   type DetectedVia,
 } from "../../../../../modules/aggregator/feed";
+import { contentHash } from "../../../../../modules/aggregator/hash";
 import { articleLinks, imageCandidates, publishedDate } from "../../../../../modules/aggregator/html";
 import {
   aiFailure,

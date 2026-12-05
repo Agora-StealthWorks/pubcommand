@@ -28,3 +28,4 @@
 ## Lesson
 - `main-brain/books.test.ts` (Book Library) fails locally on a clean `origin/main` worktree too: 4 tests stay in READING. It is not caused by your change; let CI judge it.
 - Composite `(id, organization_id)` foreign keys must be written in raw SQL in the migration. Prisma reports them as drift, which is expected.
+- A module file imported by a client component (`"use client"`) must not import `node:*` (for example `node:crypto`). Lint, typecheck and tests all pass, and only the web build fails. Keep server-only helpers in their own file (`modules/aggregator/hash.ts`).

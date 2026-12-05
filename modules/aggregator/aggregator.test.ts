@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  contentHash,
   easternDay,
   endsAtFor,
   feedAccess,
@@ -15,6 +14,7 @@ import {
   sourceKeyFor,
   typeKey,
 } from "./feed";
+import { contentHash } from "./hash";
 import { articleLinks, imageCandidates, publishedDate } from "./html";
 import { FALLBACK_QUESTIONS, normalizeCandidates, normalizePlan, normalizeQuestions, normalizeReading } from "./prompts";
 
