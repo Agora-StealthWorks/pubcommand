@@ -3,13 +3,13 @@
 import { assertAgentMay } from "@/lib/auth";
 import { runText } from "@pubcommand/ai";
 import { brandProfile, brandPromptContext } from "@pubcommand/core";
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { writingAssist } from "../../../../../modules/editorial/assist";
 import { ITEM_TYPE_LABELS, ITEM_TYPE_NOUNS, parseItemType } from "../../../../../modules/editorial/categories";
 import { resolveRestrictions } from "../../../../../modules/editorial/restrictions";
-import { loadRestrictions, setIssueRestrictions } from "./restrictions";
+import { loadRestrictions, writeIssueRestrictions } from "./restrictions";
 import { isDay } from "../../../../../modules/editorial/dates";
 import { normalizeScope } from "../../../../../modules/editorial/recurrence";
 import { isHexColor } from "../../../../../modules/editorial/stages";
@@ -63,11 +63,15 @@ export async function quickAddAction(formData: FormData) {
     if (!pub) redirect(withMessage("/editorial", "error", `Pick a publication for the ${ITEM_TYPE_NOUNS[category]} (add one under Setup).`));
     const picked = resolveRestrictions(formData.getAll("restrictionIds").map(String), await loadRestrictions(ctx.resolved.id, ctx.brand.id));
     if (picked.unknown.length) redirect(withMessage("/editorial", "error", "That content restriction is no longer in the list. Reload the page and pick again."));
-    const issue = await db.calendarIssue.create({
-      data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, title, publicationCode: pub.code, issueType: category, mailDate: date ? new Date(`${date}T00:00:00Z`) : null, createdById: ctx.actorId, updatedById: ctx.actorId },
-      select: { id: true },
+    // The item and its content restrictions save together.
+    const issue = await withOrgContext(rawPrisma(), ctx.resolved.id, async (tx) => {
+      const made = await tx.calendarIssue.create({
+        data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, title, publicationCode: pub.code, issueType: category, mailDate: date ? new Date(`${date}T00:00:00Z`) : null, createdById: ctx.actorId, updatedById: ctx.actorId },
+        select: { id: true },
+      });
+      if (picked.ids.length) await writeIssueRestrictions(tx, ctx.resolved.id, made.id, picked.ids);
+      return made;
     });
-    if (picked.ids.length) await setIssueRestrictions(ctx.resolved.id, issue.id, picked.ids);
     await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.issue.created", targetType: "calendar_issue", targetId: issue.id, metadata: { type: category, ...(picked.ids.length ? { restrictionIds: picked.ids } : {}) } });
     issueSavedLater(scopeOf(ctx), issue.id);
     redirect(withMessage(`/editorial/issues/${issue.id}`, "notice", `${ITEM_TYPE_LABELS[category]} added. Fill in the rest when you are ready.`));

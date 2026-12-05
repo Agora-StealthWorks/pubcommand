@@ -75,3 +75,4 @@ export { agentLevelColumns, createAgentMember, createPlatformAgent, removeAgentM
 export { loadBrandLook, syncAllBrandLooks, syncBrandLook, type BrandLookValues } from "./brand-look";
 export { DRAFT_LIFECYCLE, NOT_DRAFT_PROMO, isDraftPromo } from "./promo-lifecycle";
 export { dropCalendarAccess, type CalendarGrant } from "./calendar-access";
+export { DEFAULT_CONTENT_RESTRICTIONS, seedContentRestrictions } from "./calendar-restrictions";

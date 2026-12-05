@@ -1,4 +1,4 @@
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { after } from "next/server";
 import { itemTypeOf, parseItemType } from "../../../../../modules/editorial/categories";
 import { isDay } from "../../../../../modules/editorial/dates";
@@ -17,7 +17,7 @@ import { restoreFromTrash } from "./trash";
 import { eventGuruIds, loadCalendarRegistry, setEventGurus } from "./registry-links";
 import { pickEventLinks, pickIssueLinks, registryPublicationOf, reviewedAfterSave } from "./registry-links-core";
 import { syncCalendarsSoon } from "./sync/soon";
-import { issueRestrictionIds, loadRestrictions, setIssueRestrictions } from "./restrictions";
+import { issueRestrictionIds, loadRestrictions, writeIssueRestrictions } from "./restrictions";
 
 /**
  * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
@@ -275,19 +275,23 @@ export async function createIssueRecord(scope: CalendarScope, formData: FormData
   const links = picked.links;
   const restrictions = await restrictionsFrom(scope, formData, []);
   if (!restrictions.ok) return restrictions;
-  const issue = await tenantDb(scope.organizationId).calendarIssue.create({
-    data: {
-      organizationId: scope.organizationId,
-      brandId: scope.brandId,
-      ...data,
-      ...links,
-      mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null,
-      createdById: scope.actorId,
-      updatedById: scope.actorId,
-    },
-    select: { id: true },
+  // The item and its content restrictions save together.
+  const issue = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+    const made = await tx.calendarIssue.create({
+      data: {
+        organizationId: scope.organizationId,
+        brandId: scope.brandId,
+        ...data,
+        ...links,
+        mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null,
+        createdById: scope.actorId,
+        updatedById: scope.actorId,
+      },
+      select: { id: true },
+    });
+    if (restrictions.ids?.length) await writeIssueRestrictions(tx, scope.organizationId, made.id, restrictions.ids);
+    return made;
   });
-  if (restrictions.ids?.length) await setIssueRestrictions(scope.organizationId, issue.id, restrictions.ids);
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "calendar.issue.created",
@@ -311,11 +315,13 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
   if (!restrictions.ok) return restrictions;
   // Leftover writer text an editor already kept as typed stays reviewed; new or changed text goes back on Needs linking.
   const linksReviewedAt = reviewedAfterSave([issue.writer], [links.writer], issue.linksReviewedAt);
-  await tenantDb(scope.organizationId).calendarIssue.updateMany({
-    where: { id: issue.id },
-    data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
+  const restricted = await withOrgContext(rawPrisma(), scope.organizationId, async (tx) => {
+    await tx.calendarIssue.updateMany({
+      where: { id: issue.id, organizationId: scope.organizationId },
+      data: { ...data, ...links, linksReviewedAt, mailDate: data.mailDate ? new Date(`${data.mailDate}T00:00:00Z`) : null, updatedById: scope.actorId },
+    });
+    return restrictions.ids ? writeIssueRestrictions(tx, scope.organizationId, issue.id, restrictions.ids) : null;
   });
-  const restricted = restrictions.ids ? await setIssueRestrictions(scope.organizationId, issue.id, restrictions.ids) : null;
   const linksChanged = issue.guruId !== links.guruId || issue.listId !== links.listId;
   const typeChanged = issue.issueType !== data.issueType;
   const metadata = {

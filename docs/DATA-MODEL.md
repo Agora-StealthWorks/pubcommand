@@ -489,8 +489,11 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
 - **Content restrictions** (who an item's content is for): one list per brand, `calendar_content_restrictions`
   (organization table, tenant row-level security; `brand_id` → `brands` ON DELETE CASCADE, name unique per brand,
   `sort_order`, soft delete `deleted_at`), edited in Settings → Calendar → Content restrictions. Every brand starts
-  with "Unlimited" and "Pro" (the migration seeds existing brands; a later brand gets them when its list is first
-  read). An item's restrictions are rows of `calendar_issue_restrictions` (`issue_id`, `restriction_id`,
+  with "Unlimited" and "Pro" (the migration seeds existing brands; every brand create seeds a new one with
+  `seedContentRestrictions`; a brand with no list is seeded on first read as a fallback, audited
+  `calendar.restriction.seeded`). Items that change brand keep their restrictions by name: a Publication Setup
+  record move re-points links to the target brand's entry of the same name (made when missing), and a brand fold
+  merges entries by name onto the kept brand or moves them (the fold registers the table, so it never blocks). An item's restrictions are rows of `calendar_issue_restrictions` (`issue_id`, `restriction_id`,
   `organization_id`; primary key (issue, restriction); tenant row-level security; same-organization foreign keys to
   `calendar_issues` and `calendar_content_restrictions`, ON DELETE CASCADE). Names are read from the list, never
   copied; a removed entry stays linked to the items that had it. Typed or agent-sent names resolve to an entry (name

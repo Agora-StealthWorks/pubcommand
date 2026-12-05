@@ -1,9 +1,9 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
+import { platformTx, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { cleanRestrictionName, moveRestriction, resolveRestrictions, restrictionNames, restrictionPhrase } from "../../../../../modules/editorial/restrictions";
-import { ITEM_CATEGORIES, ITEM_TYPES, itemCategoryLabel, parseItemCategory, parseItemType, scheduleCategoryOf } from "../../../../../modules/editorial/categories";
+import { ITEM_CATEGORIES, ITEM_TYPES, itemCategoryLabel, parseItemCategory, parseItemType } from "../../../../../modules/editorial/categories";
 
 describe("content restrictions (pure)", () => {
   const list = [
@@ -33,8 +33,6 @@ describe("content restrictions (pure)", () => {
     expect(parseItemType("Promo Launch")).toBe("promo_launch");
     expect(parseItemType("promo-launch")).toBe("promo_launch");
     expect(parseItemCategory("Promo Launch")).toBeNull();
-    expect(scheduleCategoryOf("promo_launch")).toBeNull();
-    expect(scheduleCategoryOf("update")).toBe("update");
     expect(itemCategoryLabel("promo_launch")).toBe("Promo Launch");
   });
 });
@@ -115,6 +113,8 @@ describe("content restrictions (database)", () => {
     expect(await names()).toEqual(["Unlimited", "Pro"]);
     expect(await names()).toEqual(["Unlimited", "Pro"]);
     expect(await tenantDb(ids.org).calendarContentRestriction.count({ where: { brandId: ids.brand } })).toBe(2);
+    // These brands were made without the create-time seed, so the read fell back once and logged it.
+    expect(await rawPrisma().auditLog.count({ where: { organizationId: ids.org, action: "calendar.restriction.seeded", targetId: ids.brand } })).toBe(1);
     expect(await names(ids.brandB)).toEqual(["Unlimited", "Pro"]);
     const a = await loadRestrictions(ids.org, ids.brand);
     const b = await loadRestrictions(ids.org, ids.brandB);
@@ -190,6 +190,25 @@ describe("content restrictions (database)", () => {
     expect(await tenantDb(ids.other).calendarContentRestriction.count({ where: { brandId: ids.brand } })).toBe(0);
     const foreign = (await loadRestrictions(ids.other, ids.otherBrand))[0]!;
     await expect(rawPrisma().calendarIssueRestriction.create({ data: { issueId: row!.issueId, restrictionId: foreign.id, organizationId: ids.org } })).rejects.toThrow();
+  });
+
+  it("a Publication Setup record that moves brand takes its items' restrictions along by name", async () => {
+    const { moveSetupRecordToBrand } = await import("../publications/setup-record-move");
+    const db = rawPrisma();
+    const rec = await db.calendarPublication.create({ data: { organizationId: ids.org, brandId: ids.brand, code: `MV${S}`, name: "Moving Report" } });
+    const unlimited = (await liveRestrictionList(ids.org, ids.brand)).find((r) => r.name === "Unlimited")!;
+    const gold = await db.calendarContentRestriction.create({ data: { organizationId: ids.org, brandId: ids.brand, name: "Gold", sortOrder: 9 } });
+    const item = await db.calendarIssue.create({ data: { organizationId: ids.org, brandId: ids.brand, publicationCode: `MV${S}`, title: "Moving item" } });
+    await db.calendarIssueRestriction.createMany({ data: [unlimited.id, gold.id].map((restrictionId) => ({ issueId: item.id, restrictionId, organizationId: ids.org })) });
+    await loadRestrictions(ids.org, ids.brandB);
+    const moved = await platformTx((tx) => moveSetupRecordToBrand(tx, rec.id, ids.brandB, ids.user));
+    expect(moved).toMatchObject({ ok: true });
+    const links = await db.calendarIssueRestriction.findMany({ where: { issueId: item.id }, select: { restrictionId: true } });
+    const entries = await db.calendarContentRestriction.findMany({ where: { id: { in: links.map((l) => l.restrictionId) } }, select: { brandId: true, name: true } });
+    // Unlimited is brand B's own entry; Gold was made on brand B. The old brand's Gold stays on its list.
+    expect(entries.map((e) => [e.brandId, e.name]).sort()).toEqual([[ids.brandB, "Gold"], [ids.brandB, "Unlimited"]].sort());
+    expect((await names(ids.brandB)).sort()).toEqual(["Gold", "Pro", "Unlimited"]);
+    expect(await db.calendarContentRestriction.count({ where: { id: gold.id } })).toBe(1);
   });
 
   it("a Promo Launch is saved (the type check allows it) and fills no planner slot", async () => {

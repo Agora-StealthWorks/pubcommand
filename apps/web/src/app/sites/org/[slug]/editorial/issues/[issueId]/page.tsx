@@ -55,10 +55,15 @@ export default async function IssuePage({
             {mailDate ? `Mails ${fmtDayFull(mailDate)}` : "No mail date"} · {i.status}
             {loaded.guru || i.writer ? ` · ${[loaded.guru?.name, i.writer].filter(Boolean).join(", ")}` : ""}
           </p>
-          <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${ITEM_TYPE_BADGE[itemTypeOf(i.issueType)]}`}>{ITEM_TYPE_LABELS[itemTypeOf(i.issueType)]}</span>
-            <RestrictionLabels names={loaded.restrictions} />
-          </p>
+          {itemTypeOf(i.issueType) !== "issue" || loaded.restrictions.length ? (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {/* A plain issue shows no type label, as in the List. */}
+              {itemTypeOf(i.issueType) === "issue" ? null : (
+                <span className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold ${ITEM_TYPE_BADGE[itemTypeOf(i.issueType)]}`}>{ITEM_TYPE_LABELS[itemTypeOf(i.issueType)]}</span>
+              )}
+              <RestrictionLabels names={loaded.restrictions} />
+            </p>
+          ) : null}
         </div>
         {ctx.canWrite ? (
           <LinkButton href={`/editorial/issues/${i.id}/edit`} primary>

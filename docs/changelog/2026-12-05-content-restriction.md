@@ -7,8 +7,14 @@ apps: [editorial]
 
 **Content restrictions.** Each brand has an editable list, `calendar_content_restrictions` (Settings → Calendar →
 Content restrictions, `#restrictions`; `canCalendarSettings`, per brand like the Calendar's option lists). Every
-existing brand is seeded with "Unlimited" and "Pro" by migration `20261206180000_calendar_content_restrictions`; a
-brand made later gets them the first time its list is read (`loadRestrictions`, `features/calendar/restrictions.ts`).
+existing brand is seeded with "Unlimited" and "Pro" by migration `20261206180000_calendar_content_restrictions`, and
+every brand create seeds a new brand (`seedContentRestrictions` in `@pubcommand/db`: sign-up provisioning, Settings →
+Brands, the registry, the console agent tool, the console workspace). A brand with no list at all is seeded on first
+read as a fallback, with a `calendar.restriction.seeded` audit row. Items that change brand keep their restrictions by
+name (`features/calendar/restriction-moves.ts`): a Publication Setup record move re-points links to the target brand's
+entry of the same name (made when missing), and a brand fold merges entries by name onto the kept brand or moves them
+there (the fold registers the table, so the list never blocks a fold). New items and quick add save the item and its
+restrictions in one transaction.
 Admins add, rename, move up/down, remove (soft delete, `deleted_at`) and bring back entries; adding a removed name
 brings that entry back. Audit: `calendar.restriction.created|renamed|reordered|removed|restored` (target
 `calendar_content_restriction`).

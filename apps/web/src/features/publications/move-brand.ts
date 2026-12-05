@@ -6,6 +6,7 @@ import { saveRegistryPublication } from "../ispy/registry-save";
 import { scheduleRecordNotes } from "./brain-notes";
 import { moveSetupRecordToBrand, repointMasterNotes } from "./setup-record-move";
 import { orgBrandLeftovers } from "./one-brand";
+import { foldRestrictions } from "../calendar/restriction-moves";
 import type { IspyTx } from "../ispy/db";
 import { normalizeName } from "../promo-model/registry-core";
 
@@ -191,6 +192,13 @@ export async function foldEmptyBrand(fromId: string, intoId: string, actorId: st
 }
 
 /** Rows that move with a Publication Setup record (setup-record-move.ts), so they never block a fold up front. */
+/**
+ * Tables the fold moves to the kept brand itself, so they never count as leftovers: content restrictions merge by name
+ * onto the kept brand's list or move there (features/calendar/restriction-moves.ts foldRestrictions), keeping every
+ * item's restrictions.
+ */
+const FOLD_FOLLOWERS = new Set(["calendar_content_restrictions"]);
+
 const SETUP_FOLLOWERS = new Set(["calendar_issues", "calendar_list_mappings", "calendar_promos", "testimonials", "testimonial_capture_links", "track_record_services"]);
 
 /** Table names → words people know, for the "still has" message of a fold. */
@@ -239,7 +247,7 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
   if (fromBrand.organizationId !== intoBrand.organizationId) return refuse(`${fromName} and ${intoName} are brands of different organizations.`);
   // What would be left once Setup records, notes and editors move: refused before anything moves.
   const leftBefore = withoutCopyFollowers(
-    (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => l.table !== "calendar_publications" && !SETUP_FOLLOWERS.has(l.table)),
+    (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => l.table !== "calendar_publications" && !SETUP_FOLLOWERS.has(l.table) && !FOLD_FOLLOWERS.has(l.table)),
     await looseCopyPlatforms(tx, fromBrandId),
   );
   const [members, roles] = await Promise.all([tx.membership.count({ where: { brandId: fromBrandId } }), tx.role.count({ where: { brandId: fromBrandId } })]);
@@ -261,7 +269,9 @@ async function foldOrgBrand(tx: IspyTx, fromBrandId: string, intoBrandId: string
   // Big ideas and unsent copy platforms move to the kept brand (withoutCopyFollowers); never deleted with the brand.
   await tx.copyIdea.updateMany({ where: { brandId: fromBrandId }, data: { brandId: intoBrandId } });
   await tx.copyPlatform.updateMany({ where: { brandId: fromBrandId, projectId: null }, data: { brandId: intoBrandId } });
-  const left = await orgBrandLeftovers(tx, fromBrandId);
+  // Content restrictions: merged by name onto the kept brand's list, or moved there (items keep theirs).
+  await foldRestrictions(tx, fromBrandId, intoBrandId);
+  const left = (await orgBrandLeftovers(tx, fromBrandId)).filter((l) => !FOLD_FOLLOWERS.has(l.table));
   const rows = left.map((l) => ({ what: TABLE_WORDS[l.table] ?? l.table.replace(/_/g, " "), n: l.rows }));
   if (rows.length) return refuse(`${fromName} still has ${rows.map((r) => `${r.n} ${r.what}`).join(", ")} in its organization. Move or remove them there first.`);
   // Columns that name the brand without a foreign key follow the kept brand.

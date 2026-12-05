@@ -4,8 +4,8 @@
  * by id (calendar_issue_restrictions). Pure helpers, shared by the pages, the saves and the agent tools.
  */
 
-/** The list every brand starts with. Choosing both is "Unlimited and Pro". */
-export const DEFAULT_RESTRICTIONS = ["Unlimited", "Pro"] as const;
+// The list every brand starts with (Unlimited, Pro) is DEFAULT_CONTENT_RESTRICTIONS in @pubcommand/db, seeded when a
+// brand is made.
 
 /** A brand's list holds up to this many live entries. */
 export const MAX_RESTRICTIONS = 40;

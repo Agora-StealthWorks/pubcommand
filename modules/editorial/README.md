@@ -351,7 +351,12 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   calendar is its launch **event**, `promo_projects.launch_event_id`; that is unchanged.)
 - **Content restrictions:** who an item's content is for. Each brand has its own editable list
   (`calendar_content_restrictions`, Settings → Calendar → **Content restrictions**; every brand starts with
-  **Unlimited** and **Pro**, and a brand made later gets them the first time its list is read). An item can have
+  **Unlimited** and **Pro**: seeded by the migration and wherever a brand is made, `seedContentRestrictions` in
+  `@pubcommand/db`; a brand with no list at all is seeded on first read as a fallback, with a
+  `calendar.restriction.seeded` audit row). When items change brand their restrictions follow by name
+  (`features/calendar/restriction-moves.ts`): a Publication Setup record move re-points its items' links to the target
+  brand's entry of the same name (made when missing), and folding a brand into another merges each entry onto the
+  kept brand's entry of the same name or moves it there, so a fold is never blocked by the list. An item can have
   several (`calendar_issue_restrictions`, by id; both Unlimited and Pro means "Unlimited and Pro"). Pick them with the
   **Content restriction** tick boxes next to Type on the issue form and in quick add; the issue page and the List
   show them as small labels, and the List has a **content restriction** filter (`restr`, by name, so it works across

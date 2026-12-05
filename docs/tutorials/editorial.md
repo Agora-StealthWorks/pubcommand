@@ -45,6 +45,8 @@ Everything a publication sends has a **Type**: **Issue** (a regular issue), **Up
 
 A **Promo Launch** never fills a box in the **Planner**: the Planner only plans issues, updates and livestreams.
 
+Picking a promo project on the **New issue** form does not change the **Type** for you. To start a promo's launch send, use **+ Add its launch send** on the promo project's page (it picks **Promo Launch**), or pick **Promo Launch** yourself.
+
 ## Say who the content is for (Content restriction)
 
 Next to **Type**, tick the **Content restriction** boxes, for example **Unlimited**, **Pro**, or both (both means "Unlimited and Pro").

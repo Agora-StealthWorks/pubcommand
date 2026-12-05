@@ -1,5 +1,5 @@
-import { rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
-import { DEFAULT_RESTRICTIONS, liveRestrictions, restrictionNames, type RestrictionEntry } from "../../../../../modules/editorial/restrictions";
+import { appendOrgAudit, rawPrisma, seedContentRestrictions, tenantDb, withOrgContext, type Prisma } from "@pubcommand/db";
+import { liveRestrictions, restrictionNames, type RestrictionEntry } from "../../../../../modules/editorial/restrictions";
 
 /**
  * Content restrictions in the database: each brand's list (calendar_content_restrictions) and the restrictions of each
@@ -13,18 +13,17 @@ export type Restriction = { id: string; brandId: string; name: string; sortOrder
 const SELECT = { id: true, brandId: true, name: true, sortOrder: true, deletedAt: true } as const;
 
 /**
- * A brand's whole list, removed entries included (they are needed to show an item's history). A brand that has never
- * had a list (one made after the list shipped) gets the starting list, Unlimited and Pro, the first time it is read.
+ * A brand's whole list, removed entries included (they are needed to show an item's history). Brands get Unlimited and
+ * Pro when they are made (seedContentRestrictions at every brand create) or by the migration. Fallback only: a brand
+ * with no list at all (made some other way) is seeded here, once, with a system audit row saying so.
  */
 export async function loadRestrictions(organizationId: string, brandId: string): Promise<Restriction[]> {
   const rows = await tenantDb(organizationId).calendarContentRestriction.findMany({ where: { brandId }, select: SELECT, take: 500 });
   if (rows.length) return rows;
-  await withOrgContext(rawPrisma(), organizationId, (tx) =>
-    tx.calendarContentRestriction.createMany({
-      data: DEFAULT_RESTRICTIONS.map((name, i) => ({ organizationId, brandId, name, sortOrder: i })),
-      skipDuplicates: true,
-    }),
-  );
+  const added = await withOrgContext(rawPrisma(), organizationId, (tx) => seedContentRestrictions(tx, organizationId, brandId));
+  if (added) {
+    await appendOrgAudit(organizationId, { actorId: null, action: "calendar.restriction.seeded", targetType: "brand", targetId: brandId, metadata: { added, via: "fallback" } });
+  }
   return tenantDb(organizationId).calendarContentRestriction.findMany({ where: { brandId }, select: SELECT, take: 500 });
 }
 
@@ -56,12 +55,15 @@ export async function issueRestrictionNames(organizationId: string, issueIds: st
  * anything changed, with the ids added and removed (for the audit log).
  */
 export async function setIssueRestrictions(organizationId: string, issueId: string, ids: string[]): Promise<{ changed: boolean; added: string[]; removed: string[] }> {
-  return withOrgContext(rawPrisma(), organizationId, async (tx) => {
-    const current = (await tx.calendarIssueRestriction.findMany({ where: { issueId }, select: { restrictionId: true } })).map((r) => r.restrictionId);
-    const added = ids.filter((id) => !current.includes(id));
-    const removed = current.filter((id) => !ids.includes(id));
-    if (removed.length) await tx.calendarIssueRestriction.deleteMany({ where: { issueId, restrictionId: { in: removed } } });
-    if (added.length) await tx.calendarIssueRestriction.createMany({ data: added.map((restrictionId) => ({ issueId, restrictionId, organizationId })), skipDuplicates: true });
-    return { changed: Boolean(added.length || removed.length), added, removed };
-  });
+  return withOrgContext(rawPrisma(), organizationId, (tx) => writeIssueRestrictions(tx, organizationId, issueId, ids));
+}
+
+/** setIssueRestrictions inside a transaction the caller already holds (so an item and its restrictions save together). */
+export async function writeIssueRestrictions(tx: Prisma.TransactionClient, organizationId: string, issueId: string, ids: string[]): Promise<{ changed: boolean; added: string[]; removed: string[] }> {
+  const current = (await tx.calendarIssueRestriction.findMany({ where: { issueId }, select: { restrictionId: true } })).map((r) => r.restrictionId);
+  const added = ids.filter((id) => !current.includes(id));
+  const removed = current.filter((id) => !ids.includes(id));
+  if (removed.length) await tx.calendarIssueRestriction.deleteMany({ where: { issueId, restrictionId: { in: removed } } });
+  if (added.length) await tx.calendarIssueRestriction.createMany({ data: added.map((restrictionId) => ({ issueId, restrictionId, organizationId })), skipDuplicates: true });
+  return { changed: Boolean(added.length || removed.length), added, removed };
 }

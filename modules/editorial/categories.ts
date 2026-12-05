@@ -66,15 +66,10 @@ export function parseItemType(value: unknown): ItemType | null {
   return squash(value) === "promolaunch" ? "promo_launch" : null;
 }
 
-/** A stored type → its schedule category; anything else (Promo Launch, null, old free text) reads as an Issue. Use
- * scheduleCategoryOf where a Promo Launch must not count as an Issue (planner slots). */
+/** A stored type → its schedule category; anything else (Promo Launch, null, old free text) reads as an Issue. The
+ * Planner leaves Promo Launch items out in its query (features/calendar/planner.ts), so they never fill a slot. */
 export function itemCategoryOf(issueType: string | null | undefined): ItemCategory {
   return isItemCategory(issueType) ? issueType : "issue";
-}
-
-/** A stored type → its schedule category, or null for a Promo Launch (it fills no planner slot). */
-export function scheduleCategoryOf(issueType: string | null | undefined): ItemCategory | null {
-  return issueType === "promo_launch" ? null : itemCategoryOf(issueType);
 }
 
 /** A stored type → the item type; anything else (null, old free text) is an Issue. */

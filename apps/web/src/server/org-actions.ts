@@ -30,8 +30,10 @@ import {
   organizationHasOpenSeat,
   platformTx,
   rawPrisma,
+  seedContentRestrictions,
   setMemberPassword,
   tenantDb,
+  withOrgContext,
 } from "@pubcommand/db";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -227,6 +229,8 @@ export async function createBrand(formData: FormData) {
   for (let n = 2; taken.has(slug); n += 1) slug = `${base.slice(0, 36)}-${n}`;
   const brand = await db.brand.create({ data: { organizationId: ctx.resolved.id, name, slug, ...brandFields(formData) } });
   await db.workspace.create({ data: { organizationId: ctx.resolved.id, brandId: brand.id, name: "General", slug: "general" } });
+  // Calendar → its content restriction list starts with Unlimited and Pro.
+  await withOrgContext(rawPrisma(), ctx.resolved.id, (tx) => seedContentRestrictions(tx, ctx.resolved.id, brand.id));
   await audit(ctx, "brand.created", "brand", brand.id, { name });
   // Under the organization's publisher it is a brand in console → Publications too.
   await onOrgBrandCreated(ctx.resolved.id, brand.id, ctx.auth.user.id);
