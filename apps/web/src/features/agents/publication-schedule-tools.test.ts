@@ -123,6 +123,26 @@ describe("publication tools and the publishing schedule", () => {
     await expect(tool("update_publication").run(orgCtx(["editorial.settings"]), { publication: ids.pub, fields: { tagline: "x" }, reason: "test" })).rejects.toThrow(/pubsetup.manage/);
   });
 
+  it("set_publishing_schedule with add_to_calendar puts the slots on the Calendar; left out keeps the switch", async () => {
+    const linked = () => tenantDb(ids.org).calendarIssue.findMany({ where: { schedulePublicationId: ids.pub, deletedAt: null }, select: { id: true, issueType: true, scheduleCategory: true } });
+    const stored = async () => (await tenantDb(ids.org).calendarPublication.findFirst({ where: { id: ids.pub }, select: { publishingSchedule: true } }))?.publishingSchedule as Record<string, { addToCalendar?: boolean }>;
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"], add_to_calendar: true });
+    expect((await stored()).issue?.addToCalendar).toBe(true);
+    const items = await linked();
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => i.issueType === "issue" && i.scheduleCategory === "issue")).toBe(true);
+    const audit = await tenantDb(ids.org).auditLog.findMany({ where: { action: "pubsetup.publication.schedule_calendar_on", targetId: ids.pub } });
+    expect(audit.length).toBeGreaterThan(0);
+    // Sent again without the switch: it stays on.
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"] });
+    expect((await stored()).issue?.addToCalendar).toBe(true);
+    expect((await linked()).length).toBe(items.length);
+    // Off: the untouched items go.
+    await run("set_publishing_schedule", { publication: ids.pub, kind: "weekly", days: ["Thursday"], add_to_calendar: false });
+    expect((await stored()).issue?.addToCalendar).toBe(false);
+    expect(await linked()).toEqual([]);
+  });
+
   it("once there is a schedule, frequency sent to update_publication is left alone (never an error)", async () => {
     const saved = await run("update_publication", { publication: ids.pub, fields: { frequency: "Daily", tagline: "Tuesdays" } });
     expect(String(saved.message)).toMatch(/follows the publishing schedule/);

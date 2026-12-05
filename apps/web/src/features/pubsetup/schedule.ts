@@ -1,6 +1,7 @@
 import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext, Prisma } from "@pubcommand/db";
 import { ITEM_CATEGORY_LABELS, parseItemCategory, type ItemCategory } from "../../../../../modules/editorial/categories";
 import { frequencyLabel, hasSlots, parseSchedules, scheduleFromForm, scheduleSummary, schedulesJson, type FormLike } from "../../../../../modules/editorial/schedule";
+import { syncScheduleFeedSafely } from "../calendar/schedule-feed";
 import { linkedEditorIds, scheduleRefresh, type PubsetupScope } from "./records";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,17 +64,30 @@ export async function savePublicationSchedule(
       where: { id: pub.id, organizationId: scope.organizationId },
       data: { publishingSchedule: json ? (JSON.parse(JSON.stringify(json)) as Prisma.InputJsonValue) : Prisma.DbNull, scheduleWriterId, frequency, updatedById: scope.actorId },
     });
-    return { keep };
+    const feedOn = (s: typeof all) => Object.values(s).some((x) => Boolean(x?.addToCalendar));
+    return { keep, wasOnCalendar: Boolean(before[category]?.addToCalendar), feed: feedOn(before) || feedOn(all) };
   });
   if (!saved) return { ok: false, error: "That publication no longer exists.", notFound: true };
-  const { keep } = saved;
+  const { keep, wasOnCalendar, feed } = saved;
+  const onCalendar = keep && schedule.addToCalendar;
   await appendOrgAudit(scope.organizationId, {
     actorId: scope.actorId,
     action: "pubsetup.publication.schedule_updated",
     targetType: "calendar_publication",
     targetId: pub.id,
-    metadata: { category, kind: keep ? schedule.kind : "none", holidays: schedule.holidays, aheadWeeks: schedule.aheadWeeks, writer: Boolean(scheduleWriterId) },
+    metadata: { category, kind: keep ? schedule.kind : "none", holidays: schedule.holidays, aheadWeeks: schedule.aheadWeeks, writer: Boolean(scheduleWriterId), addToCalendar: onCalendar },
   });
+  if (onCalendar !== wasOnCalendar) {
+    await appendOrgAudit(scope.organizationId, {
+      actorId: scope.actorId,
+      action: onCalendar ? "pubsetup.publication.schedule_calendar_on" : "pubsetup.publication.schedule_calendar_off",
+      targetType: "calendar_publication",
+      targetId: pub.id,
+      metadata: { category },
+    });
+  }
+  // "Add to Calendar": the linked calendar items follow the schedule now (created, moved, updated or removed).
+  if (feed) await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [pub.id], actorId: scope.actorId, reason: "schedule" });
   scheduleRefresh(scope, [pub.id], await linkedEditorIds(scope.organizationId, pub.id));
   const summary = scheduleSummary(schedule);
   return { ok: true, category, summary: category === "issue" ? summary : `${ITEM_CATEGORY_LABELS[category]} · ${hasSlots(schedule) ? summary : "Not scheduled"}` };

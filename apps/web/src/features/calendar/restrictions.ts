@@ -61,5 +61,10 @@ export async function writeIssueRestrictions(tx: Prisma.TransactionClient, organ
   const removed = current.filter((id) => !ids.includes(id));
   if (removed.length) await tx.calendarIssueRestriction.deleteMany({ where: { issueId, restrictionId: { in: removed } } });
   if (added.length) await tx.calendarIssueRestriction.createMany({ data: added.map((restrictionId) => ({ issueId, restrictionId, organizationId })), skipDuplicates: true });
+  // A person's change: an item a publishing schedule put on the Calendar is theirs now (never moved or removed by the
+  // schedule feed). The restrictions live in their own table, so the calendar_issues trigger does not see it.
+  if (added.length || removed.length) {
+    await tx.calendarIssue.updateMany({ where: { id: issueId, organizationId, schedulePublicationId: { not: null }, scheduleTouchedAt: null }, data: { scheduleTouchedAt: new Date() } });
+  }
   return { changed: Boolean(added.length || removed.length), added, removed };
 }

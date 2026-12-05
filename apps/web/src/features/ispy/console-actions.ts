@@ -31,6 +31,7 @@ import { blockPromo, mergePromos } from "./promos";
 import { ISPY_GMAIL_STATE_SLUG, syncIspyGmail } from "./providers/gmail";
 import { ensureMachineMailWebhook, machineMailConfig } from "./providers/machinemail";
 import { readIspySettings, sealSecret, writeIspySettings, isSlackWebhookUrl } from "./settings";
+import { markSystemWrite } from "../calendar/system-write";
 
 /** Admin → iSpy console actions. Every one re-checks platform.ispy.manage and is audited. */
 
@@ -153,6 +154,7 @@ export async function deleteList(formData: FormData) {
   // Calendar issues that mailed to it no longer name a removed list.
   const issues = await ispyDb(async (tx) => {
     await tx.ispyList.update({ where: { id }, data: { deletedAt: new Date() } });
+    await markSystemWrite(tx);
     return (await tx.calendarIssue.updateMany({ where: { listId: id }, data: { listId: null } })).count;
   });
   await audit(staff.userId, "ispy.list.deleted", "ispy_list", id, issues ? { calendarIssuesUnlinked: issues } : undefined);

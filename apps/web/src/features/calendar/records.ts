@@ -18,6 +18,7 @@ import { eventGuruIds, loadCalendarRegistry, setEventGurus } from "./registry-li
 import { pickEventLinks, pickIssueLinks, registryPublicationOf, reviewedAfterSave } from "./registry-links-core";
 import { syncCalendarsSoon } from "./sync/soon";
 import { issueRestrictionIds, loadRestrictions, writeIssueRestrictions } from "./restrictions";
+import { syncScheduleFeedSafely } from "./schedule-feed";
 
 /**
  * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
@@ -341,16 +342,20 @@ export async function updateIssueRecord(scope: CalendarScope, issue: IssueRow, f
 }
 
 export async function deleteIssueRecord(scope: CalendarScope, issue: IssueRow): Promise<void> {
-  await tenantDb(scope.organizationId).calendarIssue.updateMany({ where: { id: issue.id }, data: { deletedAt: new Date() } });
+  // updatedById: who removed it (a schedule-linked item's removal records a skip by that person).
+  await tenantDb(scope.organizationId).calendarIssue.updateMany({ where: { id: issue.id }, data: { deletedAt: new Date(), updatedById: scope.actorId } });
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "calendar.issue.deleted", targetType: "calendar_issue", targetId: issue.id });
+  // Add to Calendar: the removal skipped its slot; an Indefinite schedule's next item comes in now.
+  if (issue.schedulePublicationId) await syncScheduleFeedSafely(scope.organizationId, { publicationIds: [issue.schedulePublicationId], actorId: scope.actorId, reason: "item" });
   syncCalendarsSoon(scope.organizationId, scope.actorId);
 }
+
 
 // ── trash ───────────────────────────────────────────────────────────────────
 
 /** Restore one trashed event, issue or series of the brand. */
 export async function restoreRecord(scope: CalendarScope, kind: TrashKind, id: string): Promise<{ ok: true; events: string[]; issues: string[] } | Fail> {
-  const result = await restoreFromTrash(scope.organizationId, scope.brandId, kind, id);
+  const result = await restoreFromTrash(scope.organizationId, scope.brandId, kind, id, scope.actorId);
   if ("error" in result) return { ok: false, error: result.error };
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: `calendar.${kind}.restored`, targetType: `calendar_${kind}`, targetId: id, metadata: { events: result.events.length } });
   syncCalendarsSoon(scope.organizationId, scope.actorId);

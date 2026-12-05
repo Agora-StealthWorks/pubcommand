@@ -5,6 +5,7 @@ import { ispyDb, type IspyTx } from "./db";
 import { pushRegistryToSetup, warningText } from "./setup-sync";
 import { markCopiesStale, placeListUnder } from "./structure";
 import { deleteMachineMailInbox, listMachineMailMessages, machineMailConfig } from "./providers/machinemail";
+import { markSystemWrite } from "../calendar/system-write";
 
 /**
  * Merging duplicate iSpy publishers and publications, strategically: the record with the
@@ -68,6 +69,7 @@ export async function mergePublicationInto(
     // Mailing sends keep their sender as publisher (the sheet's affiliate): only the list and publication move.
     await tx.mailingSend.updateMany({ where: { listId: l.id }, data: { listId: twin.id, publicationId: intoId } });
     // Calendar issues mailing to the folded list mail to its twin.
+    await markSystemWrite(tx);
     await tx.calendarIssue.updateMany({ where: { listId: l.id }, data: { listId: twin.id } });
     await tx.ispyInbox.updateMany({ where: { listId: l.id }, data: { listId: twin.id, ...target } });
     await tx.ispyRoutingRule.updateMany({ where: { listId: l.id }, data: { listId: twin.id, ...target } });
@@ -650,6 +652,7 @@ export async function mergeGuruInto(
     await tx.calendarEventGuru.deleteMany({ where: { guruId: fromId } });
     await tx.calendarEventGuru.createMany({ data: eventLinks.map((l) => ({ ...l, guruId: intoId })), skipDuplicates: true });
   }
+  await markSystemWrite(tx);
   const calendarIssues = (await tx.calendarIssue.updateMany({ where: { guruId: fromId }, data: { guruId: intoId } })).count;
   const promoLinks = await tx.promoGuru.findMany({ where: { guruId: fromId }, select: { organizationId: true, promoId: true, role: true, source: true } });
   if (promoLinks.length) {
@@ -697,6 +700,7 @@ export async function mergeListInto(
   const emails = await tx.ispyEmail.updateMany({ where: { listId: fromId }, data: target });
   await tx.mailingSend.updateMany({ where: { listId: fromId }, data: { listId: intoId, publicationId: into.publicationId } });
   // Calendar issues mailing to the duplicate mail to the keeper.
+  await markSystemWrite(tx);
   await tx.calendarIssue.updateMany({ where: { listId: fromId }, data: { listId: intoId } });
   const inboxes = await tx.ispyInbox.updateMany({ where: { listId: fromId }, data: target });
   const rules = await tx.ispyRoutingRule.updateMany({ where: { listId: fromId }, data: target });

@@ -9,6 +9,7 @@ import { TOPIC_TBD } from "../../../../../modules/editorial/planner";
 import { calendarAction, field, UUID, type CalendarCtx } from "./context";
 import { loadOptions } from "./options";
 import { createIssueRecord } from "./records";
+import { addScheduleSkip, removeScheduleSkip } from "./schedule-skips";
 
 export type PlannerActionState = { ok: boolean; error?: string; message?: string; at?: number };
 
@@ -56,22 +57,9 @@ export async function skipDateAction(_prev: PlannerActionState, formData: FormDa
   if (!pub) return { ok: false, error: "That publication no longer exists." };
   const date = field(formData, "mailDate", 10);
   if (!isDay(date)) return { ok: false, error: "Pick a date." };
-  const db = tenantDb(ctx.resolved.id);
-  const skipDate = new Date(`${date}T00:00:00Z`);
   const category = parseItemCategory(field(formData, "category", 20)) ?? "issue";
-  const existing = await db.editorialScheduleSkip.findFirst({ where: { calendarPublicationId: pub.id, category, skipDate }, select: { id: true } });
-  if (!existing) {
-    try {
-      const skip = await db.editorialScheduleSkip.create({
-        data: { organizationId: ctx.resolved.id, brandId: ctx.brand.id, calendarPublicationId: pub.id, category, skipDate, reason: field(formData, "reason", 300) || null, createdById: ctx.actorId },
-        select: { id: true },
-      });
-      await appendOrgAudit(ctx.resolved.id, { actorId: ctx.actorId, action: "calendar.schedule_skip.created", targetType: "editorial_schedule_skip", targetId: skip.id, metadata: { publicationId: pub.id, category, date } });
-    } catch (error) {
-      // Someone skipped the same date at the same moment: it is skipped, which is what was asked.
-      if ((error as { code?: string } | null)?.code !== "P2002") throw error;
-    }
-  }
+  // Add to Calendar: a linked item nobody touched on that date is removed (and the next one comes in).
+  await addScheduleSkip({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, pub.id, category, date, field(formData, "reason", 300) || null);
   revalidatePath("/editorial/planner");
   return { ok: true, message: `${pub.name} ${ITEM_CATEGORY_LABELS[category].toLowerCase()} skipped on that date.`, at: Date.now() };
 }
@@ -95,16 +83,7 @@ export async function undoSkipAction(formData: FormData): Promise<void> {
   const ctx = await calendarAction("editorial.write", "/editorial/planner");
   const id = field(formData, "skipId", 40);
   if (!UUID.test(id)) return;
-  const db = tenantDb(ctx.resolved.id);
-  const skip = await db.editorialScheduleSkip.findFirst({ where: { id, brandId: ctx.brand.id }, select: { id: true, calendarPublicationId: true, category: true, skipDate: true } });
-  if (!skip) return;
-  await db.editorialScheduleSkip.deleteMany({ where: { id: skip.id } });
-  await appendOrgAudit(ctx.resolved.id, {
-    actorId: ctx.actorId,
-    action: "calendar.schedule_skip.removed",
-    targetType: "editorial_schedule_skip",
-    targetId: skip.id,
-    metadata: { publicationId: skip.calendarPublicationId, category: skip.category, date:skip.skipDate.toISOString().slice(0, 10) },
-  });
+  // Add to Calendar: the date gets its linked item back.
+  await removeScheduleSkip({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, id);
   revalidatePath("/editorial/planner");
 }

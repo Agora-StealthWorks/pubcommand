@@ -43,6 +43,7 @@ model CalendarPublication {
   scheduleWriterId    String?                @map("schedule_writer_id") @db.Uuid
   scheduleWriter      PubEditor?             @relation("ScheduleWriter", fields: [scheduleWriterId], references: [id], onDelete: SetNull)
   scheduleSkips       EditorialScheduleSkip[]
+  scheduleItems       CalendarIssue[]         @relation("ScheduleItems")
   /// "active" | "launching" | "paused" | "retired"
   status              String                 @default("active")
   launchDate          DateTime?              @map("launch_date") @db.Date

@@ -148,6 +148,16 @@ model CalendarIssue {
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")
   deletedAt       DateTime?          @map("deleted_at")
+  /// The publishing schedule slot this item was put on the Calendar for ("Add to Calendar"): the publication, the
+  /// category and the slot date (all three or none). One live item per slot (partial unique index in the migration).
+  schedulePublicationId String?      @map("schedule_publication_id") @db.Uuid
+  schedulePublication   CalendarPublication? @relation("ScheduleItems", fields: [schedulePublicationId], references: [id], onDelete: SetNull)
+  scheduleCategory String?           @map("schedule_category")
+  scheduleDate    DateTime?          @map("schedule_date") @db.Date
+  /// When a person first changed a linked item (set by a database trigger): the schedule never moves or removes it.
+  scheduleTouchedAt DateTime?        @map("schedule_touched_at")
+  /// A touched item that is no longer on its schedule: unlinked and kept ("No longer on the schedule").
+  offScheduleAt   DateTime?          @map("off_schedule_at")
   stat            CalendarSendStat?
 
   @@index([organizationId, brandId, mailDate])
