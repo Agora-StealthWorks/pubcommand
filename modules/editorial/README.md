@@ -407,7 +407,11 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   and shown as **No longer on the schedule** (`off_schedule_at`). Removing a linked item records a skip (same
   trigger), so it is not created again. Restoring it from the Trash keeps the link and deletes that skip while its
   slot is free; when the schedule has put another item there it comes back unlinked. System rewrites (registry guru
-  merges and removals, list rewrites, pub code renames) never count as a person's change. Slots filled by an item added by hand, or skipped, get no item. Runs per
+  merges and removals, list rewrites, pub code renames, restrictions moved with a brand fold or record move) never
+  count as a person's change; a person changing an item's content restrictions does. An item a person moved to another
+  date leaves its slot (off schedule) and the slot is filled again. An item with send stats is kept like an edited one
+  (never moved or deleted: its stats would go with it). Linked items are left out of **Needs linking**: when the usual
+  writer is no registry guru, link the editor to its guru in Publication Setup. Slots filled by an item added by hand, or skipped, get no item. Runs per
   publication are serialized (advisory lock). Audit: `pubsetup.publication.schedule_calendar_on` / `_off`, and one
   `calendar.schedule_feed.synced` per publication and run with the counts (created, moved, updated, removed,
   unlinked). Linked items fill their Planner slots like any item, show a **Scheduled** badge in the List and Calendar

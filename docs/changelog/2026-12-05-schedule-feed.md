@@ -18,7 +18,10 @@ schedule JSON.
   undone in the Planner, when a person removes a linked item, and daily (`editorial.schedule-feed`, only for
   publications with the switch on or live linked items). Items nobody has changed move to the new dates, get new
   values or are removed for good (hard delete; only while still untouched, so a person's edit at the same moment
-  wins). Registry guru merges, list rewrites and pub code renames are system writes and do not mark items touched. A database trigger marks an item touched when a person changes anything on
+  wins). Registry guru merges, list rewrites, pub code renames and restriction moves between brands are system writes
+  and do not mark items touched; a person's content restriction change does. An item a person moved to another date
+  leaves its slot, which is filled again; an item with send stats is never moved or deleted. Linked items are left
+  out of Needs linking (an unmatched usual writer is fixed on the Publication Setup editor). A database trigger marks an item touched when a person changes anything on
   it; touched items are never moved or removed: off the schedule they are unlinked and flagged "No longer on the
   schedule". A person removing a linked item records a skip (same trigger), so it is not recreated. Runs per
   publication are serialized with an advisory lock; the unique index stops doubles. Restoring a removed item from the

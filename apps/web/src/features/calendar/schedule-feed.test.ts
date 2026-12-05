@@ -13,6 +13,8 @@ const { deleteIssueRecord } = await import("./records");
 const { restoreFromTrash } = await import("./trash");
 const { repointPubCode } = await import("../ispy/setup-sync");
 const { mergeGuruInto } = await import("../ispy/merge");
+const { writeIssueRestrictions } = await import("./restrictions");
+const { repointIssueRestrictions } = await import("./restriction-moves");
 
 /**
  * "Add to Calendar" on a publishing schedule: its slots become calendar items linked to the schedule, kept in step
@@ -232,5 +234,63 @@ describe("schedule feed (Add to Calendar)", () => {
     expect(await restoreFromTrash(ids.org, ids.brand, "issue", first!.id, ids.user)).toEqual({ events: [], issues: [first!.id] });
     expect(await row()).toMatchObject({ deletedAt: null, schedulePublicationId: null, scheduleDate: null });
     expect((await linkedOf(pub)).find((i) => day(i.scheduleDate) === date)?.id).toBe(filler!.id);
+  });
+
+  it("a person moving a linked item to another date takes it off its slot, and the slot is filled again", async () => {
+    const pub = await newPub("MV", "Moved Weekly");
+    await setSchedule(pub, TUE);
+    await run(pub, "2027-03-01");
+    const [first, second] = await linkedOf(pub);
+    // Moved onto the next slot's date: two items would share 03-09 while 03-02 stays empty.
+    await tenantDb(ids.org).calendarIssue.updateMany({ where: { id: first!.id }, data: { mailDate: new Date("2027-03-09T00:00:00Z"), updatedById: ids.user } });
+    expect(await run(pub, "2027-03-01")).toMatchObject({ unlinked: 1, moved: 1 });
+    const movedRow = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: first!.id }, select: { mailDate: true, schedulePublicationId: true, offScheduleAt: true } });
+    expect(day(movedRow!.mailDate)).toBe("2027-03-09");
+    expect(movedRow!.schedulePublicationId).toBeNull();
+    expect(movedRow!.offScheduleAt).not.toBeNull();
+    // The one item left on the schedule fills 03-02; 03-09 has the person's item only.
+    expect((await linkedOf(pub)).map((i) => [i.id, day(i.scheduleDate), day(i.mailDate)])).toEqual([[second!.id, "2027-03-02", "2027-03-02"]]);
+  });
+
+  it("an item with send stats is never moved or deleted by the feed", async () => {
+    const pub = await newPub("ST", "Stats Weekly");
+    await setSchedule(pub, TUE);
+    await run(pub, "2027-03-01");
+    const [first] = await linkedOf(pub);
+    await tenantDb(ids.org).calendarSendStat.create({ data: { organizationId: ids.org, issueId: first!.id, delivered: 1000 } });
+    await setSchedule(pub, { ...TUE, days: [4] });
+    expect(await run(pub, "2027-03-01")).toMatchObject({ unlinked: 1 });
+    const kept = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: first!.id }, select: { mailDate: true, deletedAt: true, schedulePublicationId: true } });
+    expect(kept).toMatchObject({ deletedAt: null, schedulePublicationId: null });
+    expect(day(kept!.mailDate)).toBe("2027-03-02");
+    expect(await tenantDb(ids.org).calendarSendStat.count({ where: { issueId: first!.id } })).toBe(1);
+    await setSchedule(pub, { ...TUE, days: [4], addToCalendar: false });
+    await run(pub, "2027-03-01");
+    expect(await tenantDb(ids.org).calendarIssue.count({ where: { id: first!.id, deletedAt: null } })).toBe(1);
+  });
+
+  it("a person's content restriction change freezes a linked item; moving restrictions between brands does not", async () => {
+    const pub = await newPub("RX", "Restricted Weekly");
+    await setSchedule(pub, TUE);
+    await run(pub, "2027-03-01");
+    const [first] = await linkedOf(pub);
+    const t = tenantDb(ids.org);
+    const pro = (await t.calendarContentRestriction.create({ data: { organizationId: ids.org, brandId: ids.brand, name: `Pro ${suffix}` }, select: { id: true } })).id;
+    const touched = async () => (await t.calendarIssue.findFirst({ where: { id: first!.id }, select: { scheduleTouchedAt: true } }))!.scheduleTouchedAt;
+
+    // A system move (brand fold / record move) repoints the links: not a person's change.
+    await platformTx((tx) => tx.calendarIssueRestriction.create({ data: { organizationId: ids.org, issueId: first!.id, restrictionId: pro } }));
+    const other = await rawPrisma().brand.create({ data: { organizationId: ids.org, name: "Feed other", slug: `sf2-${suffix}`, niche: "finance" } });
+    await platformTx((tx) => repointIssueRestrictions(tx, [first!.id], other.id));
+    expect(await touched()).toBeNull();
+
+    // A person clears the restrictions (issue save, quick add and agent tools all write through this).
+    await withOrgContext(rawPrisma(), ids.org, (tx) => writeIssueRestrictions(tx, ids.org, first!.id, []));
+    expect(await touched()).not.toBeNull();
+    await setSchedule(pub, { ...TUE, days: [4] });
+    await run(pub, "2027-03-01");
+    const row = await t.calendarIssue.findFirst({ where: { id: first!.id }, select: { mailDate: true, deletedAt: true } });
+    expect(row!.deletedAt).toBeNull();
+    expect(day(row!.mailDate)).toBe("2027-03-02");
   });
 });

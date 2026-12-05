@@ -87,21 +87,32 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const on = Boolean(pub.active && !pub.deletedAt && hasSlots(schedule) && schedule.addToCalendar);
     const linked = await tx.calendarIssue.findMany({
       where: { organizationId, schedulePublicationId: pub.id, scheduleCategory: category, deletedAt: null, scheduleDate: { gte: from } },
-      select: { id: true, scheduleDate: true, scheduleTouchedAt: true, title: true, writer: true, guruId: true, publicationCode: true, issueType: true },
+      select: { id: true, mailDate: true, scheduleDate: true, scheduleTouchedAt: true, title: true, writer: true, guruId: true, publicationCode: true, issueType: true, stat: { select: { id: true } } },
       orderBy: { scheduleDate: "asc" },
     });
+    // An item with send stats is kept like a touched one: moving or deleting it would take its stats with it.
+    const kept = (i: (typeof linked)[number]) => Boolean(i.scheduleTouchedAt || i.stat);
     const unlink = async (id: string) => {
       const n = (await tx.calendarIssue.updateMany({ where: { id, deletedAt: null }, data: { schedulePublicationId: null, scheduleCategory: null, scheduleDate: null, offScheduleAt: now } })).count;
       counts.unlinked += n === 1 ? 1 : 0;
     };
-    // Only while still untouched: a person's edit made at the same moment wins, and the item is then kept.
+    // Only while still untouched and without send stats: a person's edit (or stats matched) at the same moment wins.
+    const free = { scheduleTouchedAt: null, deletedAt: null, stat: { is: null } } as const;
     const remove = async (id: string) => {
-      const n = (await tx.calendarIssue.deleteMany({ where: { id, scheduleTouchedAt: null, deletedAt: null } })).count;
+      const n = (await tx.calendarIssue.deleteMany({ where: { id, ...free } })).count;
       counts.removed += n === 1 ? 1 : 0;
     };
     if (!on || !schedule) {
-      for (const item of linked) await (item.scheduleTouchedAt ? unlink(item.id) : remove(item.id));
+      for (const item of linked) await (kept(item) ? unlink(item.id) : remove(item.id));
       continue;
+    }
+    // A person moved it to another date: it leaves its slot (off schedule), and the slot is filled again. Done before
+    // reading the hand-made items, so its new date counts as filled.
+    const moved = new Set<string>();
+    for (const item of linked) {
+      if (!item.scheduleTouchedAt || toDay(item.mailDate) === toDay(item.scheduleDate)) continue;
+      await unlink(item.id);
+      moved.add(item.id);
     }
 
     const [skips, byHand] = await Promise.all([
@@ -115,14 +126,14 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const filledByHand = new Set(byHand.map((i) => toDay(i.mailDate)).filter((d): d is string => Boolean(d)));
     const allSendDays = wantedDates({ schedule, today, skipped, filledByHand, touchedOnSlot: new Set() }).sendDays;
     const touchedOnSlot = new Set<string>();
-    for (const item of linked.filter((i) => i.scheduleTouchedAt)) {
+    for (const item of linked.filter((i) => kept(i) && !moved.has(i.id))) {
       const day = toDay(item.scheduleDate)!;
       if (allSendDays.has(day) && !skipped.has(day)) touchedOnSlot.add(day);
       else await unlink(item.id);
     }
     const { wanted } = wantedDates({ schedule, today, skipped, filledByHand, touchedOnSlot });
     const wantedSet = new Set(wanted);
-    const untouched = linked.filter((i) => !i.scheduleTouchedAt);
+    const untouched = linked.filter((i) => !kept(i));
     const values = { title: feedTitle(pub.name, category), writer: writer.guruId ? null : writer.writer, guruId: writer.guruId, publicationCode: pub.code, issueType: category };
     const differs = (i: (typeof linked)[number]) =>
       i.title !== values.title || i.writer !== values.writer || i.guruId !== values.guruId || i.publicationCode !== values.publicationCode || i.issueType !== values.issueType;
@@ -130,7 +141,7 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const staying = untouched.filter((i) => wantedSet.has(toDay(i.scheduleDate)!));
     for (const item of staying) {
       if (!differs(item)) continue;
-      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, scheduleTouchedAt: null, deletedAt: null }, data: { ...values, updatedById: actorId } })).count;
+      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, ...free }, data: { ...values, updatedById: actorId } })).count;
       counts.updated += n === 1 ? 1 : 0;
     }
     const held = new Set(staying.map((i) => toDay(i.scheduleDate)!));
@@ -141,7 +152,7 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     const freed: string[] = [];
     for (const [i, item] of movers.slice(0, targets.length).entries()) {
       const date = new Date(`${targets[i]}T00:00:00Z`);
-      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, scheduleTouchedAt: null, deletedAt: null }, data: { ...values, mailDate: date, scheduleDate: date, updatedById: actorId } })).count;
+      const n = (await tx.calendarIssue.updateMany({ where: { id: item.id, ...free }, data: { ...values, mailDate: date, scheduleDate: date, updatedById: actorId } })).count;
       if (n === 1) counts.moved += 1;
       else freed.push(targets[i]!); // a person edited it meanwhile: it stays, and its target gets a new item
     }

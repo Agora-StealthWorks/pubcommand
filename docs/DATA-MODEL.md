@@ -527,7 +527,11 @@ Code: `apps/web/src/features/ispy/setup-sync.ts`.
   slot is free deletes that skip and keeps the link, otherwise it comes back unlinked. Items the feed removes are
   hard-deleted (only untouched ones, checked in the same statement, so a person's edit at the same moment wins). When
   a publication is deleted, ON DELETE SET NULL clears the key and the trigger clears the category and date with it.
-  Linked items fill their slots like any item, so nothing shows twice.
+  A person's content restriction change (`writeIssueRestrictions`, same transaction) sets `schedule_touched_at` too;
+  restriction moves between brands (`restriction-moves.ts`) do not. A touched item whose `mail_date` is no longer its
+  `schedule_date` (a person moved it) is unlinked and its slot refilled. An item with a `calendar_send_stats` row is
+  treated as touched (the stats cascade with the item). Linked items fill their slots like any item, so nothing shows
+  twice, and are left out of Needs linking (an unmatched usual writer is fixed on the Publication Setup editor).
 
 ## Calendar promos link Publication Setup by id
 

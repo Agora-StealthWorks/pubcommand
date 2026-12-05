@@ -23,10 +23,13 @@ yet when this was cut).
   themselves system writes (`features/calendar/system-write.ts`); Planner skip logic moved to
   `features/calendar/schedule-skips.ts` (testable).
 
+- After #184 (content restrictions) merged: `writeIssueRestrictions` marks a linked item touched in the same
+  transaction; restriction moves do not. Second QA round: a person-moved item leaves its slot; items with send stats
+  are kept; linked items left out of Needs linking.
+
 ## Open
 
-- Content restrictions (#184, not on `main` when this shipped): once merged, a restriction save that changes a
-  linked item must set `schedule_touched_at` on it (or go through the trigger as a person's write).
+- Nothing known.
 
 ## Lesson
 
