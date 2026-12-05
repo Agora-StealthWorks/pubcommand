@@ -391,6 +391,34 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
+- **Add to Calendar (schedule feed):** each schedule (each category of each publication) has an **Add to Calendar**
+  switch, off by default (`addToCalendar` in the schedule JSON). On, its slots become real calendar items
+  (`calendar_issues`, status Planned, the schedule's type, the usual writer linked as its registry guru (the name is
+  kept only when the writer is no guru), title "<Publication> — <Category>")
+  linked to the slot (`schedule_publication_id`, `schedule_category`, `schedule_date`; one live item per slot), up to
+  the plan-ahead weeks; for Indefinite only the next one, and the next once its date has passed or it was removed.
+  `features/calendar/schedule-feed.ts` (`syncScheduleFeed`) runs on every schedule save, when a skip is added or
+  undone, when a person removes a linked item, and every day (job `editorial.schedule-feed`, 04:23, only for
+  publications with Add to Calendar on or live linked items; one publication or organization failing is logged and
+  the rest still run). From today on, items nobody has changed move to the new dates, take new values (title, writer,
+  code) or are removed for good (a hard delete: they never were a person's; the synced Outlook/Google event goes
+  too); items a person changed
+  (`schedule_touched_at`, set by a database trigger) are never moved or removed: off the schedule they are unlinked
+  and shown as **No longer on the schedule** (`off_schedule_at`). Removing a linked item records a skip (same
+  trigger), so it is not created again. Restoring it from the Trash keeps the link and deletes that skip while its
+  slot is free; when the schedule has put another item there it comes back unlinked. System rewrites (registry guru
+  merges and removals, list rewrites, pub code renames, restrictions moved with a brand fold or record move) never
+  count as a person's change; a person changing an item's content restrictions does. An item a person moved to another
+  date leaves its slot (off schedule) and the slot is filled again. An item with send stats is kept like an edited one
+  (never moved or deleted: its stats would go with it). Linked items are left out of **Needs linking**: when the usual
+  writer is no registry guru, link the editor to its guru in Publication Setup. Slots filled by an item added by hand, or skipped, get no item. Runs per
+  publication are serialized (advisory lock). Audit: `pubsetup.publication.schedule_calendar_on` / `_off`, and one
+  `calendar.schedule_feed.synced` per publication and run with the counts (created, moved, updated, removed,
+  unlinked). Linked items fill their Planner slots like any item, show a **Scheduled** badge in the List and Calendar
+  views (**Off schedule** once unlinked) and **From the schedule** on the item page, and
+  sync to Outlook/Google as individual events through the item sync (a move updates the same event; a removal
+  deletes it). There is no recurring series (RRULE): skips, holiday moves and edited items make per-item events the
+  exact picture.
 - **Skips:** "Skip this date" in the popup skips in one click: it writes `editorial_schedule_skips` (publication,
   type (`category`, default `issue`), date, who; unique per publication, type and date) and the slot shows Skipped with Undo (deletes the row) and **Add reason** (an optional reason typed on the
   skipped cell). Skipping a date that is already skipped (a double click, two people) counts as done. Audit:

@@ -10,6 +10,7 @@ import { SyncButton } from "@/features/calendar/sync/sync-button";
 import { fmtDay, isMonth, monthGrid, monthLabel, shiftMonth, todayIn } from "../../../../../../../../../modules/editorial/dates";
 import { itemCategoryLabel } from "../../../../../../../../../modules/editorial/categories";
 import { contrastInk, STAGE_COLORS, stageOn, weekSegments, type WeekSegment } from "../../../../../../../../../modules/editorial/stages";
+import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 
 type Query = { month?: string; channel?: string; pub?: string; show?: string; marketing?: string };
 
@@ -220,6 +221,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
                           {i.issueType === "issue" ? null : <span className="text-muted">{itemCategoryLabel(i.issueType)} · </span>}
                           {i.title}
                         </span>
+                        <ScheduleBadge issue={i} />
                         <PostStatsChip stats={i.post} />
                       </Link>
                     </li>

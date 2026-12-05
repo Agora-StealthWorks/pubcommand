@@ -42,7 +42,8 @@ The publishing schedule says how often the publication sends. The Calendar's **P
 2. Under **How often**, pick **Every day** (weekends included), **Daily on weekdays**, **Weekly** (then click the days), **Every other week** (click the days and pick the **First week starting**; empty means this week), **Monthly** (for example "the 2nd Wednesday" or "day 15") or **Custom** (type the dates).
 3. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
 4. Set the **Send time**, how many weeks to **Plan this far ahead** (or tick **Indefinite (always the next one)** to always have just the next one waiting), and the **Usual writer** (they are filled in when someone plans an issue).
-5. Check **Next issues** on the right, then click **Save schedule**.
+5. Tick **Add to Calendar** if you want each one added to the Calendar as a planned item (it follows the schedule until someone edits it).
+6. Check **Next issues** on the right, then click **Save schedule**.
    *You'll see:* the schedule on the publication's page, and its open slots in Calendar → Planner.
 
 Tip: the schedule page has three parts: **Issue**, **Update** and **Livestream**. Set an Update or Livestream schedule if the publication also sends updates or holds livestreams on set days; each part saves on its own, and the frequency websites show comes from the Issue part.

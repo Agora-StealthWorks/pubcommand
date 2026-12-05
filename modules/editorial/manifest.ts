@@ -41,6 +41,8 @@ export const manifest = defineModule({
     { name: "editorial.brain-catchup", description: "Teach the brand Brain about issues and events saved elsewhere" },
     { name: "editorial.ticker-prices", description: "Prices for tickers mentioned in editorial (finance brands)" },
     { name: "editorial.calendar-sync", description: "Push Calendar changes to connected Microsoft 365 and Google calendars" },
+    { name: "editorial.schedule-feed", description: "Put publishing schedule slots on the Calendar (Add to Calendar) up to each plan-ahead horizon" },
+    { name: "editorial.draft-analysis", description: "Promo projects: run waiting draft analyses and retry interrupted ones" },
   ],
   settingsSchema: {
     type: "object",

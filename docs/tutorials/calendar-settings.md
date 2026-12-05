@@ -61,13 +61,15 @@ A publishing schedule says how often a publication sends: for example every week
 4. Under **How often**, pick **Every day** (all seven days, weekends included), **Daily on weekdays**, **Weekly** (then pick the days), **Every other week** (pick the days and the **First week starting**; left empty, it starts this week), **Monthly** (a weekday such as "the 2nd Wednesday", or a day such as "day 15") or **Custom** (type the dates).
 5. Under **On a market holiday**, pick **Skip market holidays**, **Move to the next business day** or **Publish anyway**.
 6. Fill in the **Send time**, **Plan this far ahead** (a number of weeks, or tick **Indefinite (always the next one)**), the **Usual writer** (in the Issue part) and, if you like, when it **Starts / ends**. **Next issues** shows the next few send days as you go.
-7. Click **Save schedule**. **Cancel** closes the editor without saving. Each part saves on its own: saving the Update schedule leaves the Issue and Livestream ones as they are.
+7. Want these on the Calendar right away? Tick **Add to Calendar**. Each one is then added to the Calendar (and to synced Outlook or Google calendars) as a planned item, up to the plan-ahead weeks, or just the next one when Indefinite.
+8. Click **Save schedule**. **Cancel** closes the editor without saving. Each part saves on its own: saving the Update schedule leaves the Issue and Livestream ones as they are.
 
 **Tips**
 - The schedule is the same one you see in **Publication Setup**: change it in either place and both show the change.
 - A publication that only sends when there is news (for example trade alerts) can stay on **No schedule**. The planner then shows no empty boxes for it.
 - From the **Planner**, click a publication's name to jump straight to its schedule here.
 - **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
+- With **Add to Calendar** on, changing the schedule moves the items nobody has edited yet to the new days. Items someone edited stay where they are; if their day is no longer on the schedule they show **No longer on the schedule**. Untick **Add to Calendar** to take the unedited ones off the Calendar.
 - **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears. It looks up to 400 days ahead for that next one.
 
 ## Set the content restrictions (like Unlimited and Pro)
@@ -89,6 +91,9 @@ A content restriction says who a calendar item's content is for. Every brand sta
 | What happens to projects when I rename a stage? | They stay in it and show the new name everywhere. |
 | Can a brand mix its own stages with the default ones? | No. A brand uses its own list or the organization's list, never both. |
 | Why can't I set a schedule for the Organization default? | Each publication has its own schedule. Pick the brand the publication belongs to. |
+| I removed an item the schedule added. Will it come back? | No. Removing it skips that date. Undo the skip in the Planner to bring it back. |
+| I restored it from the Trash. Is it still on the schedule? | Yes, if the schedule has not put another item on that date. If it has, yours comes back as a separate item. |
+| How do I spot items the schedule added? | They show a **Scheduled** badge in the List and Calendar views. **Off schedule** means it was kept because someone edited it, but its date is no longer on the schedule. |
 | How do I stop a publication's updates or livestreams? | Open that part, pick **No schedule** and save. The Issue schedule stays. |
 | Which schedule sets the publication's frequency? | The Issue schedule. Update and Livestream schedules only add boxes in the Planner. |
 | A publication is missing from Publishing schedules | Only the brand's live publications show. Add or restore it in **Publication Setup**. |
