@@ -84,7 +84,7 @@ describe("this week strip", () => {
     // Two events (one runs three days, counted once) and three issues in Mon–Fri.
     expect(strip.total).toBe(5);
     expect(weekStrip(events, "2026-11-20", 0).days[0]!.issues).toEqual([]);
-    expect(dayListHref("2026-11-17")).toBe("/editorial?f=1&from=2026-11-17&to=2026-11-17");
+    expect(dayListHref("2026-11-17")).toBe("/editorial?f=1&from=2026-11-17&to=2026-11-17&itype=live");
   });
 
   it("moves by whole weeks and names them", () => {

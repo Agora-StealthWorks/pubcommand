@@ -7,7 +7,7 @@ import { emptySchedule, type PublishingSchedule } from "../../../../../modules/e
 // Outside a request: work scheduled for after the response is dropped.
 vi.mock("next/server", () => ({ after: () => undefined }));
 
-const { syncScheduleFeed, feedTitle } = await import("./schedule-feed");
+const { syncScheduleFeed, syncScheduleFeedForAll, feedTitle } = await import("./schedule-feed");
 const { addScheduleSkip, removeScheduleSkip } = await import("./schedule-skips");
 const { deleteIssueRecord } = await import("./records");
 const { restoreFromTrash } = await import("./trash");
@@ -37,6 +37,8 @@ describe("schedule feed (every schedule is on the Calendar)", () => {
     execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
     const db = rawPrisma();
     const plan = await db.plan.create({ data: { key: `sf-${suffix}`, name: "Feed test", seatLimit: 5, monthlyPriceCents: 0 } });
+    // The feed runs only for organizations with the Calendar app.
+    await db.planModule.create({ data: { planId: plan.id, moduleId: "editorial" } });
     const org = await db.organization.create({ data: { name: `Feed ${suffix}`, slug: `sf-${suffix}`, planId: plan.id, seatLimit: 5 } });
     const brand = await db.brand.create({ data: { organizationId: org.id, name: "Feed", slug: `sf-${suffix}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `sf-${suffix}@example.com`, name: "Feed staff" } });
@@ -145,6 +147,47 @@ describe("schedule feed (every schedule is on the Calendar)", () => {
     ]);
     await run(pub, "2027-03-02");
     expect((await linkedOf(pub)).map((i) => day(i.scheduleDate)).slice(-1)).toEqual(["2027-03-15"]);
+  });
+
+  it("fixed 12 weeks → Indefinite: an edited item on a send day past the shorter window stays linked", async () => {
+    const pub = await newPub("TW", "Twelve Weeks");
+    await setSchedule(pub, { ...TUE, aheadWeeks: 12 });
+    await run(pub, "2027-03-01");
+    expect(await linkedOf(pub)).toHaveLength(12);
+    const far = (await linkedOf(pub)).find((i) => day(i.scheduleDate) === "2027-05-04")!;
+    await tenantDb(ids.org).calendarIssue.updateMany({ where: { id: far.id }, data: { title: "May deep dive", updatedById: ids.user } });
+    // Indefinite weekly keeps 6 weeks ahead (to 2027-04-11): the untouched items past it go, the edited one stays.
+    await setSchedule(pub, { ...TUE, aheadWeeks: null });
+    await run(pub, "2027-03-01");
+    const row = await tenantDb(ids.org).calendarIssue.findFirst({ where: { id: far.id }, select: { schedulePublicationId: true, offScheduleAt: true, deletedAt: true } });
+    expect(row).toMatchObject({ schedulePublicationId: pub, offScheduleAt: null, deletedAt: null });
+    expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09", "2027-03-16", "2027-03-23", "2027-03-30", "2027-04-06", "2027-05-04"]);
+  });
+
+  it("the daily run keeps going when one organization fails, skips organizations without the Calendar, and a second run creates nothing", async () => {
+    const db = rawPrisma();
+    const bare = await db.plan.create({ data: { key: `sf-bare-${suffix}`, name: "Feed test (no Calendar)", seatLimit: 5, monthlyPriceCents: 0 } });
+    const failing = await db.organization.create({ data: { name: `Feed failing ${suffix}`, slug: `sf-fail-${suffix}`, planId: ids.plan, seatLimit: 5 } });
+    const noCalendar = await db.organization.create({ data: { name: `Feed bare ${suffix}`, slug: `sf-bare-${suffix}`, planId: bare.id, seatLimit: 5 } });
+    try {
+      const pub = await newPub("AL", "All Orgs Weekly");
+      await setSchedule(pub, TUE);
+      const seen: string[] = [];
+      const sync: typeof syncScheduleFeed = (organizationId, options) => {
+        seen.push(organizationId);
+        if (organizationId === failing.id) throw new Error("boom");
+        return syncScheduleFeed(organizationId, { ...options, publicationIds: [pub] });
+      };
+      const organizationIds = [failing.id, noCalendar.id, ids.org];
+      const first = await syncScheduleFeedForAll({ today: "2027-03-01", organizationIds, sync });
+      expect(first).toMatchObject({ organizations: 2, failed: 1, created: 2 });
+      expect(seen.sort()).toEqual([failing.id, ids.org].sort());
+      expect((await linkedOf(pub)).map((i) => day(i.scheduleDate))).toEqual(["2027-03-02", "2027-03-09"]);
+      expect(await syncScheduleFeedForAll({ today: "2027-03-01", organizationIds, sync })).toMatchObject({ created: 0, moved: 0, removed: 0 });
+    } finally {
+      await db.organization.deleteMany({ where: { id: { in: [failing.id, noCalendar.id] } } });
+      await db.plan.deleteMany({ where: { id: bare.id } });
+    }
   });
 
   it("the usual writer becomes the registry guru (no copied name); registry merges and code renames are not a person's edit", async () => {

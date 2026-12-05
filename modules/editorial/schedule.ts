@@ -462,7 +462,7 @@ function addMonths(day: string, months: number): string {
 export function horizonEnd(s: Pick<PublishingSchedule, "aheadWeeks" | "kind">, today: string): string {
   if (s.aheadWeeks !== null) return addDays(today, s.aheadWeeks * 7 - 1);
   const w = ROLLING_WINDOW[s.kind];
-  return w.months ? addMonths(today, w.months) : addDays(today, (w.days ?? 14) - 1);
+  return w.months ? addDays(addMonths(today, w.months), -1) : addDays(today, (w.days ?? 14) - 1);
 }
 
 /** "4 weeks", "1 week", "Indefinite (keeps going, always 2 weeks ahead)". */

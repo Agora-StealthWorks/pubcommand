@@ -112,7 +112,7 @@ export function WeekStrip({
                   })}
                   {more > 0 ? (
                     <li>
-                      <Link prefetch={false} href={dayListHref(day.date)} className="inline-flex min-h-9 items-center text-sm font-semibold text-accent hover:underline">
+                      <Link prefetch={false} href={dayListHref(day.date)} className="inline-flex min-h-11 items-center text-sm font-semibold text-accent hover:underline">
                         +{more} more
                       </Link>
                     </li>

@@ -6,6 +6,7 @@ import { TabLink } from "@/components/tab-link";
 import { buildSiteUrl, can } from "@pubcommand/core";
 import { canManagePublications } from "@/features/pubsetup/module";
 import { calendarSettingsContext } from "@/features/promo-projects/settings-context";
+import { canCalendarSetup } from "@/features/promo-projects/calendar-access";
 
 const PUBLICATIONS_TAB = { href: "/settings/publication-setup", label: "Publications" };
 const CALENDAR_TAB = { href: "/settings/calendar", label: "Calendar" };
@@ -39,7 +40,8 @@ export default async function SettingsLayout({
   const canSettings = can(ctx.subject, "settings.manage", scope);
   const canPublications = ctx.subject.entitledModuleIds.includes("pubsetup") && canManagePublications(ctx.subject, scope);
   // Calendar settings (stages, copy platform email): the same rule as the page and its actions.
-  const canCalendar = Boolean(await calendarSettingsContext(slug));
+  // Calendar writers and readers also see it for the Calendar setup tabs (the old Calendar Setup tab's access).
+  const canCalendar = Boolean(await calendarSettingsContext(slug)) || (Boolean(ctx.brand) && canCalendarSetup(ctx.subject, scope));
   // Publications sits right after Brands, Calendar after Apps. People who can only manage publications (or the
   // Calendar settings) see just that tab.
   const tabs = [

@@ -336,7 +336,7 @@ export function ScheduleEditor({
           <section className="rounded-lg border border-line p-3" aria-live="polite">
             <h3 className="text-sm font-semibold">Next {ITEM_CATEGORY_PLURALS[category].toLowerCase()}</h3>
             {kind === "none" ? (
-              <p className="mt-1 text-sm text-muted">{isIssue ? "No schedule" : "Not scheduled"}: the planner shows no open {noun} slots for {name}.</p>
+              <p className="mt-1 text-sm text-muted">{isIssue ? "No schedule" : "Not scheduled"}: the Editorial Calendar shows no open {noun} slots for {name}.</p>
             ) : preview.error ? (
               <p className="mt-1 text-sm text-[#b42318]">{preview.error}</p>
             ) : preview.days.length ? (

@@ -15,7 +15,7 @@ import type { IssueSendStats } from "../../../../../../../../modules/editorial/s
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
-import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel } from "../../../../../../../../modules/editorial/categories";
+import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel, LIVE_FILTER } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 import { ScheduleBadge } from "@/features/calendar/schedule-badge";
@@ -67,7 +67,7 @@ export default async function RunningListPage({ params, searchParams }: { params
     publication: query.pub || undefined,
     stage: query.stage || undefined,
     type: query.type || undefined,
-    itemType: isItemType(query.itype) ? query.itype : undefined,
+    itemType: isItemType(query.itype) || query.itype === LIVE_FILTER ? query.itype : undefined,
     hideRecurring: query.recurring === "hide",
     from: from ?? undefined,
     to: to ?? undefined,
@@ -122,7 +122,7 @@ export default async function RunningListPage({ params, searchParams }: { params
               {activePubs.length === 0 ? <option value="">No publications yet</option> : null}
               {activePubs.map((p) => (
                 <option key={p.id} value={p.code}>
-                  {p.code} (promo launch)
+                  {p.code} · {p.name}
                 </option>
               ))}
             </select>
@@ -148,8 +148,9 @@ export default async function RunningListPage({ params, searchParams }: { params
             <option value="event">Events only</option>
             <option value="issue">Issues only</option>
           </select>
-          <select name="itype" defaultValue={isItemType(query.itype) ? query.itype : ""} aria-label="Issue type" className="pc-control">
+          <select name="itype" defaultValue={isItemType(query.itype) || query.itype === LIVE_FILTER ? query.itype : ""} aria-label="Issue type" className="pc-control">
             <option value="">All types</option>
+            <option value={LIVE_FILTER}>Live events only</option>
             {ITEM_TYPES.map((c) => (
               <option key={c} value={c}>
                 {ITEM_TYPE_PLURALS[c]} only
@@ -311,7 +312,7 @@ export default async function RunningListPage({ params, searchParams }: { params
         })}
         {items.length === 0 ? (
           <li className="rounded-xl border border-line bg-white px-4 py-8 text-center text-sm text-muted">
-            {publications.length === 0 ? "Start in Settings → Publication Setup: add your publications, then add events and issues." : "Nothing matches these filters."}
+            {publications.length === 0 ? "Start in Settings → Publication Setup: add your publications, then add events here and plan issues in the Editorial Calendar." : "Nothing matches these filters."}
           </li>
         ) : null}
       </ul>

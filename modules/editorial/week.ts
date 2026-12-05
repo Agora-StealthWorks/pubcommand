@@ -34,9 +34,9 @@ export type WeekDay<T, I = never> = { name: string; date: string; label: string;
 /** A day's card shows this many items; the rest are "+N more", a link to the List for that day. */
 export const WEEK_DAY_LIMIT = 6;
 
-/** "/editorial?f=1&from=…&to=…": the List showing every item of one day. */
+/** "/editorial?f=1&from=…&to=…&itype=live": the List showing the live items of one day (what the strip shows). */
 export function dayListHref(date: string): string {
-  return `/editorial?${new URLSearchParams({ f: "1", from: date, to: date }).toString()}`;
+  return `/editorial?${new URLSearchParams({ f: "1", from: date, to: date, itype: "live" }).toString()}`;
 }
 
 /**

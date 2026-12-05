@@ -194,7 +194,8 @@ date. Issues and updates are editorial: they are not in the strip (see Upcoming 
 Calendar). It ignores the list filters; today's column is highlighted. Event cards are colored by event type
 (`eventTypeColor()`); item cards show the publication code chip in its color, the type label and the **Scheduled**
 badge for schedule-linked items, and link to the item. A day shows up to `WEEK_DAY_LIMIT` (6) items, then "+N more",
-a link to the List filtered to that day (`dayListHref`). The header counts every item in the week ("N items").
+a link to the List filtered to that day's live items (`dayListHref`: `itype=live`, the List's **Live events only**
+type filter: events, livestreams and promo launches, `LIVE_FILTER` in `filterFeed`). The header counts every item in the week ("N items").
 Below it: quick add (**Event** or **Promo Launch** only; issues, updates and livestreams are planned in the
 Editorial Calendar, and the action refuses them), filters (search, events/issues, channel, event type, publication, stage, "Upcoming / active only", "Hide recurring events") and the list rows with publication and stage pills.
 
@@ -272,12 +273,16 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   (`calendar.restriction.created|renamed|reordered|removed|restored`, target `calendar_content_restriction`). Code:
   `features/promo-projects/restriction-settings-actions.ts`.
 - **Calendar setup** (Settings → Calendar sub-tabs, `?section=`; moved from the old Calendar **Setup** tab):
-  **Schedules and stages** (the sections above, the default), **Publications and channels** (`publications`: the
-  brand's publications, managed in Publication Setup, and its channels and rooms), **Needs linking** (`links`, shown
-  with its count while anything needs linking), **Field options** (`options`), **Emails** (`emails`, CUB Collector
-  only) and **Trash** (`trash`). They open for the same people as the rest of Settings → Calendar
-  (`canCalendarSettings`) who can also open the Calendar, work on the brand the person is in (not the **Settings
-  for** picker), and changes still need `editorial.write` (the actions check it). `/editorial/setup?tab=…` redirects to
+  **General** (the sections above, the default; `canCalendarSettings`), **Publications and channels** (`publications`:
+  the brand's publications, managed in Publication Setup, and its channels and rooms), **Needs linking** (`links`,
+  shown with its count while anything needs linking), **Dropdown choices** (`options`), **CUB emails** (`emails`, CUB
+  Collector only) and **Trash** (`trash`). The sub-tabs are one scrollable row and keep `?brand=`. The setup tabs keep
+  the old Setup tab's access: anyone with `editorial.read` for the brand they are in (`calendarPage`, brand-scoped
+  members included) sees them, and changes still need `editorial.write` (the actions check it). People without
+  Calendar settings see only those tabs; the Settings layout shows its **Calendar** tab to Calendar readers, and the
+  sidebar's **Settings** link opens `/settings/calendar` for Calendar writers who have no other Settings page
+  (`canCalendarSetup` in `features/promo-projects/calendar-access.ts`). They work on the brand the person is in (not
+  the **Settings for** picker), which the page header says. `/editorial/setup?tab=…` redirects to
   the matching section (`features/calendar/setup-sections.ts` `setupRedirect`); the publication logo route stays at
   `/editorial/setup/logo/<id>`. Code: `features/calendar/setup-section.tsx`.
 - **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
@@ -356,9 +361,9 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
 
 ## Upcoming editorial (`/editorial/upcoming`)
 
-A plain list of the editorial items (issues, updates and livestreams, scheduled or not) from today on, grouped by day
+A plain list of the editorial items (issues, updates and livestreams, scheduled or not) for the next 6 months (`loadUpcomingIssues`: issues only, no events or stats), grouped by day
 (`modules/editorial/upcoming.ts`). Each row: publication code chip, type label (not for a plain issue), title (opens
-the item), writer and the **Scheduled** badge. Filters: the **All brands** switch, a brand picker when All brands is
+the item), status pill, writer and the **Scheduled** badge. Filters: the **All brands** switch, a brand picker when All brands is
 on, and **Type** (`itype`). Promo launches are left out (they are sales sends, on the List). The List itself is
 unchanged apart from its strip and quick add: it still lists events and every item type, with its filters.
 
@@ -420,7 +425,7 @@ schedule feed, below), which fills it.
 - **Matching:** slots are per type: an Issue slot is filled only by an issue of type Issue, an Update slot only by an
   update, a Livestream slot only by a livestream. A day's items of one type for a publication (same publication code,
   mail date and type, not deleted) fill that day's slots of that type in order; issues beyond the slots show as extra entries (a regular issue and a bonus both show). Status:
-  Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned. Past open slots
+  Sent → published, Scheduled → ready, any other status → assigned; a slot with no issue is unplanned, and so is an item the schedule feed put there that nobody touched yet (`schedule_publication_id` set, `schedule_touched_at` null: `fromScheduleUntouched`, `slotStatusOf`), shown as a dashed **Unplanned** card and counted as open. Past open slots
   show "Not planned"; open slots past the publication's plan-ahead window show "Open · later". Issues of publications
   with no schedule still show.
 - **Schedule feed (every schedule is on the Calendar):** there is no switch. Every schedule with slots (each

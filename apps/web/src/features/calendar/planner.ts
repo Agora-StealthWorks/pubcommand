@@ -37,7 +37,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       // A Promo Launch fills no schedule slot (categories.ts).
       where: { brandId, deletedAt: null, issueType: { not: "promo_launch" }, mailDate: { gte: from, lte: to } },
       orderBy: [{ mailDate: "asc" }, { createdAt: "asc" }],
-      select: { id: true, publicationCode: true, mailDate: true, title: true, status: true, issueType: true, writer: true, guruId: true, subjectLines: true },
+      select: { id: true, publicationCode: true, mailDate: true, title: true, status: true, issueType: true, writer: true, guruId: true, subjectLines: true, schedulePublicationId: true, scheduleTouchedAt: true },
       take: 3000,
     }),
     db.editorialScheduleSkip.findMany({
@@ -81,6 +81,8 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       category: itemCategoryOf(i.issueType),
       writer: (i.guruId ? gurus.get(i.guruId) : null) ?? i.writer,
       subject: i.subjectLines[0] ?? null,
+      // The schedule put it there and nobody has changed it yet: the slot still needs planning.
+      fromScheduleUntouched: Boolean(i.schedulePublicationId && !i.scheduleTouchedAt),
     })),
     skips: skips.map((s) => ({ id: s.id, publicationId: s.calendarPublicationId, category: itemCategoryOf(s.category), date: toDay(s.skipDate)!, reason: s.reason })),
     events: events.filter((e) => e.eventDate).map((e) => ({ id: e.id, name: e.name, eventType: e.eventType, date: toDay(e.eventDate)!, startTime: e.startTime })),

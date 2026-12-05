@@ -20,9 +20,9 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 ## Find your way around
 
-*You'll see these views:* **List**, **Calendar**, **Timeline**, **Upcoming editorial**, **Editorial Calendar**, **Promo projects**, **Analytics**, **What's Working** and **Tickers**. (Analytics and What's Working show only if you can open **Reporting**.) The Calendar's setup (publications, channels, field options, trash) is in **Settings** → **Calendar**.
+*You'll see these views:* **List**, **Calendar**, **Timeline**, **Upcoming editorial**, **Editorial Calendar**, **Promo projects**, **Analytics**, **What's Working** and **Tickers**. (Analytics and What's Working show only if you can open **Reporting**.) The Calendar's setup (publications, channels, dropdown choices, trash) is in **Settings** → **Calendar**.
 
-The List view starts with **This week** ("Upcoming / Active Events"), Monday to Friday: the live events only, meaning events (sales events, promo launches), **Livestream** items and **Promo Launch** items. Issues and updates are not in it: see them in **Upcoming editorial** and the **Editorial Calendar**. A busy day shows the first few and **+N more**, which opens the List for that day. Use **‹** and **›** to move a week.
+The List view starts with **This week** ("Upcoming / Active Events"), Monday to Friday: the live events only, meaning events (sales events, promo launches), **Livestream** items and **Promo Launch** items. Issues and updates are not in it: see them in **Upcoming editorial** and the **Editorial Calendar**. A busy day shows the first few and **+N more**, which opens the List for that day showing the same live events (the **Live events only** type filter). Use **‹** and **›** to move a week.
 
 **See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
@@ -41,8 +41,8 @@ The List view starts with **This week** ("Upcoming / Active Events"), Monday to 
 ## See what's coming up (Upcoming editorial)
 
 1. Open **Calendar**, then **Upcoming editorial**.
-   *You'll see:* every issue, update and livestream from today on, grouped by day: the publication code, the type, the title, the writer and a **Scheduled** badge on the ones the schedule added.
-2. Use **Type** to see only issues, updates or livestreams, and **All brands** (then pick a brand) to see other brands.
+   *You'll see:* every issue, update and livestream for the next 6 months, grouped by day: the publication code, the type, the title, its status (like Planned or Ready), the writer and a **Scheduled** badge on the ones the schedule added.
+2. Use **Type** to see only issues, updates or livestreams, and **All brands** (then pick a brand) to see other brands, then click **Filter**.
 3. Click a title to open it.
 
 ## Issues, updates, livestreams and promo launches
@@ -118,7 +118,8 @@ The **Editorial Calendar** (it used to be called the Planner) shows every issue 
 1. Open **Calendar**, then the **Editorial Calendar** tab.
    *You'll see:* one table per week, a row per publication, and a box for each issue it is due to send.
    - **Unplanned** (dashed box): nobody has planned it yet.
-   - **Assigned** (blue), **Ready** (green), **Published** (grey): an issue already exists for that day.
+   - **Assigned** (blue), **Ready** (green), **Published** (grey): an issue already exists for that day and someone has worked on it.
+   - A dashed box with **Unplanned**: the schedule put the item on the Calendar, but nobody has given it a topic or writer yet. It still needs planning, so it counts under **Unplanned**.
    - **Skipped – holiday**: the market is closed and the schedule skips holidays.
    - **Live events** (small green row at the top): editorial events and paid fulfillment on those days.
 2. Click **+ Plan** in an open box.
@@ -142,7 +143,7 @@ The **Editorial Calendar** (it used to be called the Planner) shows every issue 
 - Tick **Only unplanned** to see just what still needs planning.
 - The **unplanned** count is always at the top. Click **Summary** to see the other counts (assigned, ready, published, skipped).
 - Admins (and people with Calendar settings) can click a publication's name to change its publishing schedule. It opens **Settings → Calendar → Publishing schedules** with that publication ready to edit.
-- No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Calendar → Publishing schedules**: the link is in the note under the planner.
+- No boxes for a publication? It has no publishing schedule yet. An admin sets one in **Settings → Calendar → Publishing schedules**: the link is in the note under the Editorial Calendar.
 
 ## Plan promos with Promo projects
 
@@ -267,7 +268,7 @@ Google or Apple Calendar".
 | I don't see Analytics or What's Working | They use Reporting's data. Ask an admin for access to **Reporting**. They show for finance and health brands only; the brand type is set in organization **Settings → Brands**. |
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
 | Where did the Send stats tab go? | It is the **Sends** table at the bottom of **Analytics** now. Old links open Analytics with the same dates. |
-| Where did the Setup tab go? | It moved to **Settings** → **Calendar** (Publications and channels, Needs linking, Field options, Trash). Old links open the right tab there. |
+| Where did the Setup tab go? | It moved to **Settings** → **Calendar** (Publications and channels, Needs linking, Dropdown choices, CUB emails, Trash). Anyone who can use the Calendar can open those tabs. Old links open the right tab there. |
 | Where did **+ Issue** go? | Issues, updates and livestreams are planned in the **Editorial Calendar** now. Publishing schedules add them for you. |
 | My issues are not in "Upcoming / Active Events" | That strip shows live events only. See issues and updates in **Upcoming editorial** or the **Editorial Calendar**. |
 | Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |

@@ -28,6 +28,8 @@ describe("publication tools and the publishing schedule", () => {
     execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
     const db = rawPrisma();
     const plan = await db.plan.create({ data: { key: `ps-${S}`, name: "Schedule tools test", seatLimit: 5, monthlyPriceCents: 0 } });
+    // The schedule feed runs only for organizations with the Calendar app.
+    await db.planModule.create({ data: { planId: plan.id, moduleId: "editorial" } });
     const org = await db.organization.create({ data: { name: `Schedule tools ${S}`, slug: `ps-${S}`, planId: plan.id, seatLimit: 5 } });
     const brand = await db.brand.create({ data: { organizationId: org.id, name: "Schedule tools", slug: `ps-${S}`, niche: "finance" } });
     const user = await db.user.create({ data: { email: `ps-${S}@example.com`, name: "Schedule agent" } });

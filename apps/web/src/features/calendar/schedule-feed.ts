@@ -1,7 +1,7 @@
-import { appendOrgAudit, Prisma, rawPrisma, withOrgContext } from "@pubcommand/db";
-import { toDay, todayIn } from "../../../../../modules/editorial/dates";
+import { activeOrganizationIds, appendOrgAudit, organizationHasModule, organizationsWithModule, Prisma, rawPrisma, withOrgContext } from "@pubcommand/db";
+import { addDays, toDay, todayIn } from "../../../../../modules/editorial/dates";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, type ItemCategory } from "../../../../../modules/editorial/categories";
-import { anySlots, hasSlots, horizonEnd, parseSchedules, scheduledDays, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
+import { anySlots, hasSlots, horizonEnd, MAX_RANGE_DAYS, parseSchedules, scheduledDays, type PublishingSchedule } from "../../../../../modules/editorial/schedule";
 import { loadCalendarRegistry } from "./registry-links";
 import { pickIssueLinks } from "./registry-links-core";
 import { markSystemWrite } from "./system-write";
@@ -121,7 +121,13 @@ async function syncPublication(tx: Tx, organizationId: string, publicationId: st
     ]);
     const skipped = new Set(skips.map((s) => toDay(s.skipDate)!));
     const filledByHand = new Set(byHand.map((i) => toDay(i.mailDate)).filter((d): d is string => Boolean(d)));
-    const allSendDays = wantedDates({ schedule, today, skipped, filledByHand, touchedOnSlot: new Set() }).sendDays;
+    // A kept item is still on the schedule while its date is a real send day, even past a window that shrank (a fixed
+    // 12 weeks changed to Indefinite): checked over the whole range, not the horizon.
+    const allSendDays = new Set(
+      scheduledDays(schedule, today, addDays(today, MAX_RANGE_DAYS))
+        .filter((d) => d.kind === "send")
+        .map((d) => d.date),
+    );
     const touchedOnSlot = new Set<string>();
     for (const item of linked.filter((i) => kept(i) && !moved.has(i.id))) {
       const day = toDay(item.scheduleDate)!;
@@ -235,13 +241,26 @@ export async function syncScheduleFeed(
  * boot so a deploy shows every schedule on the Calendar at once). Idempotent. One organization failing never stops
  * the others (each publication is already caught inside).
  */
-export async function syncScheduleFeedForAll(options: { today?: string; reason?: "job" | "boot" } = {}) {
-  const orgs = await rawPrisma().organization.findMany({ where: { suspendedAt: null }, select: { id: true } });
+export async function syncScheduleFeedForAll(
+  options: {
+    today?: string;
+    reason?: "job" | "boot";
+    /** Only these organizations (tests); default every active one. */
+    organizationIds?: string[];
+    /** The per-organization run (tests swap it to make one fail). */
+    sync?: typeof syncScheduleFeed;
+  } = {},
+) {
+  // Only organizations with the Calendar app on (not suspended, on the plan, not switched off).
+  const candidates = options.organizationIds ?? (await activeOrganizationIds());
+  const entitled = await organizationsWithModule(candidates, "editorial");
+  const orgs = candidates.filter((id) => entitled.has(id));
+  const sync = options.sync ?? syncScheduleFeed;
   const today = options.today ?? todayIn();
   const total = { organizations: orgs.length, publications: 0, created: 0, moved: 0, updated: 0, removed: 0, unlinked: 0, failed: 0 };
-  for (const { id } of orgs) {
+  for (const id of orgs) {
     try {
-      const result = await syncScheduleFeed(id, { today, reason: options.reason ?? "job" });
+      const result = await sync(id, { today, reason: options.reason ?? "job" });
       for (const k of ["publications", "created", "moved", "updated", "removed", "unlinked", "failed"] as const) total[k] += result[k];
     } catch (error) {
       console.warn(`[schedule-feed] organization ${id} skipped`, error);
@@ -254,6 +273,8 @@ export async function syncScheduleFeedForAll(options: { today?: string; reason?:
 /** After a person's save (schedule, skip, item removal): the save is done already, so a feed failure is only logged. */
 export async function syncScheduleFeedSafely(organizationId: string, options: Parameters<typeof syncScheduleFeed>[1]): Promise<void> {
   try {
+    // A schedule saved in Publication Setup by an organization without the Calendar app puts nothing on a Calendar.
+    if (!(await organizationHasModule(organizationId, "editorial"))) return;
     await syncScheduleFeed(organizationId, options);
   } catch (error) {
     console.warn("[schedule-feed] not run after a save", error);

@@ -6,8 +6,8 @@
 export const CALENDAR_SETUP_SECTIONS = [
   ["publications", "Publications and channels"],
   ["links", "Needs linking"],
-  ["options", "Field options"],
-  ["emails", "Emails"],
+  ["options", "Dropdown choices"],
+  ["emails", "CUB emails"],
   ["trash", "Trash"],
 ] as const;
 export type CalendarSetupSection = (typeof CALENDAR_SETUP_SECTIONS)[number][0];

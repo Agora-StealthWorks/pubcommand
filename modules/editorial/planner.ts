@@ -26,8 +26,13 @@ export const SLOT_STATUS_LABELS: Record<SlotStatus, string> = {
   published: "Published",
 };
 
-/** The issue's status in the planner: Sent → published, Scheduled → ready, anything else → assigned. */
-export function slotStatusOf(issueStatus: string | null | undefined): Exclude<SlotStatus, "unplanned"> {
+/**
+ * The issue's status in the planner: Sent → published, Scheduled → ready, anything else → assigned. An item the
+ * schedule feed put there that nobody has touched yet (`fromScheduleUntouched`) is still unplanned: the slot shows as
+ * open, so the Editorial Calendar keeps showing what needs planning.
+ */
+export function slotStatusOf(issueStatus: string | null | undefined, fromScheduleUntouched = false): SlotStatus {
+  if (fromScheduleUntouched) return "unplanned";
   const s = (issueStatus ?? "").trim().toLowerCase();
   if (s === "sent" || s === "published" || s === "mailed") return "published";
   if (s === "scheduled" || s === "ready" || s === "approved") return "ready";
@@ -41,12 +46,24 @@ export const RANGE_WEEKS = [1, 2, 4, 8] as const;
 export const TOPIC_TBD = "Topic TBD";
 
 export type PlannerPublication = { id: string; code: string; name: string; color: string; schedules: PublishingSchedules };
-export type PlannerIssue = { id: string; publicationCode: string; mailDate: string; title: string; status: string; category: ItemCategory; writer: string | null; subject: string | null };
+export type PlannerIssue = {
+  id: string;
+  publicationCode: string;
+  mailDate: string;
+  title: string;
+  status: string;
+  category: ItemCategory;
+  writer: string | null;
+  subject: string | null;
+  /** Put there by the schedule feed and nobody has changed it yet (schedule_publication_id set, schedule_touched_at null). */
+  fromScheduleUntouched?: boolean;
+};
 export type PlannerSkip = { id: string; publicationId: string; category: ItemCategory; date: string; reason: string | null };
 export type PlannerEvent = { id: string; name: string; eventType: string | null; date: string; startTime: string | null };
 
 export type PlannerEntry =
-  | { kind: "issue"; issue: PlannerIssue; status: Exclude<SlotStatus, "unplanned">; extra: boolean }
+  /** status "unplanned": a schedule item nobody has touched yet; the slot still needs planning (open it to fill it in). */
+  | { kind: "issue"; issue: PlannerIssue; status: SlotStatus; extra: boolean; past?: boolean }
   | { kind: "open"; category: ItemCategory; past: boolean; beyondHorizon: boolean; movedFrom?: string }
   | { kind: "skipped"; skip: PlannerSkip }
   | { kind: "holiday"; category: ItemCategory; holiday: string; movedTo?: string };
@@ -145,10 +162,16 @@ export function buildPlanner(input: {
         const skip = skipByKey.get(`${publication.id}|${day}|${category}`);
         const marker = scheduled.find((d): d is Exclude<ScheduledDay, { kind: "send" }> => d.date === day && d.kind !== "send");
         issues.forEach((issue, i) => {
-          const status = slotStatusOf(issue.status);
+          const status = slotStatusOf(issue.status, issue.fromScheduleUntouched);
           const extra = i >= slots.length;
-          add(day, { kind: "issue", issue, status, extra });
-          counts[status] += 1;
+          const past = day < input.today;
+          add(day, { kind: "issue", issue, status, extra, ...(status === "unplanned" ? { past } : {}) });
+          // An untouched schedule item counts like an open slot: unplanned (not past), and due soon.
+          if (status !== "unplanned") counts[status] += 1;
+          else if (!past) {
+            counts.unplanned += 1;
+            if (day <= soonEnd) soon.push(day);
+          }
           if (extra) counts.extra += 1;
         });
         counts.slots += slots.length;

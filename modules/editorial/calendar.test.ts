@@ -86,6 +86,13 @@ describe("stages", () => {
     const withUpdate = [...items, issueFeedItem({ id: "u1", title: "Midday update", mailDate: "2026-11-12", status: "Planned", issueType: "update", publicationCode: "WR", subjectLines: [], writer: null })];
     expect(filterFeed(withUpdate, { today, itemType: "update" }).map((i) => i.id)).toEqual(["u1"]);
     expect(filterFeed(withUpdate, { today, itemType: "issue" }).map((i) => i.id)).toEqual(["i1"]);
+    // "Live events": events, livestreams and promo launches (what the week strip shows), never issues or updates.
+    const withLive = [
+      ...withUpdate,
+      issueFeedItem({ id: "l1", title: "Live Q&A", mailDate: "2026-11-12", status: "Planned", issueType: "livestream", publicationCode: "WR", subjectLines: [], writer: null }),
+      issueFeedItem({ id: "p1", title: "Launch", mailDate: "2026-11-12", status: "Planned", issueType: "promo_launch", publicationCode: "WR", subjectLines: [], writer: null }),
+    ];
+    expect(filterFeed(withLive, { today, itemType: "live" }).map((i) => i.id).sort()).toEqual(["e1", "e2", "l1", "p1"]);
     expect(filterFeed(withUpdate, { today, q: "update" }).map((i) => i.id)).toContain("u1");
     expect(filterFeed(items, { today, upcoming: true }).map((i) => i.id)).toEqual(["e1", "i1"]);
     expect(filterFeed(items, { today, upcoming: false }).map((i) => i.id)).toEqual(["i1", "e1", "e2"]);

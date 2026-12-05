@@ -4,12 +4,12 @@ app: editorial
 category: Settings
 audience: org-admin
 order: 25
-summary: Choose the stages your promo projects move through, who gets each copy platform, how often each publication sends, the content restrictions (like Unlimited and Pro) items can have, and the Calendar setup (publications, channels, field options, trash).
+summary: Choose the stages your promo projects move through, who gets each copy platform, how often each publication sends, the content restrictions (like Unlimited and Pro) items can have, and the Calendar setup (publications, channels, dropdown choices, trash).
 ---
 
 # Set up the Calendar for your organization
 
-**Who it's for:** organization owners and admins · **Where:** **Settings** → **Calendar** (`/settings/calendar`)
+**Who it's for:** organization owners and admins (the **General** tab), and everyone who uses the Calendar (the other tabs) · **Where:** **Settings** → **Calendar** (`/settings/calendar`)
 
 > **Words to know**
 > - **Stage**: a step a promo project moves through, like Idea, Writing or Legal.
@@ -20,7 +20,8 @@ summary: Choose the stages your promo projects move through, who gets each copy 
 ## Pick what you are setting up
 
 1. Open **Settings** → **Calendar**.
-   *You'll see:* tabs across the top: **Schedules and stages** (open first), **Publications and channels**, **Needs linking** (only while something needs linking), **Field options** and **Trash**. These used to be the **Setup** tab inside the Calendar.
+   *You'll see:* tabs in one row across the top (scroll sideways on a phone): **General** (open first), **Publications and channels**, **Needs linking** (only while something needs linking), **Dropdown choices**, **CUB emails** (when your organization uses the CUB Collector) and **Trash**. These used to be the **Setup** tab inside the Calendar.
+   If you can use the Calendar but not change settings, you see only the Calendar setup tabs, and the **Settings** link in the menu opens them.
 2. Under **Settings for**, pick **Organization default** or one brand, then click **Show**.
    *You'll see:* whether that brand **Uses the organization default** or **Has its own settings**.
 
@@ -83,14 +84,15 @@ A content restriction says who a calendar item's content is for. Every brand sta
 5. To change the order, click **↑** or **↓**. The tick boxes on items follow this order.
 6. To remove one, click **Remove**. Items that already have it keep it, but nobody can pick it anymore. It moves to **Removed**, where **Bring back** puts it back in the list.
 
-## Calendar setup: publications, channels, field options and trash
+## Calendar setup: publications, channels, dropdown choices and trash
 
-These tabs work on the brand you are in (switch brands at the top of the app to set up another one).
+These tabs work on the brand you are in. The top of the page says which one: "These settings are for <brand>. To change another brand, switch brands at the top of the app." Anyone who can see the Calendar can open them; to change something you need to be able to edit the Calendar.
 
 1. **Publications and channels**: see the brand's publications (click **Manage in Publication Setup →** to add or change them) and add the channels and rooms where events happen (a webinar room, a livestream, a venue). Type a name, pick a color and click **Add**; click **×** to remove one.
 2. **Needs linking (3)**: typed guest hosts, writers and publication codes that are not linked to a record yet. Pick the guru or publication and click **Link**, or **Keep as typed**. The tab only shows while something is waiting.
-3. **Field options**: the choices in the Calendar's drop-downs (event stages, types, statuses and so on). Add, rename, reorder or remove them.
-4. **Trash**: deleted events, issues and series. Click **Restore** to bring one back, or delete it for good.
+3. **Dropdown choices**: the choices in the Calendar's drop-downs (event stages, types, statuses and so on). Add, rename, reorder or remove them.
+4. **CUB emails**: the emails the CUB Collector sends (only when your organization uses it).
+5. **Trash**: deleted events, issues and series. Click **Restore** to bring one back, or delete it for good.
 
 Old links to the Calendar's **Setup** tab open the matching tab here.
 
@@ -98,7 +100,8 @@ Old links to the Calendar's **Setup** tab open the matching tab here.
 
 | Question | Answer |
 | --- | --- |
-| I don't see Settings → Calendar | You need to manage Settings or the Calendar's settings. Ask an owner. |
+| I don't see Settings → Calendar | You need access to the Calendar. Ask an owner. |
+| I only see some of the tabs | The **General** tab (stages, emails, schedules, restrictions) needs the Calendar's settings permission. The others are open to everyone who uses the Calendar. |
 | Where did the Calendar's Setup tab go? | It moved here, as the tabs at the top of **Settings → Calendar**. |
 | I set a schedule. Why doesn't it show on the Calendar? | It shows within a minute of saving. Schedules saved before this change are put on the Calendar the next time the app starts, and every morning after that. |
 | What happens to projects when I rename a stage? | They stay in it and show the new name everywhere. |

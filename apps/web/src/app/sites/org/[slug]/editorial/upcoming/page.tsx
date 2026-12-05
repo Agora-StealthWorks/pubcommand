@@ -2,14 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@pubcommand/ui";
 import { calendarPage } from "@/features/calendar/context";
-import { listPublications, loadRange } from "@/features/calendar/data";
+import { listPublications, loadUpcomingIssues } from "@/features/calendar/data";
 import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
 import { PubChip } from "@/features/calendar/ui";
 import { upcomingEditorial } from "../../../../../../../../../modules/editorial/upcoming";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS, ITEM_TYPE_BADGE, ITEM_TYPE_LABELS, isItemCategory, itemTypeOf } from "../../../../../../../../../modules/editorial/categories";
-import { fmtDayFull, todayIn } from "../../../../../../../../../modules/editorial/dates";
+import { addDays, addMonths, fmtDayFull, todayIn } from "../../../../../../../../../modules/editorial/dates";
 import { STAGE_COLORS } from "../../../../../../../../../modules/editorial/stages";
 
 export const metadata = { title: "Upcoming editorial" };
@@ -18,7 +18,7 @@ type Query = { itype?: string; brand?: string };
 
 /**
  * Calendar → Upcoming editorial: a plain list of the editorial items (issues, updates and livestreams, scheduled or
- * not) from today on, grouped by day. Events and promo launches are on the List; slots still to plan are in the
+ * not) for the next 6 months, grouped by day. Events and promo launches are on the List; slots still to plan are in the
  * Editorial Calendar.
  */
 export default async function UpcomingEditorialPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Query> }) {
@@ -30,9 +30,11 @@ export default async function UpcomingEditorialPage({ params, searchParams }: { 
   const scope = await calendarBrands(ctx);
   const brandFilter = scope.all && scope.brandIds.includes(query.brand ?? "") ? query.brand! : null;
   const brandIds = brandFilter ? [brandFilter] : scope.brandIds;
-  const [range, publications] = await Promise.all([loadRange(ctx.resolved.id, brandIds, today, null), listPublications(ctx.resolved.id, brandIds, true)]);
+  // The next 6 months: issues, updates and livestreams only.
+  const until = addDays(addMonths(today, 6), -1);
+  const [issues, publications] = await Promise.all([loadUpcomingIssues(ctx.resolved.id, brandIds, today, until), listPublications(ctx.resolved.id, brandIds, true)]);
   const category = isItemCategory(query.itype) ? query.itype : null;
-  const days = upcomingEditorial(range.issues, { today, category });
+  const days = upcomingEditorial(issues, { today, category });
   const color = new Map(publications.map((p) => [p.code, p.color]));
   const count = days.reduce((n, d) => n + d.items.length, 0);
 
@@ -41,7 +43,7 @@ export default async function UpcomingEditorialPage({ params, searchParams }: { 
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Upcoming editorial</h2>
         <p className="mt-1 text-sm text-muted">
-          Every issue, update and livestream from today on, by day. Plan the open ones in the{" "}
+          Every issue, update and livestream for the next 6 months, by day. Plan the ones still to write in the{" "}
           <Link href="/editorial/planner" className="font-semibold text-accent hover:underline">
             Editorial Calendar
           </Link>
@@ -69,7 +71,7 @@ export default async function UpcomingEditorialPage({ params, searchParams }: { 
           ))}
         </select>
         <Button type="submit" variant="secondary">
-          Show
+          Filter
         </Button>
         <span className="text-sm text-muted">
           {count} item{count === 1 ? "" : "s"}
@@ -93,6 +95,7 @@ export default async function UpcomingEditorialPage({ params, searchParams }: { 
                   <Link prefetch={false} href={itemHref("issue", i.id, i.brandId, ctx.brand.id)} className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] font-medium hover:underline">
                     {i.title}
                   </Link>
+                  <span className="inline-flex shrink-0 items-center rounded-full bg-[#eef4ff] px-2.5 py-0.5 text-xs font-semibold text-[#1e3a8a]">{i.status}</span>
                   <ScheduleBadge issue={i} />
                   {scope.all ? <span className="text-xs text-muted">{scope.nameOf(i.brandId)}</span> : null}
                   <span className="w-full pl-0.5 text-xs text-muted sm:w-auto">{i.writer || "No writer yet"}</span>
@@ -102,7 +105,7 @@ export default async function UpcomingEditorialPage({ params, searchParams }: { 
           </ul>
         </section>
       ))}
-      {days.length === 0 ? <p className="rounded-xl border border-line bg-white px-4 py-8 text-center text-sm text-muted">Nothing coming up yet. Set publishing schedules in Settings → Calendar, or plan items in the Editorial Calendar.</p> : null}
+      {days.length === 0 ? <p className="rounded-xl border border-line bg-white px-4 py-8 text-center text-sm text-muted">Nothing coming up yet. Plan items in the Editorial Calendar.</p> : null}
     </div>
   );
 }

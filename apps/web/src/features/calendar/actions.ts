@@ -7,7 +7,7 @@ import { appendOrgAudit, rawPrisma, tenantDb, withOrgContext } from "@pubcommand
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { writingAssist } from "../../../../../modules/editorial/assist";
-import { ITEM_TYPE_LABELS, ITEM_TYPE_NOUNS, parseItemType } from "../../../../../modules/editorial/categories";
+import { ITEM_TYPE_LABELS, ITEM_TYPE_NOUNS, quickAddKind } from "../../../../../modules/editorial/categories";
 import { resolveRestrictions } from "../../../../../modules/editorial/restrictions";
 import { loadRestrictions, writeIssueRestrictions } from "./restrictions";
 import { isDay } from "../../../../../modules/editorial/dates";
@@ -51,16 +51,16 @@ export async function createEventAction(formData: FormData) {
 
 export async function quickAddAction(formData: FormData) {
   const ctx = await calendarAction("editorial.write");
-  const kind = field(formData, "kind", 10);
+  const kind = quickAddKind(field(formData, "kind", 20));
   const title = field(formData, "title", 200);
   const date = day(formData, "date");
   if (!title) redirect(withMessage("/editorial", "error", "Type a name first."));
   const db = tenantDb(ctx.resolved.id);
   // A promo launch: one calendar item of that type, with any content restrictions ticked. Issues, updates and
   // livestreams are planned in the Editorial Calendar (the planner), not added here.
-  const category = parseItemType(kind);
-  if (category && category !== "promo_launch") redirect(withMessage("/editorial/planner", "error", "Plan issues, updates and livestreams here, in the Editorial Calendar."));
-  if (category) {
+  if (kind === "refused") redirect(withMessage("/editorial/planner", "error", "Plan issues, updates and livestreams here, in the Editorial Calendar."));
+  if (kind === "promo_launch") {
+    const category = kind;
     const code = field(formData, "publicationCode", 40);
     const pub = await db.calendarPublication.findFirst({ where: { brandId: ctx.brand.id, code } });
     if (!pub) redirect(withMessage("/editorial", "error", `Pick a publication for the ${ITEM_TYPE_NOUNS[category]} (add one in Publication Setup).`));

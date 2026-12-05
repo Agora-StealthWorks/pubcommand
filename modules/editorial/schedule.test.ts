@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_CATEGORIES, itemCategoryOf, parseItemCategory } from "./categories";
+import { ITEM_CATEGORIES, itemCategoryOf, parseItemCategory, quickAddKind } from "./categories";
 import { isDay } from "./dates";
 import { buildPlanner, isLiveEventType, slotStatusOf, weekStart, type PlannerIssue, type PlannerPublication } from "./planner";
 import {
@@ -403,6 +403,19 @@ describe("plan ahead: Indefinite (a rolling window that never ends)", () => {
     expect(openDays(plan({ from: "2027-03-01", to: "2027-03-07" }), true)).toEqual(["2027-03-02"]);
   });
 
+  it("an untouched schedule item still needs planning; once someone changes it, it is assigned", () => {
+    const fed = (mailDate: string): PlannerIssue => ({ ...item(mailDate), status: "Planned", fromScheduleUntouched: true });
+    expect(slotStatusOf("Planned", true)).toBe("unplanned");
+    expect(slotStatusOf("Planned", false)).toBe("assigned");
+    const p = plan({ issues: [fed("2027-01-12"), fed("2027-01-19"), item("2027-01-26")] });
+    const cell = (d: string) => p.rows[0]!.cells[d]!;
+    expect(cell("2027-01-12")).toEqual([expect.objectContaining({ kind: "issue", status: "unplanned" })]);
+    expect(cell("2027-01-26")).toEqual([expect.objectContaining({ kind: "issue", status: "assigned" })]);
+    // Two untouched items and one open slot (Feb 2) are unplanned; the touched one is assigned.
+    expect(p.counts).toMatchObject({ unplanned: 3, assigned: 1 });
+    expect(p.dueSoon[0]!.dates).toEqual(["2027-01-12", "2027-01-19"]);
+  });
+
   it("never ends: the window moves with today", () => {
     expect(openDays(plan({ from: "2031-03-03", to: "2031-03-09", today: "2031-03-03" }))).toEqual(["2031-03-04"]);
   });
@@ -413,15 +426,26 @@ describe("plan ahead: Indefinite (a rolling window that never ends)", () => {
     expect(horizonEnd(sched({ kind: "weekdays", aheadWeeks: null }), today)).toBe("2027-01-25");
     expect(horizonEnd(sched({ kind: "weekly", days: [2], aheadWeeks: null }), today)).toBe("2027-02-22");
     expect(horizonEnd(sched({ kind: "biweekly", days: [2], startsOn: "2027-01-11", aheadWeeks: null }), today)).toBe("2027-02-22");
-    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), today)).toBe("2027-04-12");
-    expect(horizonEnd(sched({ kind: "custom", dates: ["2027-02-01"], aheadWeeks: null }), today)).toBe("2027-07-12");
+    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), today)).toBe("2027-04-11");
+    expect(horizonEnd(sched({ kind: "custom", dates: ["2027-02-01"], aheadWeeks: null }), today)).toBe("2027-07-11");
     expect(horizonEnd(sched({ kind: "weekly", days: [2], aheadWeeks: 2 }), today)).toBe("2027-01-25");
-    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), "2027-11-30")).toBe("2028-02-29");
+    expect(horizonEnd(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }), "2027-11-30")).toBe("2028-02-28");
     expect(aheadLabel(sched({ kind: "weekdays", aheadWeeks: null }))).toBe("Indefinite (keeps going, always 2 weeks ahead)");
     expect(aheadLabel(sched({ kind: "monthly", monthly: { mode: "day", day: 1 }, aheadWeeks: null }))).toBe("Indefinite (keeps going, always 3 months ahead)");
   });
 
   it("ignores the old Add to Calendar switch in stored JSON", () => {
     expect(parseSchedule({ kind: "weekly", days: [2], addToCalendar: false })).not.toHaveProperty("addToCalendar");
+  });
+});
+
+describe("quickAddKind (the List's quick add: events and promo launches only)", () => {
+  it("creates a Promo Launch item, refuses issues, updates and livestreams, and makes anything else an event", () => {
+    expect(quickAddKind("promo_launch")).toBe("promo_launch");
+    expect(quickAddKind("Promo Launch")).toBe("promo_launch");
+    for (const kind of ["issue", "update", "livestream", "Livestream"]) expect(quickAddKind(kind), kind).toBe("refused");
+    expect(quickAddKind("event")).toBe("event");
+    expect(quickAddKind("")).toBe("event");
+    expect(quickAddKind(null)).toBe("event");
   });
 });

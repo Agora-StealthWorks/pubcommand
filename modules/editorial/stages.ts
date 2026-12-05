@@ -5,7 +5,7 @@
  *   event = eventDate … eventEnd (eventEnd defaults to eventDate)
  *   post  = the day after eventEnd … marketingEnd
  */
-import { itemCategoryLabel, itemTypeOf } from "./categories";
+import { itemCategoryLabel, itemTypeOf, LIVE_FILTER, LIVE_ITEM_TYPES } from "./categories";
 import { addDays, diffDays, isDay } from "./dates";
 
 export type StageKey = "pre" | "event" | "post";
@@ -151,7 +151,8 @@ export type FeedFilter = {
   channel?: string;
   publication?: string;
   stage?: string;
-  /** Item type (issue, update, livestream, promo_launch); events never match it. */
+  /** Item type (issue, update, livestream, promo_launch); events never match it. "live" (LIVE_FILTER): events,
+   * livestreams and promo launches. */
   itemType?: string;
   /** Event type (issues never match a type filter). */
   type?: string;
@@ -176,7 +177,9 @@ export function filterFeed(items: FeedItem[], f: FeedFilter): FeedItem[] {
     if (f.publication && it.publicationCode !== f.publication) return false;
     if (f.stage && it.stage !== f.stage) return false;
     if (f.type && (it.kind !== "event" || it.type !== f.type)) return false;
-    if (f.itemType && (it.kind !== "issue" || it.type !== f.itemType)) return false;
+    if (f.itemType === LIVE_FILTER) {
+      if (it.kind === "issue" && !(LIVE_ITEM_TYPES as readonly string[]).includes(it.type ?? "")) return false;
+    } else if (f.itemType && (it.kind !== "issue" || it.type !== f.itemType)) return false;
     if (f.hideRecurring && it.recurring) return false;
     if (q && !it.search.includes(q)) return false;
     if (f.upcoming) {

@@ -81,3 +81,19 @@ export function itemTypeOf(issueType: string | null | undefined): ItemType {
 export function itemCategoryLabel(issueType: string | null | undefined): string {
   return ITEM_TYPE_LABELS[itemTypeOf(issueType)];
 }
+
+/**
+ * The List's quick add: "event" (the default), "promo_launch", or "refused" for an issue, update or livestream (those
+ * are planned in the Editorial Calendar).
+ */
+export function quickAddKind(value: unknown): "event" | "promo_launch" | "refused" {
+  const type = parseItemType(value);
+  if (!type) return "event";
+  return type === "promo_launch" ? "promo_launch" : "refused";
+}
+
+/** Live items: the calendar item types that are live events (the List's week strip, its "Live events" filter). */
+export const LIVE_ITEM_TYPES: readonly ItemType[] = ["livestream", "promo_launch"];
+
+/** The List's "Live events" type filter (?itype=live): events, livestreams and promo launches. */
+export const LIVE_FILTER = "live";
