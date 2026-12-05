@@ -69,7 +69,7 @@ A publishing schedule says how often a publication sends: for example every week
 - From the **Planner**, click a publication's name to jump straight to its schedule here.
 - **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
 - With **Add to Calendar** on, changing the schedule moves the items nobody has edited yet to the new days. Items someone edited stay where they are; if their day is no longer on the schedule they show **No longer on the schedule**. Untick **Add to Calendar** to take the unedited ones off the Calendar.
-- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears.
+- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears. It looks up to 400 days ahead for that next one.
 
 ## Common questions
 

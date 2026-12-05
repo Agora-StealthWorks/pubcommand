@@ -242,8 +242,8 @@ export function ScheduleEditor({
                 </select>
               </div>
             </div>
-            <label className="block text-sm font-medium">
-              Plan this far ahead
+            <div className="text-sm font-medium">
+              <span id="plan-ahead-label">Plan this far ahead</span>
               <span className="mt-1 flex items-center gap-2 font-normal">
                 <input type="hidden" name="aheadWeeks" value={aheadWeeks} />
                 <input
@@ -257,16 +257,16 @@ export function ScheduleEditor({
                     setLastWeeks(e.target.value);
                   }}
                   className="pc-control w-20"
-                  aria-label="Weeks ahead"
+                  aria-label="Plan this far ahead, in weeks"
                 />
                 weeks
               </span>
-              <span className="mt-1 flex min-h-11 items-center gap-2 font-normal">
+              <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-2 font-normal">
                 <input type="checkbox" checked={indefinite} onChange={(e) => setAheadWeeks(e.target.checked ? INDEFINITE : lastWeeks)} />
                 Indefinite (always the next one)
-              </span>
+              </label>
               <span className="block text-xs font-normal text-muted">{indefinite ? "The Planner shows one open slot, the next one. When it is filled, skipped or its date has passed, the next one appears. It never ends." : "Slots further out show as \u201cOpen later\u201d."}</span>
-            </label>
+            </div>
             {isIssue ? (
               <label className="block text-sm font-medium">
                 Usual writer

@@ -8,7 +8,7 @@
  */
 import { marketHoliday } from "@pubcommand/market/holidays";
 import { ITEM_CATEGORIES, ITEM_CATEGORY_PLURALS, type ItemCategory } from "./categories";
-import { addDays, diffDays, isDay, todayIn, weekday } from "./dates";
+import { addDays, diffDays, isDay, mondayOf, todayIn, weekday } from "./dates";
 
 export const SCHEDULE_KINDS = ["none", "daily", "weekdays", "weekly", "biweekly", "monthly", "custom"] as const;
 export type ScheduleKind = (typeof SCHEDULE_KINDS)[number];
@@ -204,10 +204,6 @@ export function hasSlots(s: PublishingSchedule | null): s is PublishingSchedule 
 
 export type FormLike = { get(name: string): unknown; getAll(name: string): unknown[] };
 
-/** The Monday of a day's week (weeks run Monday to Sunday, as in the planner). */
-export function mondayOf(day: string): string {
-  return addDays(day, -((weekday(day) + 6) % 7));
-}
 
 /**
  * The schedule editor's form → a schedule, or the first problem in plain words. `today` (default: today in ET) is

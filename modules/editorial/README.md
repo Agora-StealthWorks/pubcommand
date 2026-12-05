@@ -347,7 +347,7 @@ planned them. Slots are computed, never stored, so nothing duplicates `calendar_
   only), how far ahead to plan (1–26 weeks, or **Indefinite (always the next one)**: stored as `aheadWeeks: null`, a
   rolling schedule with no end; the planner shows only its next open slot, the first from today not filled or
   skipped, and the one after once that is filled, skipped or past; the loader reads items and skips from today to
-  today + `MAX_RANGE_DAYS` so every week agrees), optional start and end dates, notes and a usual writer
+  today + `MAX_RANGE_DAYS` so every week agrees; it looks up to 400 days ahead for the next slot), optional start and end dates, notes and a usual writer
   (`schedule_writer_id` → `pubsetup_editors`).
 - **Market holidays** are the NYSE full-day closures, computed by rule in `packages/market/src/holidays.ts`
   (`marketHoliday`, `marketHolidays`, `isMarketDay`; one-off closures listed there). "Move to next business day" drops

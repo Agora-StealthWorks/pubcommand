@@ -77,6 +77,7 @@ export async function loadPlanner(organizationId: string, brandId: string, range
         db.calendarIssue.findMany({
           where: { brandId, deletedAt: null, publicationCode: { in: rollingCodes }, mailDate: { gte: aheadFrom, lte: aheadTo } },
           select: { id: true, publicationCode: true, mailDate: true, issueType: true },
+          orderBy: { mailDate: "asc" },
           take: 5000,
         }),
         db.editorialScheduleSkip.findMany({ where: { brandId, skipDate: { gte: aheadFrom, lte: aheadTo } }, select: { calendarPublicationId: true, category: true, skipDate: true } }),
