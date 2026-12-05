@@ -30,10 +30,14 @@ export function loginDomain(raw: string): string | null {
   }
 }
 
-/** A host belongs to a login's domain (the domain itself or one of its subdomains). */
+/** Hosts where every subdomain belongs to someone else: a login for one of these matches only that exact host. */
+const SHARED_HOSTS = /(^|\.)(substack\.com|github\.io|medium\.com|wordpress\.com|blogspot\.com|beehiiv\.com|ghost\.io|tumblr\.com|netlify\.app|vercel\.app|herokuapp\.com|pages\.dev|notion\.site|wixsite\.com|squarespace\.com)$/;
+
+/** A host belongs to a login's domain: the domain itself, or one of its subdomains unless the domain is a shared host. */
 export function hostMatches(host: string, domain: string): boolean {
   const h = host.toLowerCase().replace(/^www\./, "");
-  return h === domain || h.endsWith(`.${domain}`);
+  if (h === domain) return true;
+  return !SHARED_HOSTS.test(domain) && h.endsWith(`.${domain}`);
 }
 
 type LoginRow = {
@@ -108,8 +112,17 @@ export async function testLogin(organizationId: string, loginId: string, testUrl
   const login = await db.aggregatorLogin.findFirst({ where: { id: loginId } });
   if (!login) return { ok: false, message: "That login is gone." };
   try {
+    // The test page must be on the login's own site: its password or cookie never goes anywhere else.
+    const target = testUrl || `https://${login.domain}/`;
+    let targetHost: string;
+    try {
+      targetHost = new URL(target).hostname;
+    } catch {
+      return { ok: false, message: "That test page is not a web address." };
+    }
+    if (!/^https:/i.test(target) || !hostMatches(targetHost, login.domain)) return { ok: false, message: `The test page must be an https page on ${login.domain}.` };
     const headers = await loginHeaders(organizationId, login, true);
-    const page = await safeFetch(testUrl || `https://${login.domain}/`, headers);
+    const page = await safeFetch(target, headers);
     const text = page.body.toString("utf8").slice(0, 200_000);
     const signedOut = /type=["']password["']/i.test(text) && /(sign in|log in|login)/i.test(text);
     const message = signedOut ? "The page still shows a sign-in form. Check the details, or use the cookie method." : "Signed in. The page opened.";

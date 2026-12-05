@@ -40,12 +40,20 @@ export async function writeLibraryNote(note: {
     kind: note.kind,
     title: note.title.slice(0, 300),
     body: note.body.slice(0, 20_000),
-    topics: (note.topics ?? []).slice(0, 20),
+    topics: [...new Set((note.topics ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))].slice(0, 20),
     tickers: (note.tickers ?? []).slice(0, 20),
-    sourceUrl: note.sourceUrl ?? null,
+    sourceUrl: libraryUrl(note.sourceUrl),
     sourceKey: note.sourceKey ?? null,
   };
-  await contentLibrary((tx) => tx.contentLibraryNote.upsert({ where: { originRef: note.ref }, create: { ...data, originRef: note.ref }, update: data })).catch((error) =>
+  // The same article collected by two organizations: topics and tickers add up instead of replacing each other.
+  await contentLibrary(async (tx) => {
+    const existing = await tx.contentLibraryNote.findUnique({ where: { originRef: note.ref }, select: { topics: true, tickers: true } });
+    if (!existing) return tx.contentLibraryNote.create({ data: { ...data, originRef: note.ref } });
+    return tx.contentLibraryNote.update({
+      where: { originRef: note.ref },
+      data: { ...data, topics: [...new Set([...existing.topics, ...data.topics])].slice(0, 30), tickers: [...new Set([...existing.tickers, ...data.tickers])].slice(0, 30) },
+    });
+  }).catch((error) =>
     console.error("[content-library] could not write a note", error instanceof Error ? error.message : error),
   );
 }
@@ -66,6 +74,21 @@ export async function searchContentLibrary(input: { query?: string; kind?: Libra
       take: Math.min(Math.max(input.limit ?? 50, 1), 200),
     }),
   );
+}
+
+/**
+ * A source address for the library: scheme, host and path only. Query strings can carry subscriber tokens or emails
+ * (logged-in and emailed links), so they never reach the shared library.
+ */
+export function libraryUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return `${url.protocol}//${url.host}${url.pathname}`.slice(0, 2000);
+  } catch {
+    return null;
+  }
 }
 
 /** Counts by kind, for the console. */

@@ -1,6 +1,6 @@
-import { appendOrgAudit, rawPrisma, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { defineJob } from "@/lib/jobs/types";
-import { tidyDataTypes } from "@/features/aggregator/pipeline";
+import { aggregatorOrganizations, tidyDataTypes } from "@/features/aggregator/pipeline";
 
 /** Ends feeds past their end date and keeps each live feed's data types organized. */
 export const aggregatorTidy = defineJob({
@@ -9,7 +9,7 @@ export const aggregatorTidy = defineJob({
   schedule: "40 2 * * *",
   async run() {
     const now = new Date();
-    const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
+    const orgs = (await aggregatorOrganizations()).map((id) => ({ id }));
     let ended = 0;
     let merged = 0;
     for (const org of orgs) {

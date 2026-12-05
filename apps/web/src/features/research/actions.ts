@@ -235,7 +235,7 @@ export async function addCapturedSource(formData: FormData) {
   if (projectId === "new") {
     if (!viewer.canWrite) go("/research/capture", { error: "You need research.write to start a project." });
     const project = await tenantDb(viewer.organizationId).researchProject.create({
-      data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: text(formData, "newName", 160) || text(formData, "title", 160) || "Captured research", description: "" },
+      data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: text(formData, "newName", 160) || text(formData, "title", 160) || "Captured research", description: "", kind: "EDITORIAL" },
     });
     await audit(viewer, "research.project.created", project.id, { via: "capture" });
     projectId = project.id;

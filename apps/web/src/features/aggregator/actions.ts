@@ -24,7 +24,7 @@ import {
 import { normalizePlan, type WizardAnswer } from "../../../../../modules/aggregator/prompts";
 import { aggregatorContext, feedFor, type AggregatorViewer } from "./context";
 import { ingestArticle, mergeDataType, runFeed } from "./pipeline";
-import { LOGIN_METHODS, loginDomain, seal, secretHint, testLogin } from "./logins";
+import { LOGIN_METHODS, loginDomain, seal, testLogin } from "./logins";
 import { sendArticlesToResearch } from "../research/from-aggregator";
 import { researchContext } from "../research/context";
 
@@ -132,7 +132,8 @@ export async function updateFeed(formData: FormData) {
   const duration = text(formData, "duration", 10);
   const now = new Date();
   const endsAt = duration === "keep" || !isDuration(duration) ? feed.endsAt : endsAtFor(duration, now, text(formData, "until", 10));
-  const digestHour = Math.min(23, Math.max(0, Number.parseInt(text(formData, "digestHour", 2), 10) || feed.digestHour));
+  const hour = Number.parseInt(text(formData, "digestHour", 2), 10);
+  const digestHour = Number.isFinite(hour) ? Math.min(23, Math.max(0, hour)) : feed.digestHour;
   const ended = feed.status === "ENDED" && (!endsAt || endsAt.getTime() > now.getTime());
   await tenantDb(viewer.organizationId).aggregatorFeed.updateMany({
     where: { id: feed.id },
@@ -409,13 +410,13 @@ export async function addLogin(formData: FormData) {
     usernameCipher: username ? seal(username) : null,
     secretCipher: seal(secret),
     sessionCipher: null,
-    hint: method === "cookie" ? "pasted session" : `${username.slice(0, 2)}… ${secretHint(secret)}`,
+    // Never any part of the password or cookie: the hint is shown to everyone a login is shared with.
+    hint: method === "cookie" ? "pasted session" : `${username.slice(0, 2)}…`,
     lastError: null,
   };
   const existing = await db.aggregatorLogin.findFirst({ where: { ownerId: viewer.userId, domain }, select: { id: true } });
   const id = existing ? existing.id : (await db.aggregatorLogin.create({ data: { organizationId: viewer.organizationId, ownerId: viewer.userId, domain, ...data }, select: { id: true } })).id;
   if (existing) await db.aggregatorLogin.updateMany({ where: { id }, data });
-  await db.aggregatorSource.updateMany({ where: { kind: "site", key: domain, loginId: null }, data: { loginId: id } });
   await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: existing ? "aggregator.login.updated" : "aggregator.login.created", targetType: "aggregator_login", targetId: id, metadata: { domain, method } });
   const test = await testLogin(viewer.organizationId, id);
   go("/aggregator/settings", test.ok ? { notice: `Saved. ${test.message}` } : { error: `Saved, but the test failed: ${test.message}` });
@@ -448,7 +449,11 @@ export async function shareLogin(formData: FormData) {
   if (!viewer.isAdmin) go("/aggregator/settings", { error: "Only organization admins can share a login." });
   const login = await loginOrBack(viewer, text(formData, "loginId", 40));
   const shared = on(formData, "shared");
-  await tenantDb(viewer.organizationId).aggregatorLogin.updateMany({ where: { id: login.id }, data: { sharedWithOrg: shared } });
+  const db = tenantDb(viewer.organizationId);
+  await db.aggregatorLogin.updateMany({ where: { id: login.id }, data: { sharedWithOrg: shared } });
+  // The organization's sources show "signs in with a saved login" only for logins everyone's feeds may use.
+  if (shared) await db.aggregatorSource.updateMany({ where: { kind: "site", key: login.domain, loginId: null }, data: { loginId: login.id } });
+  else await db.aggregatorSource.updateMany({ where: { loginId: login.id }, data: { loginId: null } });
   await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: shared ? "aggregator.login.shared" : "aggregator.login.unshared", targetType: "aggregator_login", targetId: login.id });
   go("/aggregator/settings", { notice: shared ? "Everyone's feeds may now use this login." : "Only its owner's feeds use this login now." });
 }

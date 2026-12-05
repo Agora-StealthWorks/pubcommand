@@ -29,7 +29,7 @@ export default async function FeedLayout({ children, params }: { children: React
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             {ended ? <Badge>Ended</Badge> : feed.status === "PAUSED" ? <Badge tone="warn">Paused</Badge> : <Badge tone="ok">Running</Badge>}
             <span>{FREQUENCY_LABEL[feed.frequency as Frequency] ?? feed.frequency}</span>
-            <span>· {ENGINE_LABEL[feed.engine as Engine] ?? feed.engine}</span>
+            {feed.engine !== "PUBCOMMAND" ? <span>· {ENGINE_LABEL[feed.engine as Engine] ?? feed.engine}</span> : null}
             <span>· {feed.endsAt ? `${ended ? "ended" : "until"} ${feed.endsAt.toISOString().slice(0, 10)}` : "runs until you stop it"}</span>
             {feed.lastRunAt ? <span>· last run {feed.lastRunAt.toISOString().slice(0, 16).replace("T", " ")} UTC</span> : null}
             {feed.scanX ? <Badge>X</Badge> : null}

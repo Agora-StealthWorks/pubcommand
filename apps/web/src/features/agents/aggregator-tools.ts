@@ -1,4 +1,6 @@
-import { appendOrgAudit, rawPrisma, tenantDb } from "@pubcommand/db";
+import { can } from "@pubcommand/core";
+import { appendOrgAudit, loadAccessSubject, rawPrisma, tenantDb } from "@pubcommand/db";
+import { moduleRegistry } from "@pubcommand/modules";
 import { canEditFeed, feedAccess, normalizeArticleUrl, parseSourceInput, sourceLabel, type FeedAccess } from "../../../../../modules/aggregator/feed";
 import { feedPlan, ingestArticle } from "../aggregator/pipeline";
 import { agentCan, type AgentContext } from "./context";
@@ -16,10 +18,16 @@ const canRead = (ctx: AgentContext) => entitled(ctx) && ctx.brands.some((b) => a
 const canWrite = (ctx: AgentContext) => entitled(ctx) && ctx.brands.some((b) => agentCan(ctx, "aggregator.write", b.id));
 const grokCollects = (engine: string) => engine === "GROKBOT" || engine === "BOTH";
 
+/**
+ * The agent's owner and what they may do: the agent never gets more than its owner. Admin (every feed) and write
+ * need both the owner's permission and the agent's own.
+ */
 async function owner(ctx: AgentContext) {
   const user = await rawPrisma().user.findFirst({ where: { id: ctx.agent.ownerUserId }, select: { id: true, email: true } });
-  if (!user) throw new ToolError("This agent's owner is no longer a member.");
-  return user;
+  const subject = user ? await loadAccessSubject(ctx.organization.id, user.id, moduleRegistry.permissionModules()) : null;
+  if (!user || !subject) throw new ToolError("This agent's owner is no longer a member.");
+  const both = (permission: string) => ctx.brands.some((b) => agentCan(ctx, permission, b.id) && can(subject, permission, { organizationId: ctx.organization.id, brandId: b.id }));
+  return { id: user.id, email: user.email, isAdmin: both("settings.manage"), canWrite: both("aggregator.write") };
 }
 
 const FEED_FIELDS = { id: true, name: true, topic: true, ownerId: true, visibility: true, engine: true, status: true, frequency: true, endsAt: true, brief: true, shares: { select: { email: true, permission: true } } } as const;
@@ -28,8 +36,7 @@ async function feedWithAccess(ctx: AgentContext, feedId: string) {
   const person = await owner(ctx);
   const feed = await tenantDb(ctx.organization.id).aggregatorFeed.findFirst({ where: { id: feedId, deletedAt: null }, select: FEED_FIELDS });
   if (!feed) throw new ToolError("No feed with that id. Call list_aggregator_feeds.");
-  const isAdmin = ctx.brands.some((b) => agentCan(ctx, "settings.manage", b.id));
-  const access: FeedAccess = feedAccess({ ownerId: feed.ownerId, visibility: feed.visibility, viewerId: person.id, viewerEmail: person.email, isAdmin, canWrite: canWrite(ctx), shares: feed.shares });
+  const access: FeedAccess = feedAccess({ ownerId: feed.ownerId, visibility: feed.visibility, viewerId: person.id, viewerEmail: person.email, isAdmin: person.isAdmin, canWrite: person.canWrite, shares: feed.shares });
   if (access === "none") throw new ToolError("That feed is not shared with this agent's owner.");
   return { feed, access, person };
 }
@@ -54,7 +61,7 @@ export const AGGREGATOR_TOOLS: Tool[] = [
     run: async (ctx) => {
       const person = await owner(ctx);
       const email = person.email.trim().toLowerCase();
-      const isAdmin = ctx.brands.some((b) => agentCan(ctx, "settings.manage", b.id));
+      const isAdmin = person.isAdmin;
       const rows = await tenantDb(ctx.organization.id).aggregatorFeed.findMany({
         where: { deletedAt: null, ...(isAdmin ? {} : { OR: [{ ownerId: person.id }, { visibility: "ORG" }, { shares: { some: { email } } }] }) },
         orderBy: { updatedAt: "desc" },
@@ -69,7 +76,7 @@ export const AGGREGATOR_TOOLS: Tool[] = [
             topic: feed.topic,
             status: feed.status,
             grokbot_collects: grokCollects(feed.engine),
-            can_add: canEditFeed(feedAccess({ ownerId: feed.ownerId, visibility: feed.visibility, viewerId: person.id, viewerEmail: person.email, isAdmin, canWrite: canWrite(ctx), shares: feed.shares })),
+            can_add: canEditFeed(feedAccess({ ownerId: feed.ownerId, visibility: feed.visibility, viewerId: person.id, viewerEmail: person.email, isAdmin, canWrite: person.canWrite, shares: feed.shares })),
             articles: feed._count.articles,
             ends_at: feed.endsAt?.toISOString().slice(0, 10) ?? null,
           })),

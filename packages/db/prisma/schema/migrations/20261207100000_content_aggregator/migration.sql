@@ -354,6 +354,31 @@ ALTER TABLE "aggregator_runs" ADD CONSTRAINT "aggregator_runs_feed_id_fkey" FORE
 ALTER TABLE "research_projects" ADD CONSTRAINT "research_projects_feed_id_fkey" FOREIGN KEY ("feed_id") REFERENCES "aggregator_feeds"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 
+-- Composite keys so the database itself refuses a link to another organization's record (as promo_projects).
+CREATE UNIQUE INDEX "aggregator_feeds_id_organization_id_key" ON "aggregator_feeds"("id", "organization_id");
+CREATE UNIQUE INDEX "aggregator_sources_id_organization_id_key" ON "aggregator_sources"("id", "organization_id");
+CREATE UNIQUE INDEX "aggregator_articles_id_organization_id_key" ON "aggregator_articles"("id", "organization_id");
+CREATE UNIQUE INDEX "aggregator_data_types_id_organization_id_key" ON "aggregator_data_types"("id", "organization_id");
+CREATE UNIQUE INDEX "aggregator_logins_id_organization_id_key" ON "aggregator_logins"("id", "organization_id");
+CREATE INDEX "aggregator_feeds_brand_id_idx" ON "aggregator_feeds"("brand_id");
+CREATE INDEX "aggregator_sources_login_id_idx" ON "aggregator_sources"("login_id");
+CREATE INDEX "aggregator_feed_sources_source_id_idx" ON "aggregator_feed_sources"("source_id");
+CREATE INDEX "aggregator_runs_feed_id_idx" ON "aggregator_runs"("feed_id");
+ALTER TABLE "aggregator_shares" ADD CONSTRAINT "aggregator_shares_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_feed_sources" ADD CONSTRAINT "aggregator_feed_sources_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_feed_sources" ADD CONSTRAINT "aggregator_feed_sources_source_org_fkey" FOREIGN KEY ("source_id", "organization_id") REFERENCES "aggregator_sources"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_articles" ADD CONSTRAINT "aggregator_articles_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_articles" ADD CONSTRAINT "aggregator_articles_source_org_fkey" FOREIGN KEY ("source_id", "organization_id") REFERENCES "aggregator_sources"("id", "organization_id") ON DELETE SET NULL ("source_id") ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_data_types" ADD CONSTRAINT "aggregator_data_types_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_article_types" ADD CONSTRAINT "aggregator_article_types_article_org_fkey" FOREIGN KEY ("article_id", "organization_id") REFERENCES "aggregator_articles"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_article_types" ADD CONSTRAINT "aggregator_article_types_data_type_org_fkey" FOREIGN KEY ("data_type_id", "organization_id") REFERENCES "aggregator_data_types"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_assets" ADD CONSTRAINT "aggregator_assets_article_org_fkey" FOREIGN KEY ("article_id", "organization_id") REFERENCES "aggregator_articles"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_assets" ADD CONSTRAINT "aggregator_assets_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_digests" ADD CONSTRAINT "aggregator_digests_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_runs" ADD CONSTRAINT "aggregator_runs_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE CASCADE ON UPDATE NO ACTION;
+ALTER TABLE "aggregator_sources" ADD CONSTRAINT "aggregator_sources_login_org_fkey" FOREIGN KEY ("login_id", "organization_id") REFERENCES "aggregator_logins"("id", "organization_id") ON DELETE SET NULL ("login_id") ON UPDATE NO ACTION;
+ALTER TABLE "research_projects" ADD CONSTRAINT "research_projects_feed_org_fkey" FOREIGN KEY ("feed_id", "organization_id") REFERENCES "aggregator_feeds"("id", "organization_id") ON DELETE SET NULL ("feed_id") ON UPDATE NO ACTION;
+
 -- Tenant foreign keys (no Prisma relations on shared models).
 ALTER TABLE "aggregator_feeds" ADD CONSTRAINT "aggregator_feeds_brand_id_fkey" FOREIGN KEY ("brand_id") REFERENCES "brands"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "aggregator_feeds" ADD CONSTRAINT "aggregator_feeds_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;

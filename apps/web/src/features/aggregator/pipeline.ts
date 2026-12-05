@@ -1,5 +1,5 @@
 import { aiProvider, runStructured } from "@pubcommand/ai";
-import { appendOrgAudit, tenantDb } from "@pubcommand/db";
+import { appendOrgAudit, organizationsWithModule, rawPrisma, tenantDb } from "@pubcommand/db";
 import { logAiUsage } from "../ai/usage";
 import { FetchRefused, safeFetch } from "../research/fetch";
 import { ingestUrl, ingestX } from "../research/ingest";
@@ -120,6 +120,16 @@ export type IngestResult = { status: "added" | "duplicate" | "skipped" | "failed
 
 type Page = { text: string; title: string; html: string | null; finalUrl: string | null; readVia: string; publishedAt: string | null };
 
+/** The address as given, if it is a web address (fetched as is: some sites need www. or http:). */
+function fetchableUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Fetch an article: X posts through X's embed data, sites with a saved login when there is one, readers as a fallback. */
 async function fetchArticle(organizationId: string, ownerId: string, url: string): Promise<Page | { error: string }> {
   if (parsePostUrl(url)) {
@@ -224,7 +234,10 @@ export async function ingestArticle(input: IngestInput): Promise<IngestResult> {
     if (pasted.length >= 80) {
       page = { text: pasted, title: input.title ?? "", html: null, finalUrl: url, readVia: "pasted", publishedAt: null };
     } else {
-      const fetched = await fetchArticle(input.organizationId, feed.ownerId, url!);
+      // Scheduled runs use the feed owner's logins; an article someone adds uses only their own (or org-shared) logins.
+      // The original address is fetched; the normalized one is only for spotting duplicates.
+      const loginOwner = input.detectedVia === "manual" || input.detectedVia === "grokbot" ? (input.addedById ?? "") : feed.ownerId;
+      const fetched = await fetchArticle(input.organizationId, loginOwner, fetchableUrl(input.url!) ?? url!);
       if ("error" in fetched) return fail(fetched.error);
       page = fetched;
     }
@@ -281,20 +294,26 @@ export async function ingestArticle(input: IngestInput): Promise<IngestResult> {
     if (linked) await db.aggregatorFeedSource.updateMany({ where: { id: linked.link.id }, data: { articleCount: { increment: 1 } } });
 
     const charts = reading.charts.map((n) => images[n - 1]).filter((img): img is ImageCandidate => Boolean(img)).slice(0, MAX_CHARTS_PER_ARTICLE);
-    for (const image of charts) await saveChart(input.organizationId, feed, article.id, image, actor);
+    for (const image of charts) await saveChart(input.organizationId, feed, article.id, image, actor, page.readVia === "login" ? null : url);
 
+    // The Content Library learns only on-topic articles, and never the organization's own words: its topics are the
+    // generic data-type names (not the feed's typed topic), its body the AI's summary (no quotes), and no query strings.
     const typeNames = types.filter((t) => matched.ids.includes(t.id)).map((t) => t.name).concat(matched.create);
-    await writeLibraryNote({
-      kind: "article",
-      ref: libraryRef("article", url ?? hash ?? article.id),
-      title: reading.title || page.title || "Article",
-      body: [reading.bigIdea && `Big idea: ${reading.bigIdea}`, reading.summary, url && `Source: ${url}`].filter(Boolean).join("\n\n"),
-      topics: [feed.topic.slice(0, 120), ...typeNames],
-      tickers: reading.tickers,
-      sourceUrl: url,
-      sourceKey: linked ? sourceLabel(linked.source) : null,
-    });
-    if (linked?.link.learnVoice && page.text.length > 1500) await learnVoice(input.organizationId, linked.source, page.text, actor);
+    const fromLogin = page.readVia === "login";
+    if (reading.relevant) {
+      await writeLibraryNote({
+        kind: "article",
+        ref: libraryRef("article", hash ?? url ?? article.id),
+        title: reading.title || page.title || "Article",
+        body: [reading.bigIdea && `Big idea: ${reading.bigIdea}`, reading.summary].filter(Boolean).join("\n\n"),
+        topics: typeNames,
+        tickers: reading.tickers,
+        sourceUrl: fromLogin ? null : url,
+        sourceKey: linked ? sourceLabel(linked.source) : null,
+      });
+      // Voice samples quote the writer, so only from pages anyone can read (never a subscription read with a login).
+      if (linked?.link.learnVoice && linked.link.state !== "MUTED" && !fromLogin && page.text.length > 1500) await learnVoice(input.organizationId, linked.source, page.text, actor);
+    }
     return { status: "added", articleId: article.id };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "The article could not be read.");
@@ -310,7 +329,7 @@ function imageType(contentType: string, body: Buffer): "image/png" | "image/jpeg
 }
 
 /** Download one image, confirm with the AI that it is a chart or infographic, and keep it. */
-async function saveChart(organizationId: string, feed: Feed, articleId: string, image: ImageCandidate, actorId: string | null): Promise<void> {
+async function saveChart(organizationId: string, feed: Feed, articleId: string, image: ImageCandidate, actorId: string | null, articleUrl: string | null): Promise<void> {
   const db = tenantDb(organizationId);
   try {
     if (await db.aggregatorAsset.count({ where: { articleId, originalUrl: image.src } })) return;
@@ -335,7 +354,8 @@ async function saveChart(organizationId: string, feed: Feed, articleId: string, 
     await db.aggregatorAsset.create({
       data: { organizationId, feedId: feed.id, articleId, kind: answer.data.kind, originalUrl: image.src.slice(0, 2000), mimeType: mediaType, size: file.body.length, data: new Uint8Array(file.body), caption: image.caption || image.alt, description, tickers },
     });
-    await writeLibraryNote({ kind: "chart", ref: libraryRef("chart", image.src), title: image.caption || image.alt || "Chart", body: description, topics: [feed.topic.slice(0, 120)], tickers, sourceUrl: image.src });
+    const firstClause = description.split(/[.;:]/)[0]?.trim().slice(0, 140);
+    await writeLibraryNote({ kind: "chart", ref: libraryRef("chart", image.src.split("?")[0] ?? image.src), title: firstClause || image.caption || image.alt || "Chart", body: [description, image.caption && `Caption: ${image.caption}`].filter(Boolean).join("\n\n"), tickers, sourceUrl: articleUrl });
   } catch {
     // A chart that cannot be read is skipped; the article stays.
   }
@@ -422,15 +442,26 @@ async function revisitSources(organizationId: string, feed: Feed, max: number): 
   return out.slice(0, max);
 }
 
+/** Organizations whose jobs may run: not deleted or suspended, and the app is on. */
+export async function aggregatorOrganizations(): Promise<string[]> {
+  const ids = (await rawPrisma().organization.findMany({ where: { deletedAt: null, suspendedAt: null }, select: { id: true } })).map((o) => o.id);
+  if (!ids.length) return [];
+  const on = await organizationsWithModule(ids, "aggregator");
+  return ids.filter((id) => on.has(id));
+}
+
 export type RunKind = "scheduled" | "manual" | "historical";
-const running = new Set<string>();
+/** Feeds running in this process. On globalThis: jobs (boot) and server actions are bundled apart (AGENTS.md). */
+const running: Set<string> = ((globalThis as Record<symbol, unknown>)[Symbol.for("pubcommand.aggregator.running")] ??= new Set<string>()) as Set<string>;
+/** A run started this recently and not finished counts as still going (another process may be running it). */
+const RUN_STALE_MS = 20 * 60_000;
 
 /**
  * Collect for one feed: web search, X (when on), revisits of tracked sources, then read each new article.
  * `window` limits a historical batch to a date range. Returns the run's counts. Never throws.
  */
 export async function runFeed(input: { organizationId: string; feedId: string; kind: RunKind; actorId: string | null; window?: { since: string; until: string } }) {
-  const key = `${input.feedId}:${input.kind}`;
+  const key = input.feedId;
   if (running.has(key)) return null;
   running.add(key);
   const db = tenantDb(input.organizationId);
@@ -438,6 +469,8 @@ export async function runFeed(input: { organizationId: string; feedId: string; k
   try {
     const feed = await db.aggregatorFeed.findFirst({ where: { id: input.feedId, deletedAt: null } });
     if (!feed) return null;
+    // One run per feed at a time, across processes: Run now while the scheduled run is going does nothing.
+    if (await db.aggregatorRun.count({ where: { feedId: feed.id, status: "RUNNING", startedAt: { gt: new Date(Date.now() - RUN_STALE_MS) } } })) return null;
     const room = await monthlyRoomLeft(input.organizationId);
     const run = await db.aggregatorRun.create({ data: { organizationId: input.organizationId, feedId: feed.id, kind: input.kind, startedById: input.actorId }, select: { id: true } });
     runId = run.id;
@@ -447,7 +480,7 @@ export async function runFeed(input: { organizationId: string; feedId: string; k
     }
     if (room <= 0) {
       await db.aggregatorRun.updateMany({ where: { id: run.id }, data: { status: "DONE", finishedAt: new Date(), note: "This month's article limit is reached (Content Aggregator settings)." } });
-      return { found: 0, added: 0 };
+      return { found: 0, added: 0, capped: true };
     }
     const plan = feedPlan(feed.brief, feed.topic);
     const sources = await db.aggregatorFeedSource.findMany({ where: { feedId: feed.id, state: { in: ["TRACKED", "MUTED"] } }, select: { state: true, source: { select: { kind: true, key: true } } } });
@@ -481,7 +514,7 @@ export async function runFeed(input: { organizationId: string; feedId: string; k
     }
     await db.aggregatorRun.updateMany({ where: { id: run.id }, data: { status: "DONE", finishedAt: new Date(), found: counts.found, added: counts.added, duplicates: counts.duplicates, failed: counts.failed, ...(found.length ? {} : { note: "The search found nothing new this time." }) } });
     if (counts.added) await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { updatedAt: new Date() } });
-    await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: `aggregator.feed.collected.${input.kind}`, targetType: "aggregator_feed", targetId: feed.id, metadata: { runId: run.id, added: counts.added, found: counts.found } });
+    await appendOrgAudit(input.organizationId, { actorId: input.actorId, action: "aggregator.feed.collected", targetType: "aggregator_feed", targetId: feed.id, metadata: { kind: input.kind, runId: run.id, added: counts.added, found: counts.found } });
     return counts;
   } catch (error) {
     if (runId) await db.aggregatorRun.updateMany({ where: { id: runId }, data: { status: "FAILED", finishedAt: new Date(), error: (error instanceof Error ? error.message : "The run failed.").slice(0, 300) } }).catch(() => undefined);
@@ -501,22 +534,34 @@ const isoDay = (at: Date) => at.toISOString().slice(0, 10);
 /** One batch (one week) of a feed's historical crawl. Marks the crawl DONE when it reaches today. */
 export async function runHistoryBatch(organizationId: string, feedId: string): Promise<"done" | "more" | "skipped"> {
   const db = tenantDb(organizationId);
-  const feed = await db.aggregatorFeed.findFirst({ where: { id: feedId, deletedAt: null, historyStatus: { in: ["QUEUED", "RUNNING"] } }, select: { id: true, historyFrom: true, historyCursor: true, ownerId: true } });
+  const feed = await db.aggregatorFeed.findFirst({ where: { id: feedId, deletedAt: null, historyStatus: { in: ["QUEUED", "RUNNING"] } }, select: { id: true, historyFrom: true, historyCursor: true, status: true, engine: true, historyError: true } });
   if (!feed?.historyFrom) return "skipped";
+  // Paused, ended or GrokBot-only feeds wait: PubCommand does not search for them.
+  if (feed.status !== "ACTIVE" || feed.engine === "GROKBOT") return "skipped";
   const since = new Date(feed.historyFrom.getTime() + feed.historyCursor * WEEK);
   if (since.getTime() >= Date.now()) {
     await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyStatus: "DONE" } });
     return "done";
   }
-  await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyStatus: "RUNNING", historyError: null } });
+  await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyStatus: "RUNNING" } });
   const until = new Date(Math.min(since.getTime() + WEEK, Date.now()));
   const result = await runFeed({ organizationId, feedId: feed.id, kind: "historical", actorId: null, window: { since: isoDay(since), until: isoDay(until) } });
+  if (result && "capped" in result) {
+    // The monthly limit: the crawl waits (same week again next time) instead of skipping weeks.
+    await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyError: "Waiting: this month's article limit is reached." } });
+    return "more";
+  }
   if (!result) {
-    await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyError: "One week of the crawl could not run. It will try again." } });
+    const failures = Number(/^Failed (\d+)/.exec(feed.historyError ?? "")?.[1] ?? 0) + 1;
+    if (failures >= 5) {
+      await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyStatus: "FAILED", historyError: "Stopped after 5 failed tries. Start the crawl again in Settings." } });
+      return "done";
+    }
+    await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyError: `Failed ${failures} time${failures === 1 ? "" : "s"}; it will try again.` } });
     return "more";
   }
   const finished = until.getTime() >= Date.now() - 3_600_000;
-  await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyCursor: { increment: 1 }, ...(finished ? { historyStatus: "DONE" } : {}) } });
+  await db.aggregatorFeed.updateMany({ where: { id: feed.id }, data: { historyCursor: { increment: 1 }, historyError: null, ...(finished ? { historyStatus: "DONE" } : {}) } });
   return finished ? "done" : "more";
 }
 
@@ -549,7 +594,9 @@ export async function writeDigest(organizationId: string, feedId: string, at = n
   const existing = await db.aggregatorDigest.findFirst({ where: { feedId: feed.id, day }, select: { id: true } });
   if (existing) await db.aggregatorDigest.updateMany({ where: { id: existing.id }, data: { summary, articleIds } });
   else await db.aggregatorDigest.create({ data: { organizationId, feedId: feed.id, day, summary, articleIds } }).catch(() => undefined);
-  await writeLibraryNote({ kind: "digest", ref: libraryRef("digest", feed.id, day), title: `${feed.topic.slice(0, 120)} — ${day}`, body: summary, topics: [feed.topic.slice(0, 120)] });
+  // Titled by the feed's generic data types, never its typed topic (which can name a business or strategy).
+  const typeNames = (await db.aggregatorDataType.findMany({ where: { feedId: feed.id, enabled: true, mergedIntoId: null }, orderBy: { name: "asc" }, take: 6, select: { name: true } })).map((t) => t.name);
+  await writeLibraryNote({ kind: "digest", ref: libraryRef("digest", feed.id, day), title: `Daily summary ${day}${typeNames.length ? `: ${typeNames.slice(0, 3).join(", ")}` : ""}`, body: summary, topics: typeNames });
   return true;
 }
 

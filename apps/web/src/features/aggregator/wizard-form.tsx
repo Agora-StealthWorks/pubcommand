@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Label, Textarea } from "@pubcommand/ui";
+import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import { useState, useTransition } from "react";
 import { DEFAULT_DURATION, DURATION_LABEL, DURATIONS, ENGINE_LABEL, ENGINES, FREQUENCIES, FREQUENCY_LABEL, type Duration, type Engine, type Frequency } from "../../../../../modules/aggregator/feed";
 import type { FeedPlan, WizardQuestion } from "../../../../../modules/aggregator/prompts";
@@ -72,7 +72,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
           </li>
         ))}
       </ol>
-      {error ? <p className="mb-3 rounded-md border border-[#fda29b] bg-[#fef3f2] px-3 py-2 text-sm text-[#b42318]">{error}</p> : null}
+      {error ? <p className="mb-3 rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{error}</p> : null}
       {note ? <p className="mb-3 rounded-md border border-line bg-canvas px-3 py-2 text-sm text-muted">{note}</p> : null}
 
       {step === 0 ? (
@@ -92,7 +92,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
             <fieldset key={q.id}>
               <legend className="mb-2 text-sm font-medium">{q.question}</legend>
               {q.kind === "text" ? (
-                <input className="pc-control w-full" maxLength={500} placeholder={q.placeholder} value={(answers[q.id] ?? [""])[0]} onChange={(e) => setAnswers((all) => ({ ...all, [q.id]: [e.target.value] }))} />
+                <Input maxLength={500} placeholder={q.placeholder} value={(answers[q.id] ?? [""])[0]} onChange={(e) => setAnswers((all) => ({ ...all, [q.id]: [e.target.value] }))} />
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {q.options.map((option) => (
@@ -120,7 +120,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
         <div className="space-y-5">
           <div>
             <Label htmlFor="wizard-name">Feed name</Label>
-            <input id="wizard-name" className="pc-control w-full" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="wizard-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">How often should it collect?</legend>

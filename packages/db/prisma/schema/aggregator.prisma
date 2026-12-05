@@ -47,6 +47,8 @@ model AggregatorFeed {
   @@index([organizationId, deletedAt, updatedAt])
   @@index([ownerId])
   @@index([status, nextRunAt])
+  @@unique([id, organizationId])
+  @@index([brandId])
   @@map("aggregator_feeds")
 }
 
@@ -89,6 +91,8 @@ model AggregatorSource {
   articles       AggregatorArticle[]
 
   @@unique([organizationId, kind, key])
+  @@unique([id, organizationId])
+  @@index([loginId])
   @@map("aggregator_sources")
 }
 
@@ -112,6 +116,7 @@ model AggregatorFeedSource {
 
   @@unique([feedId, sourceId])
   @@index([organizationId, feedId, state])
+  @@index([sourceId])
   @@map("aggregator_feed_sources")
 }
 
@@ -151,6 +156,7 @@ model AggregatorArticle {
   @@index([organizationId, feedId, createdAt])
   @@index([feedId, contentHash])
   @@index([sourceId])
+  @@unique([id, organizationId])
   @@map("aggregator_articles")
 }
 
@@ -173,6 +179,7 @@ model AggregatorDataType {
 
   @@unique([feedId, name])
   @@index([organizationId, feedId])
+  @@unique([id, organizationId])
   @@map("aggregator_data_types")
 }
 
@@ -249,6 +256,7 @@ model AggregatorRun {
   feed           AggregatorFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, feedId, startedAt])
+  @@index([feedId])
   @@map("aggregator_runs")
 }
 
@@ -279,6 +287,7 @@ model AggregatorLogin {
   sources        AggregatorSource[]
 
   @@unique([organizationId, ownerId, domain])
+  @@unique([id, organizationId])
   @@map("aggregator_logins")
 }
 

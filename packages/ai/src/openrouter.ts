@@ -1,7 +1,7 @@
 /**
- * OpenRouter (openrouter.ai): one API in front of many model makers (Anthropic, Google, OpenAI…). Used only where
- * staff compare reader models (the console's Promo Model → Playground); every other feature calls Anthropic directly
- * (`runStructured`).
+ * OpenRouter (openrouter.ai): one API in front of many model makers (Anthropic, Google, OpenAI…). Used by the console's
+ * Promo Model → Playground and by any feature an admin moved to a non-Anthropic model (Console → AI Models);
+ * Claude models are called on Anthropic directly (`runStructured`).
  *
  * Three keys (Railway variables; DEPLOY.md), picked by `openRouterKeyName(purpose)`:
  * - `OPENROUTER_API_KEY` (main): work a person starts and waits for.
@@ -12,7 +12,7 @@
  *
  * - `listOpenRouterModels()`: the public model list with prices (no key needed), cached for an hour.
  * - `runStructuredOpenRouter()`: the same request shape and result as `runStructured`, plus the reported cost.
- *   Text input only (no PDFs or images), no web search. Each attempt waits at most 3 minutes, and it retries rate
+ *   Text input only (no PDFs or images). `webSearch` uses OpenRouter's web plugin (`openRouterWebPlugin`). Each attempt waits at most 3 minutes, and it retries rate
  *   limits and server errors at most twice, so one call ends within about 10 minutes.
  */
 import { openRouterWebPlugin } from "./provider";

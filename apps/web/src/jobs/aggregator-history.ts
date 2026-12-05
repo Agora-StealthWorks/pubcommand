@@ -1,6 +1,6 @@
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { tenantDb } from "@pubcommand/db";
 import { defineJob } from "@/lib/jobs/types";
-import { runHistoryBatch } from "@/features/aggregator/pipeline";
+import { aggregatorOrganizations, runHistoryBatch } from "@/features/aggregator/pipeline";
 
 /** Works through historical crawls one week at a time (a few feeds per tick). */
 export const aggregatorHistory = defineJob({
@@ -9,7 +9,7 @@ export const aggregatorHistory = defineJob({
   schedule: "*/15 * * * *",
   timeoutMs: 14 * 60_000,
   async run() {
-    const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
+    const orgs = (await aggregatorOrganizations()).map((id) => ({ id }));
     let batches = 0;
     let finished = 0;
     for (const org of orgs) {

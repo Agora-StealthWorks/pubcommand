@@ -1,6 +1,6 @@
-import { rawPrisma, tenantDb } from "@pubcommand/db";
+import { tenantDb } from "@pubcommand/db";
 import { defineJob } from "@/lib/jobs/types";
-import { writeDigest } from "@/features/aggregator/pipeline";
+import { aggregatorOrganizations, writeDigest } from "@/features/aggregator/pipeline";
 import { easternDay } from "../../../../modules/aggregator/feed";
 
 /** Writes each feed's daily summary at the feed's summary hour (Eastern), once per day. */
@@ -11,7 +11,7 @@ export const aggregatorDigest = defineJob({
   async run() {
     const now = new Date();
     const { day, hour } = easternDay(now);
-    const orgs = await rawPrisma().organization.findMany({ where: { deletedAt: null }, select: { id: true } });
+    const orgs = (await aggregatorOrganizations()).map((id) => ({ id }));
     let written = 0;
     for (const org of orgs) {
       const db = tenantDb(org.id);

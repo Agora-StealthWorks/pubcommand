@@ -140,7 +140,7 @@ describe("AI answers are cleaned before use", () => {
   it("reads an article answer safely", () => {
     const reading = normalizeReading({ relevant: true, title: "T", bigIdea: "B", tickers: ["$tsla", "CEO"], charts: [{ index: 9 }, { index: 0 }] }, 1);
     expect(reading.tickers).toEqual(["TSLA"]);
-    expect(reading.charts.every((c) => c.index < 1)).toBe(true);
+    expect(reading.charts.every((c) => c < 1)).toBe(true);
   });
 });
 

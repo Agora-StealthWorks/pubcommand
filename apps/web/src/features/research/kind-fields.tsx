@@ -1,6 +1,5 @@
 "use client";
 
-import { Label } from "@pubcommand/ui";
 import { useState } from "react";
 import type { ProjectPick } from "../promo-projects/data";
 import { LinkFields } from "./link-fields";

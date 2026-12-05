@@ -57,6 +57,8 @@ describe("Content Aggregator tables", () => {
     expect(await tenantDb(b.id).aggregatorArticle.count()).toBe(0);
     expect((await tenantDb(b.id).aggregatorFeed.updateMany({ where: { id: feed.id }, data: { name: "stolen" } })).count).toBe(0);
     await expect(tenantDb(a.id).aggregatorFeed.create({ data: { organizationId: b.id, brandId: b.brandId, ownerId: b.userId, name: "x", topic: "x" } })).rejects.toBeInstanceOf(TenantIsolationError);
+    // The database refuses a link from one organization's record to another's feed, even without RLS.
+    await expect(db.researchProject.create({ data: { organizationId: b.id, brandId: b.brandId, ownerId: b.userId, name: "cross", feedId: feed.id } })).rejects.toThrow();
     // One article per URL per feed.
     await expect(tenantDb(a.id).aggregatorArticle.create({ data: { organizationId: a.id, feedId: feed.id, url: "https://example.com/a", title: "Again" } })).rejects.toThrow();
   });

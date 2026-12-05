@@ -77,6 +77,9 @@ export default async function FeedArticles({ params, searchParams }: { params: P
         <form action={base} className="ml-auto flex gap-2">
           {query.type ? <input type="hidden" name="type" value={query.type} /> : null}
           <input name="q" defaultValue={query.q ?? ""} placeholder="Search articles" aria-label="Search articles" className="pc-control text-sm" />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
         </form>
       </div>
       {types.some((t) => !t.enabled) ? <p className="mb-3 text-xs text-muted">Articles in turned-off data types are hidden. Change that in Sources &amp; types.</p> : null}
@@ -160,7 +163,7 @@ export default async function FeedArticles({ params, searchParams }: { params: P
         </section>
 
         {open ? (
-          <aside className="min-w-0">
+          <aside className="order-first min-w-0 lg:order-none">
             <article className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-line bg-white p-4">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="pc-break text-lg font-semibold">{open.title}</h2>
@@ -211,7 +214,6 @@ export default async function FeedArticles({ params, searchParams }: { params: P
                 <div className="mt-3 grid gap-3">
                   {open.assets.map((asset) => (
                     <figure key={asset.id} className="rounded-md border border-line p-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`/aggregator/asset/${asset.id}`} alt={asset.caption || asset.description.slice(0, 120)} className="w-full rounded" loading="lazy" />
                       <figcaption className="mt-1 text-xs text-muted">{asset.description || asset.caption}</figcaption>
                     </figure>

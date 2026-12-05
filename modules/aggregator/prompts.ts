@@ -196,7 +196,7 @@ export function normalizeCandidates(raw: unknown, max: number): Candidate[] {
     if (!/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) continue;
     if (out.some((c) => c.url === url)) continue;
     const date = str(row.publishedAt, 10);
-    out.push({ url, title: str(row.title, 300), source: str(row.source, 120), publishedAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "", why: str(row.why, 300) });
+    out.push({ url, title: str(row.title, 300), source: str(row.source, 120), publishedAt: realDay(date) ? date : "", why: str(row.why, 300) });
     if (out.length >= max) break;
   }
   return out;
@@ -259,6 +259,13 @@ export function readPrompt(input: { topic: string; summary: string; types: reado
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** A real calendar day as YYYY-MM-DD (not 2026-02-30), between 1990 and next year. */
+export function realDay(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCFullYear() > 1990 && date.getUTCFullYear() <= new Date().getUTCFullYear() + 1;
 }
 
 export function normalizeReading(raw: unknown, imageCount: number): ArticleReading {

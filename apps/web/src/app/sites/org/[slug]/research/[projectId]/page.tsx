@@ -372,11 +372,11 @@ function SettingsTab({
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 lg:col-span-2">
         <h2 className="font-semibold">Linked to</h2>
-        <p className="text-sm text-muted">Optional. When a Big Idea&apos;s copy platform is sent, its research moves to the promo project it creates.</p>
+        <p className="text-sm text-muted">Promo research is linked to its promo project or Big Idea; Editorial research is not. When a Big Idea&apos;s copy platform is sent, its research moves to the promo project it creates.</p>
         <form action={setProjectKind} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="projectId" value={project.id} />
           <div>
-            <Label htmlFor="settings-kind">What it is for</Label>
+            <Label htmlFor="settings-kind">What is it for?</Label>
             <select id="settings-kind" name="kind" defaultValue={project.kind} className="pc-control">
               <option value="PROMO">A promo (linked to its promo project)</option>
               <option value="EDITORIAL">Editorial</option>

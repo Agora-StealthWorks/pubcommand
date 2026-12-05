@@ -23,7 +23,6 @@ export default async function FeedCharts({ params }: { params: Promise<{ slug: s
       {assets.map((asset) => (
         <li key={asset.id} className="rounded-xl border border-line bg-white p-3">
           <a href={`/aggregator/asset/${asset.id}`} target="_blank" rel="noopener noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/aggregator/asset/${asset.id}`} alt={asset.caption || asset.description.slice(0, 120)} className="aspect-video w-full rounded object-contain bg-canvas" loading="lazy" />
           </a>
           <div className="mt-2 flex flex-wrap gap-1.5">

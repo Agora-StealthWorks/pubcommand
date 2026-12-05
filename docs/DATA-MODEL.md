@@ -815,3 +815,18 @@ reason `organization_link`), whatever its age; the nightly catch-up still only l
 needs a pub code and a brand (its own, or the organization's only brand); the others are listed in the result
 (`setupRecords.skipped`, with the reason) and in the notice. Audited in the link's metadata (`setupRecordsCreated`,
 `setupRecordsLinked`, `setupRecordsSkipped`).
+
+## Content Aggregator: feeds link, the Content Library stays apart
+
+- A feed (`aggregator_feeds`) belongs to one organization and brand and links its owner by user id. Shares store the
+  invitee's email, like Research Extractor shares.
+- Sources (`aggregator_sources`) are one record per website or X account per organization. Feeds link them through
+  `aggregator_feed_sources` (tracked, suggested or muted, and the Learn voice flag) and never copy the name.
+- Articles keep their source by id. Data types are per feed; a merged type points at the one it was merged into.
+- A Research Extractor project started from a feed stores `feed_id` (a composite organization foreign key, so it can
+  never point at another organization's feed). Promo projects link their promo project record by id
+  (`promo_project_id`); Editorial projects have none.
+- The Content Library (`content_library_notes`) is platform-only and has no organization, brand or publication
+  columns on purpose: it is not attributed to any business. `origin_ref` is a one-way hash used only to avoid
+  duplicates.
+
