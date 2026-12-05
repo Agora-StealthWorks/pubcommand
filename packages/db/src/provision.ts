@@ -10,6 +10,7 @@ import {
   validateOrganizationDraft,
 } from "@pubcommand/core";
 import { dropCalendarAccess, type CalendarGrant } from "./calendar-access";
+import { seedContentRestrictions } from "./calendar-restrictions";
 import { rawPrisma } from "./client";
 import { slugAvailability } from "./platform";
 import { readDefaultAppIds } from "./platform-settings";
@@ -136,6 +137,7 @@ export async function provisionOrganization(input: {
       const brand = await tx.brand.create({
         data: { organizationId: organization.id, name: places.brand.name, slug: places.brand.slug, niche },
       });
+      await seedContentRestrictions(tx, organization.id, brand.id);
       await tx.workspace.create({
         data: {
           organizationId: organization.id,

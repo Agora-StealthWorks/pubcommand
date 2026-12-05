@@ -4,7 +4,7 @@ app: editorial
 category: Settings
 audience: org-admin
 order: 25
-summary: Choose the stages your promo projects move through, who gets each copy platform, and how often each publication sends.
+summary: Choose the stages your promo projects move through, who gets each copy platform, how often each publication sends, and the content restrictions (like Unlimited and Pro) items can have.
 ---
 
 # Set up the Calendar for your organization
@@ -15,6 +15,7 @@ summary: Choose the stages your promo projects move through, who gets each copy 
 > - **Stage**: a step a promo project moves through, like Idea, Writing or Legal.
 > - **Organization default**: the settings every brand uses until it gets its own.
 > - **Copy platform**: the brief that starts a promo, sent from Copy tools.
+> - **Content restriction**: who an item's content is for, like **Unlimited** or **Pro**.
 
 ## Pick what you are setting up
 
@@ -69,6 +70,17 @@ A publishing schedule says how often a publication sends: for example every week
 - **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
 - **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears. It looks up to 400 days ahead for that next one.
 
+## Set the content restrictions (like Unlimited and Pro)
+
+A content restriction says who a calendar item's content is for. Every brand starts with **Unlimited** and **Pro**. An item can have more than one: ticking both means it is for **Unlimited and Pro**.
+
+1. Under **Settings for**, pick a brand and click **Show**. (Each brand has its own list, so **Organization default** has none: pick a brand.)
+2. Click **Content restrictions** at the top, or scroll down to it.
+3. To add one, type its name in **+ Add a content restriction** and click **Add**.
+4. To rename one, change its name and click **Rename**. Items that have it show the new name.
+5. To change the order, click **↑** or **↓**. The tick boxes on items follow this order.
+6. To remove one, click **Remove**. Items that already have it keep it, but nobody can pick it anymore. It moves to **Removed**, where **Bring back** puts it back in the list.
+
 ## Common questions
 
 | Question | Answer |
@@ -80,3 +92,5 @@ A publishing schedule says how often a publication sends: for example every week
 | How do I stop a publication's updates or livestreams? | Open that part, pick **No schedule** and save. The Issue schedule stays. |
 | Which schedule sets the publication's frequency? | The Issue schedule. Update and Livestream schedules only add boxes in the Planner. |
 | A publication is missing from Publishing schedules | Only the brand's live publications show. Add or restore it in **Publication Setup**. |
+| Where do people pick a content restriction? | On a calendar item's form, next to **Type**, and in **+ Quick add**. |
+| I removed a content restriction by mistake | Click **Bring back** under **Removed**, or add the same name again. Items that had it still have it. |

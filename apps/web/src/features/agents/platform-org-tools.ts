@@ -1,5 +1,5 @@
 import { isNiche, slugifyName } from "@pubcommand/core";
-import { appendOrgAudit, appendPlatformAudit, changeOrganizationSlug, platformTx, rawPrisma, tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, appendPlatformAudit, changeOrganizationSlug, platformTx, rawPrisma, seedContentRestrictions, tenantDb, withOrgContext, type Prisma } from "@pubcommand/db";
 import { learnedKey } from "../../../../../modules/knowledge/main-brain";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { mainBrain } from "../main-brain/db";
@@ -205,6 +205,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       for (let n = 2; existing.some((b) => b.slug === slug); n += 1) slug = `${base.slice(0, 36)}-${n}`;
       const created = await db.brand.create({ data: { organizationId: target.id, name, slug, niche, audience: str(args, "audience", 1000)?.trim() || null } });
       await db.workspace.create({ data: { organizationId: target.id, brandId: created.id, name: "General", slug: "general" } });
+      await withOrgContext(rawPrisma(), target.id, (tx) => seedContentRestrictions(tx, target.id, created.id));
       await appendOrgAudit(target.id, { actorId: ctx.agent.userId, action: "brand.created", targetType: "brand", targetId: created.id, metadata: { name, via: "ai_agent" } });
       // One brand record: its registry brand (same id) under the organization's publisher.
       await onOrgBrandCreated(target.id, created.id, ctx.agent.userId);

@@ -32,16 +32,30 @@ summary: See everything your brand sends (live events, editorial issues and prom
 4. Save.
    *You'll see:* it on the calendar on that date.
 
-**Quick add:** use the **+ Quick add** box (what to add, name, date and publication) to add one in a single line.
+**Quick add:** use the **+ Quick add** box (what to add, name, date and publication, and the content restriction if you like) to add one in a single line.
 
-## Issues, updates and livestreams
+## Issues, updates, livestreams and promo launches
 
-Everything a publication sends has a **Type**: **Issue** (a regular issue), **Update** or **Livestream**.
+Everything a publication sends has a **Type**: **Issue** (a regular issue), **Update**, **Livestream** or **Promo Launch** (the send that launches a promo).
 
 1. On a new or edited issue, pick the **Type**. New ones start as **Issue**.
-2. In **+ Quick add**, pick **Issue**, **Update** or **Livestream** under what to add.
-3. In the **List**, use the **Type** filter to see only updates or only livestreams.
-   *You'll see:* "Update" or "Livestream" next to those items on the List, Calendar and Timeline. Regular issues show no label.
+2. In **+ Quick add**, pick **Issue**, **Update**, **Livestream** or **Promo Launch** under what to add.
+3. In the **List**, use the **Type** filter to see only one type.
+   *You'll see:* "Update", "Livestream" or "Promo Launch" next to those items on the List, Calendar and Timeline. Regular issues show no label in the List.
+
+A **Promo Launch** never fills a box in the **Planner**: the Planner only plans issues, updates and livestreams.
+
+Picking a promo project on the **New issue** form does not change the **Type** for you. To start a promo's launch send, use **+ Add its launch send** on the promo project's page (it picks **Promo Launch**), or pick **Promo Launch** yourself.
+
+## Say who the content is for (Content restriction)
+
+Next to **Type**, tick the **Content restriction** boxes, for example **Unlimited**, **Pro**, or both (both means "Unlimited and Pro").
+
+1. On a new or edited issue, tick the ones that apply and save.
+   *You'll see:* them as small grey labels on the issue's page and in the **List**.
+2. In the **List**, use the **Any content restriction** filter to see only the items with one of them.
+
+An admin sets the list in **Settings** → **Calendar** → **Content restrictions**.
 
 ## Pick hosts, gurus and lists
 
@@ -144,7 +158,7 @@ A promo that starts from a copy platform gets its project by itself when the pla
 - **Add people:** under **People**, pick a person and their part (copywriter, editor or shared with) and click **Add**. Click **✕** to take someone off.
 - **Copy platform** lists every version sent from Copy tools. Click **Open** to read one.
 - **Research projects** lists the research linked to this project. Click **+ Link** to link a research project you own or manage, or type a name and click **Create** for new research. Click **✕** to unlink one (the research is kept). Everyone who can open this project can read its research. Research linked to the big idea moves here when its copy platform is sent.
-- **Calendar** shows the launch date and the events and issues linked to this project. To link one, open the event or issue, click **Edit** and pick it under **Promo project**.
+- **Calendar** shows the launch date and the events and issues linked to this project. Click **+ Add its launch send** to add the issue that launches the promo: it opens a new issue with this project, the launch date and the type **Promo Launch** already filled in. To link an existing one, open the event or issue, click **Edit** and pick it under **Promo project**.
 - **Drafts:** the copy, draft by draft (see below).
 - **Take this project off the Calendar** removes the project. The promo itself is kept. Its research is kept too; research of a big idea goes back to being only its owner's.
 
@@ -241,3 +255,5 @@ Google or Apple Calendar".
 | An issue has no send stats | Stats arrive the morning after the send. Check the issue's mail date and publication match the send. |
 | Where did the Send stats tab go? | It is the **Sends** table at the bottom of **Analytics** now. Old links open Analytics with the same dates. |
 | Where did Setup → Airtable go? | The Airtable sync was removed. Your calendar data stays as it is. |
+| A content restriction I need is not there | Ask an admin to add it in **Settings** → **Calendar** → **Content restrictions**. |
+| An issue shows a content restriction marked "(removed)" | It was taken off the list after the issue got it. The issue keeps it; untick it if it no longer applies. |

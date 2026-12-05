@@ -4,7 +4,7 @@ Module id and route stay `editorial` / `/editorial`. One calendar per brand: liv
 
 | | |
 | --- | --- |
-| Permissions | `editorial.read` (see everything), `editorial.write` (add and edit events, issues and promo projects), `editorial.settings` (Settings → Calendar: promo project stages, the copy platform email and publishing schedules; admin access) |
+| Permissions | `editorial.read` (see everything), `editorial.write` (add and edit events, issues and promo projects), `editorial.settings` (Settings → Calendar: promo project stages, the copy platform email, publishing schedules and content restrictions; admin access) |
 | Tables | `packages/db/prisma/schema/marketing-calendar.prisma` (all per brand) |
 | Server code | `apps/web/src/features/calendar/` |
 | Pages | `apps/web/src/app/sites/org/[slug]/editorial/**`, public CUB pages in `apps/web/src/app/sites/public/[slug]/cub/**` |
@@ -17,7 +17,7 @@ Calendar checks it yet.
 
 ## AI agents
 `apps/web/src/features/agents/calendar-tools.ts`: `calendar_options` (field keys, the brand's stages, statuses,
-types, publications, channels, gurus), `calendar_list` (events, issues and promo projects between two dates),
+types, content restrictions, publications, channels, gurus), `calendar_list` (events, issues and promo projects between two dates),
 `calendar_get`, `calendar_create`, `calendar_update` (only the fields sent change; `series_scope` single/following for
 repeating events), `calendar_move` (reschedule: an event's whole window shifts with its event date; an issue's mail
 date; a promo project's launch or targeted date), `calendar_delete` (events and issues to the trash; a promo project is
@@ -37,7 +37,10 @@ publication: id, pub code or name) and `gurus` (host gurus: registry ids or name
 guest hosts; issues take `guru` (registry id or name), `writer` (only someone who is not a guru) and `list` (a registry
 list of the issue's publication: id or name). Registry names must be the organization's own records and are refused
 otherwise (an ambiguous name asks for the id); `calendar_options` lists them under `registry` (publications, gurus,
-lists). `calendar_get` returns the links with names read from the registry.
+lists). `calendar_get` returns the links with names read from the registry. Issues also take `restrictions` (content
+restrictions by name or id from the brand's list, the whole list, `[]` clears; unknown names are refused and never
+added) and `issueType` `promo_launch`; `calendar_get` and `calendar_list` return `restrictions`, and `calendar_list`
+filters by one (`restriction`).
 
 ## Registry links on events and issues
 
@@ -249,6 +252,13 @@ Tables, rules and privacy: `docs/DATA-MODEL.md` ("Promo projects, drafts and Cop
   section asks to pick a brand. The `set_publishing_schedule` agent tool follows the same rule (pubsetup.manage or
   Calendar settings). Code: `features/promo-projects/calendar-access.ts` (`canCalendarSettings`),
   `schedule-settings.ts` (loader), `schedule-settings-actions.ts` (save), `settings-redirect.ts` (`back`).
+- **Content restrictions** (Settings → Calendar → Content restrictions, `#restrictions`; same people as the stages and
+  schedules, `canCalendarSettings`): per brand, like the Calendar's option lists (with **Organization default** picked
+  the section asks to pick a brand). Admins rename an entry, move it up or down, **Remove** it (soft delete: items
+  keep it; it is listed under "Removed" with **Bring back**) and add new ones (adding a removed name brings that
+  entry back). Names are unique per brand, case ignored. Every change writes an audit row
+  (`calendar.restriction.created|renamed|reordered|removed|restored`, target `calendar_content_restriction`). Code:
+  `features/promo-projects/restriction-settings-actions.ts`.
 - **All brands switch**: the `pc_cal_all` cookie (`/editorial/scope?all=1|0`). It includes only the brands the
   person may read (`editorial.read` for that brand: brand-scoped roles, brand memberships and exclusions count;
   `features/calendar/brand-scope.ts`) and shows only when more than one remains. Each item then shows its brand, and
@@ -328,11 +338,32 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
 The Planner tab shows the issues each publication is due to send, from its **publishing schedule**, before anyone has
 planned them. Slots are computed, never stored, so nothing duplicates `calendar_issues`.
 
-- **Item types (categories):** every calendar issue has one of three types, the fixed list in
-  `modules/editorial/categories.ts`: **Issue** (`issue`, the default), **Update** (`update`) and **Livestream**
-  (`livestream`). `calendar_issues.issue_type` holds the key (NOT NULL, default `issue`, CHECK). The Type picker is on
-  the issue form, quick add (Issue / Update / Livestream) and the Planner popup; List, Calendar, Timeline and the
-  issue page show the label for updates and livestreams, and the List has a **Type** filter (`itype`).
+- **Item types:** every calendar issue has one of four types, the fixed list in `modules/editorial/categories.ts`:
+  **Issue** (`issue`, the default), **Update** (`update`), **Livestream** (`livestream`) and **Promo Launch**
+  (`promo_launch`). `calendar_issues.issue_type` holds the key (NOT NULL, default `issue`, CHECK). Issue, Update and
+  Livestream are the **schedule categories** (`ITEM_CATEGORIES`): each can have a publishing schedule and fills its
+  Planner slots. Promo Launch is an item type only (`ITEM_TYPES`): it has no schedule and never fills a slot (the
+  Planner leaves it out). The Type picker is on the issue form and quick add (all four) and the Planner popup (the
+  three categories); List, Calendar, Timeline and the issue page show the label, and the List has a **Type** filter
+  (`itype`). A new issue made for a promo project starts as a Promo Launch: the promo project page's
+  **+ Add its launch send** opens New issue with the project linked, the launch date and the type set, and an agent
+  that creates an issue with `promo` and no `issueType` gets `promo_launch`. (A promo project's own launch on the
+  calendar is its launch **event**, `promo_projects.launch_event_id`; that is unchanged.)
+- **Content restrictions:** who an item's content is for. Each brand has its own editable list
+  (`calendar_content_restrictions`, Settings → Calendar → **Content restrictions**; every brand starts with
+  **Unlimited** and **Pro**: seeded by the migration and wherever a brand is made, `seedContentRestrictions` in
+  `@pubcommand/db`; a brand with no list at all is seeded on first read as a fallback, with a
+  `calendar.restriction.seeded` audit row). When items change brand their restrictions follow by name
+  (`features/calendar/restriction-moves.ts`): a Publication Setup record move re-points its items' links to the target
+  brand's entry of the same name (made when missing), and folding a brand into another merges each entry onto the
+  kept brand's entry of the same name or moves it there, so a fold is never blocked by the list. An item can have
+  several (`calendar_issue_restrictions`, by id; both Unlimited and Pro means "Unlimited and Pro"). Pick them with the
+  **Content restriction** tick boxes next to Type on the issue form and in quick add; the issue page and the List
+  show them as small labels, and the List has a **content restriction** filter (`restr`, by name, so it works across
+  brands). Removing an entry is a soft delete: items that have it keep it (the form shows it as removed and keeps it
+  ticked), but it is no longer offered. Renaming changes the label everywhere, since names are read from the list.
+  Code: `features/calendar/restrictions.ts`, `modules/editorial/restrictions.ts`,
+  `features/promo-projects/restriction-settings-actions.ts`.
 - **Schedules** live on the Publication Setup record (`calendar_publications.publishing_schedule`, edited at Settings →
   Calendar → Publishing schedules, or Settings → Publication Setup → the publication → Publishing schedule; see
   `modules/pubsetup/README.md`). A publication has one schedule per type, stored as
