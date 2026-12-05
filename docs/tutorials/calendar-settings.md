@@ -67,7 +67,7 @@ A publishing schedule says how often a publication sends: for example every week
 - A publication that only sends when there is news (for example trade alerts) can stay on **No schedule**. The planner then shows no empty boxes for it.
 - From the **Planner**, click a publication's name to jump straight to its schedule here.
 - **Every day** publishes on market holidays by default (weekends matter more than market closures). Change it under **On a market holiday** if you like.
-- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears.
+- **Indefinite (always the next one)** never ends: the Planner shows just one open box, the next one. When it is filled, skipped or its date has passed, the next one appears. It looks up to 400 days ahead for that next one.
 
 ## Common questions
 

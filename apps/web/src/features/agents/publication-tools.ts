@@ -296,7 +296,7 @@ export const PUBLICATION_TOOLS: Tool[] = [
         holidays: { type: "string", enum: [...HOLIDAY_RULES] },
         send_time: { type: "string", description: "HH:MM, 24-hour." },
         time_zone: { type: "string", description: "IANA name, e.g. America/New_York (default)." },
-        ahead_weeks: { type: ["number", "string"], description: "How far ahead the planner shows open slots: 1-26 weeks (default 2, weekly 4, biweekly 6, monthly 8), or \"indefinite\" (always the next one: a rolling schedule with no end; the planner shows only the next open slot, then the one after once it is filled, skipped or past)." },
+        ahead_weeks: { anyOf: [{ type: "number" }, { type: "string", enum: ["indefinite"] }], description: "How far ahead the planner shows open slots: 1-26 weeks (default 2, weekly 4, biweekly 6, monthly 8), or \"indefinite\" (always the next one: a rolling schedule with no end; the planner shows only the next open slot, then the one after once it is filled, skipped or past)." },
         starts_on: { type: "string", description: "YYYY-MM-DD. Biweekly: the first week that sends (its Monday to Sunday; default this week). Other kinds: optional start." },
         ends_on: { type: "string" },
         note: { type: "string" },
@@ -338,7 +338,9 @@ export const PUBLICATION_TOOLS: Tool[] = [
       set("sendTime", args.send_time);
       set("timeZone", args.time_zone);
       set("aheadWeeks", args.ahead_weeks ?? (args.kind === "none" || !SCHEDULE_KINDS.includes(args.kind as ScheduleKind) ? undefined : emptySchedule(args.kind as ScheduleKind).aheadWeeks));
-      set("startsOn", args.starts_on);
+      // An every-other-week schedule keeps its first week (its alternation) unless starts_on is sent.
+      const stored = args.kind === "biweekly" && args.starts_on === undefined ? parseSchedules(pub.publishingSchedule)[parseItemCategory(String(args.category ?? "")) ?? "issue"] : null;
+      set("startsOn", args.starts_on ?? (stored?.kind === "biweekly" ? stored.startsOn : undefined));
       set("endsOn", args.ends_on);
       set("note", args.note);
       // Which of its schedules: issue (default), update or livestream. The others are kept.

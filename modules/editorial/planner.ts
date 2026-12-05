@@ -13,7 +13,7 @@
  * passed) the next one shows. Nothing is stored; `ahead` carries the items and skips from today on, so the next
  * slot is the same whichever week is shown.
  */
-import { addDays, weekday } from "./dates";
+import { addDays, mondayOf } from "./dates";
 import { ITEM_CATEGORIES, type ItemCategory } from "./categories";
 import { MAX_RANGE_DAYS, hasSlots, horizonEnd, nextSendDays, scheduledDays, type HolidayOf, type PublishingSchedules, type ScheduledDay } from "./schedule";
 import { marketHoliday } from "@pubcommand/market/holidays";
@@ -89,10 +89,8 @@ export function isLiveEventType(eventType: string | null | undefined): boolean {
   return t.includes("editorial") || t.includes("fulfil") || t.includes("fulfill");
 }
 
-/** The Monday on or before a day. */
-export function weekStart(day: string): string {
-  return addDays(day, -((weekday(day) + 6) % 7));
-}
+/** The Monday on or before a day (`mondayOf` in dates.ts). */
+export const weekStart = mondayOf;
 
 export function buildPlanner(input: {
   publications: readonly PlannerPublication[];
