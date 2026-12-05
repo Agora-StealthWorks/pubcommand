@@ -848,5 +848,6 @@ needs a pub code and a brand (its own, or the organization's only brand); the ot
   (`promo_project_id`); Editorial projects have none.
 - The Content Library (`content_library_notes`) is platform-only and has no organization, brand or publication
   columns on purpose: it is not attributed to any business. `origin_ref` is a one-way hash used only to avoid
-  duplicates.
+  duplicates. A note taken back (its article removed from every feed, or for a voice note, its source muted or Learn voice
+  turned off everywhere) keeps its row with `deleted_at` set.
 

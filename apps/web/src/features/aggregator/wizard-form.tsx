@@ -7,11 +7,12 @@ import type { FeedPlan, WizardQuestion } from "../../../../../modules/aggregator
 import { createFeed } from "./actions";
 import { askFeedQuestions, buildFeedPlan } from "./wizard";
 
-const STEPS = ["What you want", "A few questions", "Options", "Review"];
+const STEPS = ["What you want", "A few questions", "Review and create"];
 
 /**
- * New feed, in four steps: the topic, 5–6 questions the AI writes for it, the options (how often, how long, X, charts,
- * who collects, sharing), then the search plan to review before Create feed. Nothing is saved until Create feed.
+ * New feed, in three steps: the topic, 5–6 questions the AI writes for it, then the search plan to review before Create
+ * feed. The options (how often, how long, X, charts, who collects, sharing) have good defaults, so the review shows them
+ * as one line with "Change options" to open them. Nothing is saved until Create feed.
  */
 export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: { initialTopic: string; researchProjectId: string; defaultEngine: Engine }) {
   const [step, setStep] = useState(0);
@@ -29,6 +30,16 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
   const [flags, setFlags] = useState({ scanX: false, collectCharts: true, shareOrg: false });
   const [pending, start] = useTransition();
 
+  const optionsSummary = [
+    FREQUENCY_LABEL[frequency],
+    duration === "date" ? (until ? `until ${until}` : "pick an end date") : DURATION_LABEL[duration],
+    engine !== "PUBCOMMAND" ? ENGINE_LABEL[engine] : null,
+    flags.collectCharts ? "charts on" : "charts off",
+    flags.scanX ? "X on" : null,
+    flags.shareOrg ? "shared with the organization" : "private",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const answerRows = questions.map((q) => ({ question: q.question, answer: (answers[q.id] ?? []).filter(Boolean).join(", ") }));
 
   function ask() {
@@ -50,7 +61,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
       if (!result.ok) return setError(result.error);
       setPlan(result.plan);
       setNote(result.note ?? "");
-      setStep(3);
+      setStep(2);
     });
   }
 
@@ -109,81 +120,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
             <Button type="button" variant="secondary" onClick={() => setStep(0)}>
               Back
             </Button>
-            <Button type="button" onClick={() => setStep(2)}>
-              Next
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <div className="space-y-5">
-          <div>
-            <Label htmlFor="wizard-name">Feed name</Label>
-            <Input id="wizard-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">How often should it collect?</legend>
-            <div className="flex flex-wrap gap-2">
-              {FREQUENCIES.map((f) => (
-                <button key={f} type="button" className={chip(frequency === f)} aria-pressed={frequency === f} onClick={() => setFrequency(f)}>
-                  {FREQUENCY_LABEL[f]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Keep it running for</legend>
-            <div className="flex flex-wrap gap-2">
-              {DURATIONS.map((d) => (
-                <button key={d} type="button" className={chip(duration === d)} aria-pressed={duration === d} onClick={() => setDuration(d)}>
-                  {DURATION_LABEL[d]}
-                  {d === DEFAULT_DURATION ? " (default)" : ""}
-                </button>
-              ))}
-            </div>
-            {duration === "date" ? <input type="date" className="pc-control mt-2" value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Run until" /> : null}
-            <p className="mt-1 text-xs text-muted">When it ends it stops collecting and keeps everything. You can restart it any time.</p>
-          </fieldset>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Who collects?</legend>
-            <div className="flex flex-wrap gap-2">
-              {ENGINES.map((e) => (
-                <button key={e} type="button" className={chip(engine === e)} aria-pressed={engine === e} onClick={() => setEngine(e)}>
-                  {ENGINE_LABEL[e]}
-                </button>
-              ))}
-            </div>
-            {engine !== "PUBCOMMAND" ? <p className="mt-1 text-xs text-muted">GrokBot adds articles through PubCommand&apos;s MCP. Setup steps are in Content Aggregator → Settings.</p> : null}
-          </fieldset>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm">
-              <input type="checkbox" checked={flags.scanX} onChange={(e) => setFlags((f) => ({ ...f, scanX: e.target.checked }))} className="mt-1" />
-              <span>
-                <span className="font-medium">Scan X (Twitter)</span>
-                <span className="block text-xs text-muted">Grok searches X posts on this topic too.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm">
-              <input type="checkbox" checked={flags.collectCharts} onChange={(e) => setFlags((f) => ({ ...f, collectCharts: e.target.checked }))} className="mt-1" />
-              <span>
-                <span className="font-medium">Collect charts and infographics</span>
-                <span className="block text-xs text-muted">Saves charts found in articles, with a description.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm sm:col-span-2">
-              <input type="checkbox" checked={flags.shareOrg} onChange={(e) => setFlags((f) => ({ ...f, shareOrg: e.target.checked }))} className="mt-1" />
-              <span>
-                <span className="font-medium">Share with my organization</span>
-                <span className="block text-xs text-muted">Everyone with the app can view it. Otherwise it is private until you share it.</span>
-              </span>
-            </label>
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="secondary" onClick={() => setStep(1)}>
-              Back
-            </Button>
-            <Button type="button" onClick={makePlan} disabled={pending || (duration === "date" && !until)}>
+            <Button type="button" onClick={makePlan} disabled={pending}>
               {pending ? "Planning the searches…" : "Next"}
             </Button>
           </div>
@@ -191,7 +128,7 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
       ) : null}
 
       {/* The real form: hidden fields carry the wizard's state from the earlier steps. */}
-      <form id="wizard-create" action={createFeed} className={step === 3 ? "space-y-4" : "hidden"}>
+      <form id="wizard-create" action={createFeed} className={step === 2 ? "space-y-4" : "hidden"}>
         <input type="hidden" name="topic" value={topic} />
         <input type="hidden" name="name" value={name} />
         <input type="hidden" name="questions" value={JSON.stringify(questions.map(({ question, kind, options }) => ({ question, kind, options })))} />
@@ -203,6 +140,10 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
         <input type="hidden" name="engine" value={engine} />
         <input type="hidden" name="researchProjectId" value={researchProjectId} />
         {(["scanX", "collectCharts", "shareOrg"] as const).map((key) => (flags[key] ? <input key={key} type="hidden" name={key} value="on" /> : null))}
+        <div>
+          <Label htmlFor="wizard-name">Feed name</Label>
+          <Input id="wizard-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
         {plan ? (
           <>
             <div>
@@ -229,11 +170,78 @@ export function FeedWizard({ initialTopic, researchProjectId, defaultEngine }: {
             </label>
           </>
         ) : null}
+        <details className="rounded-md border border-line p-3">
+          <summary className="cursor-pointer text-sm">
+            <span className="font-medium">Options:</span> {optionsSummary} <span className="text-accent">· Change options</span>
+          </summary>
+          <div className="mt-4 space-y-5">
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">How often should it collect?</legend>
+              <div className="flex flex-wrap gap-2">
+                {FREQUENCIES.map((f) => (
+                  <button key={f} type="button" className={chip(frequency === f)} aria-pressed={frequency === f} onClick={() => setFrequency(f)}>
+                    {FREQUENCY_LABEL[f]}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Keep it running for</legend>
+              <div className="flex flex-wrap gap-2">
+                {DURATIONS.map((d) => (
+                  <button key={d} type="button" className={chip(duration === d)} aria-pressed={duration === d} onClick={() => setDuration(d)}>
+                    {DURATION_LABEL[d]}
+                    {d === DEFAULT_DURATION ? " (default)" : ""}
+                  </button>
+                ))}
+              </div>
+              {duration === "date" ? <input type="date" className="pc-control mt-2" value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Run until" /> : null}
+              <p className="mt-1 text-xs text-muted">When it ends it stops collecting and keeps everything. You can restart it any time.</p>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Who collects?</legend>
+              <div className="flex flex-wrap gap-2">
+                {ENGINES.map((e) => (
+                  <button key={e} type="button" className={chip(engine === e)} aria-pressed={engine === e} onClick={() => setEngine(e)}>
+                    {ENGINE_LABEL[e]}
+                  </button>
+                ))}
+              </div>
+              {engine !== "PUBCOMMAND" ? <p className="mt-1 text-xs text-muted">GrokBot adds articles itself; set it up in Content Aggregator → Settings.</p> : null}
+            </fieldset>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm">
+                <input type="checkbox" checked={flags.scanX} onChange={(e) => setFlags((f) => ({ ...f, scanX: e.target.checked }))} className="mt-1" />
+                <span>
+                  <span className="font-medium">Scan X (Twitter)</span>
+                  <span className="block text-xs text-muted">Grok searches X posts on this topic too.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm">
+                <input type="checkbox" checked={flags.collectCharts} onChange={(e) => setFlags((f) => ({ ...f, collectCharts: e.target.checked }))} className="mt-1" />
+                <span>
+                  <span className="font-medium">Collect charts and infographics</span>
+                  <span className="block text-xs text-muted">Saves charts found in articles, with a description.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm sm:col-span-2">
+                <input type="checkbox" checked={flags.shareOrg} onChange={(e) => setFlags((f) => ({ ...f, shareOrg: e.target.checked }))} className="mt-1" />
+                <span>
+                  <span className="font-medium">Share with my organization</span>
+                  <span className="block text-xs text-muted">Everyone with the app can view it. Otherwise it is private until you share it.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        </details>
+        {duration === "date" && !until ? <p className="text-xs text-muted">Pick the end date under Change options to create the feed.</p> : null}
         <div className="flex gap-2">
-          <Button type="button" variant="secondary" onClick={() => setStep(2)}>
+          <Button type="button" variant="secondary" onClick={() => setStep(1)}>
             Back
           </Button>
-          <Button type="submit">Create feed</Button>
+          <Button type="submit" disabled={duration === "date" && !until}>
+            Create feed
+          </Button>
         </div>
       </form>
     </div>

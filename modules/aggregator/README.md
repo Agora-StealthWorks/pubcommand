@@ -17,8 +17,7 @@ sort articles into data types and write a daily summary. Module id, slug and pla
 
 1. **What you want**: free text, like a brief to a researcher.
 2. **A few questions**: 5–6 questions written by the AI for that topic (`aggregator.questions`), mostly multiple choice. Fixed standard questions are used when the AI is not available.
-3. **Options**: name; how often (every hour, every 6 hours, daily, weekly, only when I run it); **how long it runs** (1 week, **2 weeks — the default**, 1 month, 3 months, until a date, or indefinitely); who collects (PubCommand only, GrokBot only, both); scan X; collect charts (on by default); share with the organization.
-4. **Review**: the search plan (`aggregator.plan`): a summary, web searches, X searches, sources to check often (tracked from the start), starting data types, tickers. Optionally start a historical crawl (30 days, 90 days, a year).
+3. **Review and create**: the feed's name and the search plan (`aggregator.plan`): a summary, web searches, X searches, sources to check often (tracked from the start), starting data types, tickers. Optionally start a historical crawl (30 days, 90 days, a year). The options have good defaults, so they show as one line (for example "Every 6 hours · 2 weeks · charts on · private") with **Change options** to open them: how often (every hour, every 6 hours, daily, weekly, only when I run it); **how long it runs** (1 week, **2 weeks — the default**, 1 month, 3 months, until a date, or indefinitely); who collects (PubCommand only, GrokBot only, both); scan X; collect charts (on by default); share with the organization.
 
 Research Extractor's new-project form can open this wizard prefilled ("Also start a Content Aggregator feed"); the feed is then linked to the research project (`research_projects.feed_id`).
 
@@ -52,11 +51,16 @@ For private sites. Methods: **pasted cookie** (works for any site, including two
 
 ## GrokBot (MCP)
 
-A feed whose "Who collects" includes GrokBot can be filled by GrokBot through PubCommand's MCP. Tools (`apps/web/src/features/agents/aggregator-tools.ts`): `list_aggregator_feeds`, `get_aggregator_feed`, `search_aggregator_articles`, `add_aggregator_article`, `add_aggregator_source`. The agent works with its owner's feed access; added articles go through the same reading pipeline, tagged "GrokBot". The settings page has the Add to GrokBot link, the `mcp.json`, and copy-paste instructions (plus optional organization instructions).
+A feed whose "Who collects" includes GrokBot can be filled by GrokBot through PubCommand's MCP. Tools (`apps/web/src/features/agents/aggregator-tools.ts`): `list_aggregator_feeds`, `get_aggregator_feed`, `search_aggregator_articles`, `add_aggregator_article`, `add_aggregator_source`. The agent works with its owner's feed access; added articles go through the same reading pipeline, tagged "GrokBot". The settings page has a **Connect GrokBot** section (closed unless a feed or the organization default uses GrokBot) with the Add to GrokBot link, the `mcp.json`, and copy-paste instructions (plus optional organization instructions).
 
 ## The Content Library (a separate Brain area)
 
-Everything the feeds learn is also written to `content_library_notes`: one note per article (big idea and summary), voice samples from sources with **Learn voice** on (off by default), daily summaries and chart descriptions. It is **platform-only** (row-level security), has no organization, brand, feed or person column (only a one-way hash to avoid duplicates), is never pushed to brand Brains, and is kept for future content-generation tools (`searchContentLibrary()` in `features/aggregator/library.ts`). Staff read it in the console: Master Brain → Content Library. Deleting a feed does not remove what it taught.
+Everything the feeds learn is also written to `content_library_notes`: one note per article (big idea and summary), voice samples from sources with **Learn voice** on (off by default), daily summaries and chart descriptions. It is **platform-only** (row-level security), has no organization, brand, feed or person column (only a one-way hash to avoid duplicates), is never pushed to brand Brains, and is kept for future content-generation tools.
+
+- **Who reads it**: staff in the console (Master Brain → **Aggregator content**: search words, kind, ticker and dates, a page at a time) and platform agents through the `search_content_library` MCP tool. Organization agents and organization pages never read it. Code: `searchContentLibrary()` in `features/aggregator/library.ts`.
+- **Search**: full-text over title and body (a generated `search_vector`, GIN-indexed), plus an exact topic or site match; without words, newest-written first. Topics are stored in lower case.
+- **What teaches it**: only on-topic articles, never from a source muted in that feed (even when added by hand). Writing-voice notes only from **tracked** sources with Learn voice on, never from pages read with a website login.
+- **Taking back**: removing an article takes back its article and chart notes, and muting a source or turning its Learn voice off takes back its writing-voice note, unless another feed in any organization still holds the same story, chart or learns that voice. Taken-back notes are hidden (`deleted_at`), not erased; writing the same note again brings it back. Deleting a whole feed does not remove what it taught.
 
 ## Sending to Research Extractor
 
@@ -68,4 +72,4 @@ Every change calls `appendOrgAudit`: `aggregator.feed.*` (`aggregator_feed`), `a
 
 ## Data
 
-`aggregator_feeds`, `aggregator_shares`, `aggregator_sources` (the organization's source library, one row per site or X account), `aggregator_feed_sources` (state, learn voice), `aggregator_articles`, `aggregator_data_types`, `aggregator_article_types`, `aggregator_assets`, `aggregator_digests`, `aggregator_runs`, `aggregator_logins`, `aggregator_settings`: all tenant-isolated. `content_library_notes`: platform-only. Migration `20261207100000_content_aggregator`.
+`aggregator_feeds`, `aggregator_shares`, `aggregator_sources` (the organization's source library, one row per site or X account), `aggregator_feed_sources` (state, learn voice), `aggregator_articles`, `aggregator_data_types`, `aggregator_article_types`, `aggregator_assets`, `aggregator_digests`, `aggregator_runs`, `aggregator_logins`, `aggregator_settings`: all tenant-isolated. `content_library_notes`: platform-only. Migrations `20261207100000_content_aggregator` and `20261208100000_content_library_search` (taking back and search).

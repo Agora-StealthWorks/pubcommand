@@ -23,6 +23,7 @@ import {
 } from "../../../../../modules/aggregator/feed";
 import { normalizePlan, type WizardAnswer } from "../../../../../modules/aggregator/prompts";
 import { aggregatorContext, feedFor, type AggregatorViewer } from "./context";
+import { retireArticleNotes, retireVoiceNote } from "./library";
 import { ingestArticle, mergeDataType, runFeed } from "./pipeline";
 import { LOGIN_METHODS, loginDomain, seal, testLogin } from "./logins";
 import { sendArticlesToResearch } from "../research/from-aggregator";
@@ -242,8 +243,14 @@ export async function deleteArticle(formData: FormData) {
   await assertAgentMay("delete", "aggregator");
   const { viewer, feed } = await feedOrBack(text(formData, "feedId", 40), "edit");
   const articleId = text(formData, "articleId", 40);
-  const removed = await tenantDb(viewer.organizationId).aggregatorArticle.deleteMany({ where: { id: articleId, feedId: feed.id } });
-  if (removed.count) await audit(viewer, "aggregator.article.deleted", "aggregator_article", articleId);
+  const db = tenantDb(viewer.organizationId);
+  const article = await db.aggregatorArticle.findFirst({ where: { id: articleId, feedId: feed.id }, select: { url: true, contentHash: true, assets: { select: { originalUrl: true } } } });
+  const removed = await db.aggregatorArticle.deleteMany({ where: { id: articleId, feedId: feed.id } });
+  if (removed.count) {
+    await audit(viewer, "aggregator.article.deleted", "aggregator_article", articleId);
+    // A deleted article stops teaching the Content Library (unless another feed still holds the same story).
+    if (article) await retireArticleNotes({ id: articleId, url: article.url, contentHash: article.contentHash, chartUrls: article.assets.map((a) => a.originalUrl) });
+  }
   go(`/aggregator/${feed.id}`, { notice: "Article removed." });
 }
 
@@ -305,9 +312,12 @@ export async function setSourceState(formData: FormData) {
   if (!state) go(back);
   const db = tenantDb(viewer.organizationId);
   const where = text(formData, "linkId", 40) ? { id: text(formData, "linkId", 40), feedId: feed.id } : { sourceId: text(formData, "sourceId", 40), feedId: feed.id };
-  const link = await db.aggregatorFeedSource.findFirst({ where, select: { id: true, sourceId: true } });
+  const link = await db.aggregatorFeedSource.findFirst({ where, select: { id: true, sourceId: true, learnVoice: true, source: { select: { kind: true, key: true } } } });
   if (!link) go(back, { error: "That source is not in this feed." });
-  await db.aggregatorFeedSource.updateMany({ where: { id: link.id }, data: { state, ...(state === "MUTED" ? { mutedAt: new Date(), mutedById: viewer.actorId, learnVoice: false } : { mutedAt: null, mutedById: null }) } });
+  // Learn voice needs a tracked source, so muting or moving back to Suggested turns it off.
+  await db.aggregatorFeedSource.updateMany({ where: { id: link.id }, data: { state, ...(state === "MUTED" ? { mutedAt: new Date(), mutedById: viewer.actorId, learnVoice: false } : { mutedAt: null, mutedById: null }), ...(state === "SUGGESTED" ? { learnVoice: false } : {}) } });
+  // A muted source's writing-voice note is taken back (unless another feed still learns from it).
+  if (state !== "TRACKED" && link.learnVoice) await retireVoiceNote(link.source, sourceLabel(link.source));
   await audit(viewer, `aggregator.source.${state.toLowerCase()}`, "aggregator_source", link.sourceId, { feedId: feed.id });
   go(back, { notice: state === "MUTED" ? "Muted. The agents will not use this source in this feed." : state === "TRACKED" ? "Tracked." : "Saved." });
 }
@@ -316,10 +326,12 @@ export async function setLearnVoice(formData: FormData) {
   const { viewer, feed } = await feedOrBack(text(formData, "feedId", 40), "edit");
   const learnVoice = on(formData, "learnVoice");
   const db = tenantDb(viewer.organizationId);
-  const link = await db.aggregatorFeedSource.findFirst({ where: { id: text(formData, "linkId", 40), feedId: feed.id }, select: { id: true, sourceId: true, state: true } });
+  const link = await db.aggregatorFeedSource.findFirst({ where: { id: text(formData, "linkId", 40), feedId: feed.id }, select: { id: true, sourceId: true, state: true, source: { select: { kind: true, key: true } } } });
   if (!link) go(`/aggregator/${feed.id}/sources`, { error: "That source is not in this feed." });
-  if (learnVoice && link.state === "MUTED") go(`/aggregator/${feed.id}/sources`, { error: "Unmute the source first." });
+  if (learnVoice && link.state !== "TRACKED") go(`/aggregator/${feed.id}/sources`, { error: "Track the source first." });
   await db.aggregatorFeedSource.updateMany({ where: { id: link.id }, data: { learnVoice } });
+  // Turning it off takes back the writing-voice note (unless another feed still learns from this source).
+  if (!learnVoice) await retireVoiceNote(link.source, sourceLabel(link.source));
   await audit(viewer, learnVoice ? "aggregator.source.voice_on" : "aggregator.source.voice_off", "aggregator_source", link.sourceId, { feedId: feed.id });
   go(`/aggregator/${feed.id}/sources`, { notice: learnVoice ? "Learn voice is on: new articles from this source teach its writing style." : "Learn voice is off." });
 }

@@ -21,7 +21,7 @@ export default async function AggregatorSettingsPage({ params, searchParams }: {
   const context = await aggregatorContext(slug);
   if (!context.ok) notFound();
   const { viewer } = context;
-  const [{ settings, logins, usedThisMonth }, request] = await Promise.all([settingsPage(viewer), currentRequest()]);
+  const [{ settings, logins, usedThisMonth, grokInUse }, request] = await Promise.all([settingsPage(viewer), currentRequest()]);
   const owners = await memberNames(viewer.organizationId, logins.map((l) => l.ownerId));
   const mcpUrl = buildSiteUrl({ rootDomain: rootDomain(), requestHost: request.host, site: { kind: "app" }, pathname: "/api/mcp" });
   const cap = settings?.monthlyArticleCap ?? 3000;
@@ -34,7 +34,7 @@ export default async function AggregatorSettingsPage({ params, searchParams }: {
           ← Content Aggregator
         </Link>
       </p>
-      <PageHeader title="Content Aggregator settings" description="Who collects by default, the monthly limit, website logins for private sites, and how to connect GrokBot." />
+      <PageHeader title="Content Aggregator settings" description="Who collects by default, the monthly limit, website logins for private sites, and GrokBot (optional)." />
       <Flash error={query.error} notice={query.notice} />
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
@@ -71,30 +71,34 @@ export default async function AggregatorSettingsPage({ params, searchParams }: {
           <p className="text-xs text-muted">The AI models these feeds use are chosen in the console (AI Models → Content Aggregator).</p>
         </section>
 
-        <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
-          <h2 className="font-semibold">Let GrokBot fill your feeds</h2>
-          <p className="text-sm text-muted">GrokBot can search and add articles to any feed whose Who collects includes GrokBot. It uses PubCommand&apos;s MCP with your own access.</p>
-          <ol className="list-decimal space-y-1 pl-5 text-sm">
-            <li>
-              <a href={cursorWebInstallLink(MCP_NAME, mcpUrl)} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent">
-                Add PubCommand to GrokBot
-              </a>{" "}
-              (or{" "}
-              <a href={cursorInstallLink(MCP_NAME, mcpUrl)} className="font-semibold text-accent">
-                open GrokBot directly
-              </a>
-              ), then log in and approve.
-            </li>
-            <li>In the feed&apos;s Settings, set Who collects to GrokBot only or PubCommand and GrokBot.</li>
-            <li>Paste the instructions below into GrokBot (or a GrokBot rule), and ask it to fill your feeds.</li>
-          </ol>
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold">mcp.json, if the link does not open GrokBot</summary>
-            <pre className="mt-2 overflow-x-auto rounded bg-canvas px-3 py-2 font-mono text-xs">{cursorMcpJson(MCP_NAME, mcpUrl)}</pre>
-          </details>
-          <Label htmlFor="grok-instructions">Instructions for GrokBot</Label>
-          <textarea id="grok-instructions" readOnly rows={10} value={instructions} className="pc-control w-full font-mono text-xs" />
-        </section>
+        <details className="min-w-0 self-start rounded-xl border border-line bg-white p-4" open={grokInUse}>
+          <summary className="cursor-pointer font-semibold">
+            Connect GrokBot <span className="text-sm font-normal text-muted">(optional)</span>
+          </summary>
+          <div className="mt-3 space-y-3">
+            <p className="text-sm text-muted">Optional. GrokBot can search and add articles to any feed whose Who collects includes GrokBot, with your own access. Most feeds do not need it.</p>
+            <ol className="list-decimal space-y-1 pl-5 text-sm">
+              <li>
+                <a href={cursorWebInstallLink(MCP_NAME, mcpUrl)} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent">
+                  Add PubCommand to GrokBot
+                </a>{" "}
+                (or{" "}
+                <a href={cursorInstallLink(MCP_NAME, mcpUrl)} className="font-semibold text-accent">
+                  open GrokBot directly
+                </a>
+                ), then log in and approve.
+              </li>
+              <li>In the feed&apos;s Settings, set Who collects to GrokBot only or PubCommand and GrokBot.</li>
+              <li>Paste the instructions below into GrokBot (or a GrokBot rule), and ask it to fill your feeds.</li>
+            </ol>
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold">mcp.json, if the link does not open GrokBot</summary>
+              <pre className="mt-2 overflow-x-auto rounded bg-canvas px-3 py-2 font-mono text-xs">{cursorMcpJson(MCP_NAME, mcpUrl)}</pre>
+            </details>
+            <Label htmlFor="grok-instructions">Instructions for GrokBot</Label>
+            <textarea id="grok-instructions" readOnly rows={10} value={instructions} className="pc-control w-full font-mono text-xs" />
+          </div>
+        </details>
 
         <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 lg:col-span-2">
           <h2 className="font-semibold">Website logins</h2>

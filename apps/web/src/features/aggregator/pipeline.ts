@@ -294,13 +294,16 @@ export async function ingestArticle(input: IngestInput): Promise<IngestResult> {
     if (linked) await db.aggregatorFeedSource.updateMany({ where: { id: linked.link.id }, data: { articleCount: { increment: 1 } } });
 
     const charts = reading.charts.map((n) => images[n - 1]).filter((img): img is ImageCandidate => Boolean(img)).slice(0, MAX_CHARTS_PER_ARTICLE);
-    for (const image of charts) await saveChart(input.organizationId, feed, article.id, image, actor, page.readVia === "login" ? null : url);
+    // The Content Library learns only from on-topic articles, never from a source someone muted in this feed (even when
+    // added by hand). Charts are still saved to the feed either way.
+    const teach = reading.relevant && linked?.link.state !== "MUTED";
+    for (const image of charts) await saveChart(input.organizationId, feed, article.id, image, actor, page.readVia === "login" ? null : url, teach);
 
     // The Content Library learns only on-topic articles, and never the organization's own words: its topics are the
     // generic data-type names (not the feed's typed topic), its body the AI's summary (no quotes), and no query strings.
     const typeNames = types.filter((t) => matched.ids.includes(t.id)).map((t) => t.name).concat(matched.create);
     const fromLogin = page.readVia === "login";
-    if (reading.relevant) {
+    if (teach) {
       await writeLibraryNote({
         kind: "article",
         ref: libraryRef("article", hash ?? url ?? article.id),
@@ -312,7 +315,7 @@ export async function ingestArticle(input: IngestInput): Promise<IngestResult> {
         sourceKey: linked ? sourceLabel(linked.source) : null,
       });
       // Voice samples quote the writer, so only from pages anyone can read (never a subscription read with a login).
-      if (linked?.link.learnVoice && linked.link.state !== "MUTED" && !fromLogin && page.text.length > 1500) await learnVoice(input.organizationId, linked.source, page.text, actor);
+      if (linked?.link.learnVoice && linked.link.state === "TRACKED" && !fromLogin && page.text.length > 1500) await learnVoice(input.organizationId, linked.source, page.text, actor);
     }
     return { status: "added", articleId: article.id };
   } catch (error) {
@@ -329,7 +332,7 @@ function imageType(contentType: string, body: Buffer): "image/png" | "image/jpeg
 }
 
 /** Download one image, confirm with the AI that it is a chart or infographic, and keep it. */
-async function saveChart(organizationId: string, feed: Feed, articleId: string, image: ImageCandidate, actorId: string | null, articleUrl: string | null): Promise<void> {
+async function saveChart(organizationId: string, feed: Feed, articleId: string, image: ImageCandidate, actorId: string | null, articleUrl: string | null, teach: boolean): Promise<void> {
   const db = tenantDb(organizationId);
   try {
     if (await db.aggregatorAsset.count({ where: { articleId, originalUrl: image.src } })) return;
@@ -355,7 +358,7 @@ async function saveChart(organizationId: string, feed: Feed, articleId: string, 
       data: { organizationId, feedId: feed.id, articleId, kind: answer.data.kind, originalUrl: image.src.slice(0, 2000), mimeType: mediaType, size: file.body.length, data: new Uint8Array(file.body), caption: image.caption || image.alt, description, tickers },
     });
     const firstClause = description.split(/[.;:]/)[0]?.trim().slice(0, 140);
-    await writeLibraryNote({ kind: "chart", ref: libraryRef("chart", image.src.split("?")[0] ?? image.src), title: firstClause || image.caption || image.alt || "Chart", body: [description, image.caption && `Caption: ${image.caption}`].filter(Boolean).join("\n\n"), tickers, sourceUrl: articleUrl });
+    if (teach) await writeLibraryNote({ kind: "chart", ref: libraryRef("chart", image.src.split("?")[0] ?? image.src), title: firstClause || image.caption || image.alt || "Chart", body: [description, image.caption && `Caption: ${image.caption}`].filter(Boolean).join("\n\n"), tickers, sourceUrl: articleUrl });
   } catch {
     // A chart that cannot be read is skipped; the article stays.
   }
