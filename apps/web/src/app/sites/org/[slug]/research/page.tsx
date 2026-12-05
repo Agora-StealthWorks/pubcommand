@@ -7,7 +7,7 @@ import { createProject } from "@/features/research/actions";
 import { researchContext } from "@/features/research/context";
 import { auditSuperAdminViews } from "@/features/research/context";
 import { listProjects } from "@/features/research/data";
-import { LinkFields } from "@/features/research/link-fields";
+import { KindFields } from "@/features/research/kind-fields";
 import { ideaOptions, projectOptions } from "@/features/research/links";
 
 export default async function ResearchHome({
@@ -65,6 +65,7 @@ export default async function ResearchHome({
                       {project.shareWithBrain && !project.keptFromBrain ? <Badge tone="accent">Brain</Badge> : null}
                       {project.superAdminView ? <Badge tone="warn">Owner-only (you are viewing as super admin)</Badge> : project.ownerOnly ? <Badge tone="accent">🔒 Only you · Big Idea</Badge> : null}
                       {project.onProject ? <Badge tone="ok">Promo project</Badge> : null}
+                      {project.kind === "EDITORIAL" ? <Badge>Editorial</Badge> : !project.promoProjectId && !project.ideaId ? <Badge tone="warn">Promo not linked</Badge> : null}
                     </div>
                     <p className="mt-2 text-xs text-muted">Updated {project.updatedAt.toISOString().slice(0, 10)}</p>
                   </Link>
@@ -91,14 +92,7 @@ export default async function ResearchHome({
                 <Label htmlFor="project-description">Brief (optional)</Label>
                 <Textarea id="project-description" name="description" rows={3} maxLength={2000} placeholder="The angle or question. It helps the AI pick what matters." />
               </div>
-              {ideas.length || promoProjects.length ? (
-                <details className="rounded-md border border-line p-3">
-                  <summary className="cursor-pointer text-sm font-medium">Link to a Big Idea or promo project</summary>
-                  <div className="mt-3">
-                    <LinkFields ideas={ideas} projects={promoProjects} idPrefix="new" stacked />
-                  </div>
-                </details>
-              ) : null}
+              <KindFields ideas={ideas} projects={promoProjects} canCalendar={viewer.canCalendar} canAggregator={viewer.canAggregator} />
               <Button type="submit" className="w-full">
                 Create project
               </Button>

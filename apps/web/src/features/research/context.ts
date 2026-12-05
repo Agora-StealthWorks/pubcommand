@@ -11,6 +11,8 @@ export type ResearchViewer = ResearchVisibilityViewer & {
   actorId: string;
   /** May use Big Ideas (Copy tools on, copy-tools.read): the Big idea picker lists the person's own ideas. */
   canIdeas: boolean;
+  /** May make Content Aggregator feeds (the app is on and aggregator.write): step 2 of a new project offers one. */
+  canAggregator: boolean;
   origin: string;
 };
 
@@ -51,6 +53,7 @@ export async function researchContext(slug?: string): Promise<ResearchContext> {
       isSuperAdmin: staff?.role === "SUPER_ADMIN" && staffReady(staff, ctx.auth.session),
       canCalendar: entitled("editorial") && can(ctx.subject, "editorial.read", ctx.scope),
       canIdeas: entitled("copy-tools") && can(ctx.subject, "copy-tools.read", ctx.scope),
+      canAggregator: entitled("aggregator") && can(ctx.subject, "aggregator.write", ctx.scope),
       origin: request.origin,
     },
   };

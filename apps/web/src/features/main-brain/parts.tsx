@@ -58,6 +58,7 @@ const BRAIN_TABS = [
   { href: "/brain/conflicts", label: "Conflicts" },
   { href: "/brain/map", label: "Map" },
   { href: "/brain/library", label: "Library" },
+  { href: "/brain/content", label: "Content Library" },
   { href: "/brain/import", label: "Import" },
   { href: "/brain/past", label: "Past promos & videos" },
   { href: "/brain/new", label: "+ New note" },

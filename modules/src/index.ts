@@ -1,4 +1,5 @@
 import { createModuleRegistry } from "@pubcommand/core";
+import { manifest as aggregator } from "../aggregator/manifest";
 import { manifest as charts } from "../charts/manifest";
 import { manifest as copyTools } from "../copy-tools/manifest";
 import { manifest as editorial } from "../editorial/manifest";
@@ -29,6 +30,7 @@ export const moduleManifests = [
   promoStudio,
   research,
   copyTools,
+  aggregator,
   intel,
   vidripper,
   forms,
@@ -53,6 +55,7 @@ export const PRODUCT_MODULE_IDS = [
   "promo-studio",
   "research",
   "copy-tools",
+  "aggregator",
   "intel",
   "vidripper",
   "forms",
@@ -67,6 +70,7 @@ export const PRODUCT_MODULE_IDS = [
 ] as const;
 
 export {
+  aggregator,
   charts,
   copyTools,
   editorial,

@@ -71,6 +71,13 @@ const CARDS: AppCard[] = [
     category: "Research & Knowledge",
   },
   {
+    moduleId: "aggregator",
+    name: "Content Aggregator",
+    description: "Topic feeds: AI agents collect articles, X posts, charts and tickers on what you choose, with a daily summary.",
+    icon: "📰",
+    category: "Research & Knowledge",
+  },
+  {
     moduleId: "intel",
     name: "iSpy",
     description: "What every publisher mails: internal, external and affiliate sends, new promos, reused copy and niche trends.",

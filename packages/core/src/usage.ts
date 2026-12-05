@@ -99,7 +99,7 @@ export function activitySummary(input: { action: string; targetType: string; tit
 
 /** Field names never copied: secrets, contact details and plumbing. */
 const SKIP_KEY =
-  /(^id$|Id$|_id$|hash|token|secret|cipher|password|apikey|api_key|key$|email|phone|^ip$|address|cookie|session|credential|oauth|webhook|signature|mime|checksum|^data$|bytes|^slug$|createdAt|updatedAt|deletedAt|At$|color|font|css|^style|^theme|position|order$|^sort|^size$|width|height|url$|^url|href|src$|path$)/i;
+  /(^id$|Id$|_id$|full_?text|^brief$|hash|token|secret|cipher|password|apikey|api_key|key$|email|phone|^ip$|address|cookie|session|credential|oauth|webhook|signature|mime|checksum|^data$|bytes|^slug$|createdAt|updatedAt|deletedAt|At$|color|font|css|^style|^theme|position|order$|^sort|^size$|width|height|url$|^url|href|src$|path$)/i;
 
 /** Field names that usually hold the copy people write, shown first. */
 const TITLE_KEY = /^(title|name|headline|subject|subjectLine|label|heading)$/i;
@@ -179,6 +179,8 @@ export function contentSnapshot(record: Record<string, unknown>, options: { maxL
 
 /** Actions with nothing worth copying (or that would copy something private). */
 export const SNAPSHOT_SKIP_TARGETS: ReadonlySet<string> = new Set([
+  "aggregator_login",
+  "aggregator_settings",
   "user",
   "role",
   "user_group",

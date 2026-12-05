@@ -70,6 +70,15 @@ async function privateNow(targetType: string, targetId: string): Promise<boolean
     const row = await platformTx((tx) => tx.researchProject.findUnique({ where: { id: targetId }, select: LINK_SELECT }));
     return row ? rowKeptFromBrain(row) : false;
   }
+  // Content Aggregator feeds are private until shared with the organization; so are their articles.
+  if (targetType === "aggregator_feed") {
+    const row = await platformTx((tx) => tx.aggregatorFeed.findUnique({ where: { id: targetId }, select: { visibility: true } }));
+    return row?.visibility !== "ORG";
+  }
+  if (targetType === "aggregator_article") {
+    const row = await platformTx((tx) => tx.aggregatorArticle.findUnique({ where: { id: targetId }, select: { feed: { select: { visibility: true } } } }));
+    return row?.feed.visibility !== "ORG";
+  }
   if (targetType === "copy_platform") {
     const row = await platformTx((tx) => tx.copyPlatform.findUnique({ where: { id: targetId }, select: { status: true } }));
     return row?.status !== "sent";

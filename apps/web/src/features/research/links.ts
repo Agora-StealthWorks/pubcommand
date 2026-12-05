@@ -14,6 +14,10 @@ import { accessFor, isResearchOwnerOnly, LINK_SELECT, rowOwnerOnly, superAdminLo
 type LinkViewer = ResearchVisibilityViewer & { actorId: string; canIdeas: boolean; brand: { name: string } };
 type LinkProject = { id: string; brandId: string; ownerId: string; ideaId: string | null; promoProjectId: string | null; shareWithBrain: boolean };
 
+/** PROMO: research for a promo (always linked to its promo project). EDITORIAL: research for editorial content. */
+export type ResearchKind = "PROMO" | "EDITORIAL";
+export const RESEARCH_KINDS: readonly ResearchKind[] = ["PROMO", "EDITORIAL"];
+
 export type LinkChange = { ideaId?: string | null; promoProjectId?: string | null };
 /**
  * `reopened`: the research was owner-only and no longer is (its Big Idea was unlinked), so the usual rules are back:
@@ -112,14 +116,18 @@ export async function setResearchLinks(viewer: LinkViewer, found: { project: Lin
  */
 export async function createResearchWithLinks(
   viewer: LinkViewer,
-  input: { name: string; description: string },
+  input: { name: string; description: string; kind?: ResearchKind; feedId?: string | null },
   change: LinkChange,
 ): Promise<{ ok: true; id: string; ownerOnly: boolean } | { ok: false; error: string }> {
+  const kind = input.kind ?? "PROMO";
+  // A Promo project is always for a promo: it points at its promo project record, or at the Big Idea whose copy
+  // platform becomes one (copy-tools/send.ts moves the link over). Editorial research has no promo link.
+  if (kind === "PROMO" && !change.promoProjectId && !change.ideaId) return { ok: false, error: "Pick the promo project this research is for, or choose Editorial." };
   const draft = { id: "", brandId: viewer.brandId, ownerId: viewer.userId, ideaId: null, promoProjectId: null };
   const plan = change.ideaId || change.promoProjectId ? await planResearchLinks(viewer, draft, "owner", change) : { ok: true as const, ideaId: null, promoProjectId: null, changed: [] as string[] };
   if (!plan.ok) return plan;
   const project = await tenantDb(viewer.organizationId).researchProject.create({
-    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: input.name, description: input.description, ideaId: plan.ideaId, promoProjectId: plan.promoProjectId },
+    data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: input.name, description: input.description, kind, feedId: input.feedId ?? null, ideaId: plan.ideaId, promoProjectId: plan.promoProjectId },
     select: { id: true },
   });
   await appendOrgAudit(viewer.organizationId, { actorId: viewer.actorId, action: "research.project.created", targetType: "research_project", targetId: project.id });

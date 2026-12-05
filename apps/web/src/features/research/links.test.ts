@@ -165,7 +165,12 @@ describe("research links and the owner-only rule", () => {
     // Someone else's idea, or a promo project without Calendar access: refused, and no research is created.
     expect(await createResearchWithLinks(viewer("owner"), { name: `Refused ${suffix}`, description: "" }, { ideaId: ids.otherIdea })).toMatchObject({ ok: false });
     expect(await createResearchWithLinks(viewer("owner", { canCalendar: false }), { name: `Refused ${suffix}`, description: "" }, { promoProjectId: ids.promoProject })).toMatchObject({ ok: false });
+    // A Promo project with no promo project and no Big Idea is refused; Editorial needs no link.
+    expect(await createResearchWithLinks(viewer("owner"), { name: `Refused ${suffix}`, description: "", kind: "PROMO" }, {})).toMatchObject({ ok: false });
     expect(await t.researchProject.count({ where: { name: `Refused ${suffix}` } })).toBe(0);
+    const editorial = await createResearchWithLinks(viewer("owner"), { name: `Editorial ${suffix}`, description: "", kind: "EDITORIAL" }, {});
+    expect(editorial).toMatchObject({ ok: true });
+    expect(await t.researchProject.findFirst({ where: { id: (editorial as { id: string }).id }, select: { kind: true, promoProjectId: true } })).toEqual({ kind: "EDITORIAL", promoProjectId: null });
   });
 
   it("turns the public link off when an idea is linked, and says what reopens on unlink", async () => {

@@ -69,8 +69,17 @@ export async function createProject(formData: FormData) {
   // The optional "Big idea" and "Promo project" pickers: checked first, then created with the links in one step.
   const ideaId = text(formData, "ideaId", 40) || undefined;
   const promoProjectId = text(formData, "promoProjectId", 40) || undefined;
-  const result = await createResearchWithLinks(viewer, { name, description: text(formData, "description", 2000) }, { ideaId, promoProjectId });
+  // Promo research is always linked to its promo project (or the Big Idea that becomes one); Editorial is not.
+  const kind = text(formData, "kind", 10) === "EDITORIAL" ? "EDITORIAL" : "PROMO";
+  const description = text(formData, "description", 2000);
+  const result = await createResearchWithLinks(viewer, { name, description, kind }, kind === "PROMO" ? { ideaId, promoProjectId } : { ideaId });
   if (!result.ok) go("/research", { error: `Not created: ${result.error}` });
+  await audit(viewer, "research.project.kind_set", result.id, { kind });
+  // Step 2 of the create form: "Also start a Content Aggregator feed on this topic" opens the feed wizard, prefilled.
+  if (text(formData, "alsoFeed", 5) === "on" && viewer.canAggregator) {
+    const params = new URLSearchParams({ researchProjectId: result.id, topic: [name, description].filter(Boolean).join(". ").slice(0, 1500) });
+    go(`/aggregator/new?${params.toString()}`, { notice: "Research project created. Now set up its feed." });
+  }
   if (result.ownerOnly) go(`/research/${result.id}`, { notice: "Project created for your Big Idea. Only you can see it until the idea's copy platform is sent." });
   go(`/research/${result.id}`);
 }
@@ -82,6 +91,16 @@ export async function updateProject(formData: FormData) {
   await audit(viewer, "research.project.updated", project.id);
   if (project.shareWithBrain) await refreshBrainNote(runInput(viewer, project.id));
   go(`/research/${project.id}?tab=settings`, { notice: "Saved." });
+}
+
+/** Promo or Editorial (Sharing & settings). Promo research should be linked to its promo project; the page says so until it is. */
+export async function setProjectKind(formData: FormData) {
+  const { viewer, project } = await projectOrBack(text(formData, "projectId", 40), "manage");
+  const kind = text(formData, "kind", 10) === "EDITORIAL" ? "EDITORIAL" : "PROMO";
+  await tenantDb(viewer.organizationId).researchProject.updateMany({ where: { id: project.id }, data: { kind } });
+  await audit(viewer, "research.project.kind_set", project.id, { kind });
+  const unlinked = kind === "PROMO" && !project.promoProjectId && !project.ideaId;
+  go(`/research/${project.id}?tab=settings`, unlinked ? { error: "Saved as Promo. Now pick its promo project under Linked to." } : { notice: "Saved." });
 }
 
 export async function deleteProject(formData: FormData) {
@@ -216,7 +235,7 @@ export async function addCapturedSource(formData: FormData) {
   if (projectId === "new") {
     if (!viewer.canWrite) go("/research/capture", { error: "You need research.write to start a project." });
     const project = await tenantDb(viewer.organizationId).researchProject.create({
-      data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: text(formData, "newName", 160) || text(formData, "title", 160) || "Captured research", description: "" },
+      data: { organizationId: viewer.organizationId, brandId: viewer.brandId, ownerId: viewer.userId, name: text(formData, "newName", 160) || text(formData, "title", 160) || "Captured research", description: "", kind: "EDITORIAL" },
     });
     await audit(viewer, "research.project.created", project.id, { via: "capture" });
     projectId = project.id;

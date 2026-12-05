@@ -41,7 +41,7 @@ export const DEFAULT_MEMBER_ROLE_SLUG: BuiltInMemberRoleSlug = "user";
 export const EDITOR_EXTRA_PERMISSIONS: readonly string[] = ["websites.write", "websites.publish", "miniblog.write", "miniblog.publish"];
 
 /** Extra permissions the Copywriter role adds on top of Editor: writing in Copy tools and Research Extractor. */
-export const COPYWRITER_EXTRA_PERMISSIONS: readonly string[] = ["copy-tools.write", "research.write"];
+export const COPYWRITER_EXTRA_PERMISSIONS: readonly string[] = ["aggregator.write", "copy-tools.write", "research.write"];
 
 export function builtInRolePermissions(slug: BuiltInMemberRoleSlug, manifests: readonly ModuleManifest[]): string[] {
   const all = classifyPermissions(manifests);

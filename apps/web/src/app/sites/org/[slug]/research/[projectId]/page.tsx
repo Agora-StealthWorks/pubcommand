@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyLink } from "@/features/research/copy-link";
 import { Flash } from "@/components/ui";
-import { addShare, addSource, condenseCards, deleteProject, deleteSource, removeShare, renameGroup, rerunSource, setBrainSharing, setPublicLink, suggestGroups, updateProject } from "@/features/research/actions";
+import { addShare, addSource, condenseCards, deleteProject, setProjectKind, deleteSource, removeShare, renameGroup, rerunSource, setBrainSharing, setPublicLink, suggestGroups, updateProject } from "@/features/research/actions";
 import { AutoRefresh } from "@/features/research/auto-refresh";
 import { CardItem, NewCardForm } from "@/features/research/cards";
 import { canEdit, canManage, projectFor, researchContext } from "@/features/research/context";
@@ -114,6 +114,18 @@ export default async function ResearchProjectPage({
       </header>
 
       <Flash error={query.error} notice={query.notice} />
+      {project.kind === "PROMO" && !project.promoProjectId && !project.ideaId ? (
+        <p className="mb-3 rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
+          This is promo research but it is not linked to a promo project.{" "}
+          {manage ? (
+            <Link href={`/research/${project.id}?tab=settings`} className="font-semibold underline">
+              Link it, or mark it Editorial
+            </Link>
+          ) : (
+            "Ask its owner to link it."
+          )}
+        </p>
+      ) : null}
 
       <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line" aria-label="Project sections">
         {tabs.map(([key, label]) => (
@@ -360,7 +372,28 @@ function SettingsTab({
     <div className="grid gap-4 lg:grid-cols-2">
       <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 lg:col-span-2">
         <h2 className="font-semibold">Linked to</h2>
-        <p className="text-sm text-muted">Optional. When a Big Idea&apos;s copy platform is sent, its research moves to the promo project it creates.</p>
+        <p className="text-sm text-muted">Promo research is linked to its promo project or Big Idea; Editorial research is not. When a Big Idea&apos;s copy platform is sent, its research moves to the promo project it creates.</p>
+        <form action={setProjectKind} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="projectId" value={project.id} />
+          <div>
+            <Label htmlFor="settings-kind">What is it for?</Label>
+            <select id="settings-kind" name="kind" defaultValue={project.kind} className="pc-control">
+              <option value="PROMO">A promo (linked to its promo project)</option>
+              <option value="EDITORIAL">Editorial</option>
+            </select>
+          </div>
+          <Button type="submit" variant="secondary">
+            Save
+          </Button>
+        </form>
+        {project.feedId ? (
+          <p className="text-sm">
+            Content Aggregator feed:{" "}
+            <Link href={`/aggregator/${project.feedId}`} className="font-semibold text-accent hover:underline">
+              open the feed →
+            </Link>
+          </p>
+        ) : null}
         <form action={saveResearchLinks} className="space-y-3">
           <input type="hidden" name="projectId" value={project.id} />
           <LinkFields ideas={ideas} projects={projects} ideaId={lockedIdea ? null : project.ideaId} promoProjectId={project.promoProjectId} idPrefix="settings" lockedIdea={lockedIdea} />
