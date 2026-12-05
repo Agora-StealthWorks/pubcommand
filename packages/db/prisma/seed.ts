@@ -1,4 +1,5 @@
 import { moduleRegistry } from "@pubcommand/modules";
+import { seedContentRestrictions } from "../src/calendar-restrictions";
 import { rawPrisma } from "../src/client";
 import { ensureDefaultPlans } from "../src/plans";
 import { ensureSuperadmin } from "../src/superadmin";
@@ -88,7 +89,7 @@ async function main() {
     create: { organizationId: gazette.id, name: "Gazette Daily", slug: "gazette-daily" },
     update: { name: "Gazette Daily" },
   });
-  await db.brand.upsert({
+  const sunday = await db.brand.upsert({
     where: { organizationId_slug: { organizationId: gazette.id, slug: "gazette-sunday" } },
     create: { organizationId: gazette.id, name: "Gazette Sunday", slug: "gazette-sunday" },
     update: { name: "Gazette Sunday" },
@@ -98,6 +99,8 @@ async function main() {
     create: { organizationId: harbor.id, name: "Harbor Weekly", slug: "harbor-weekly" },
     update: { name: "Harbor Weekly" },
   });
+  // Calendar → Content restrictions: every brand starts with Unlimited and Pro (no-op when it already has them).
+  for (const brand of [daily, sunday, weekly]) await seedContentRestrictions(db, brand.organizationId, brand.id);
 
   for (const workspace of [
     { organizationId: gazette.id, brandId: daily.id, name: "Newsroom", slug: "newsroom" },

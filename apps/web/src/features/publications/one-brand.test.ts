@@ -111,6 +111,10 @@ describe("one brand record", () => {
     const kept = await platformTx((tx) => tx.calendarContentRestriction.findMany({ where: { brandId: ids.keep }, select: { name: true } }));
     expect(kept.map((e) => e.name).sort()).toEqual(["Founders VIP", "Pro", "Unlimited"]);
     expect(await platformTx((tx) => tx.calendarIssue.findUnique({ where: { id: ids.item }, select: { brandId: true } }))).toEqual({ brandId: ids.keep });
+    // The fold's audit row says what happened to the list: the item's record move made "Founders VIP" on the kept
+    // brand, so all three old entries merged by name.
+    const audit = await rawPrisma().auditLog.findFirstOrThrow({ where: { organizationId: ids.org, action: "brand.deleted", targetId: ids.old }, select: { metadata: true } });
+    expect(audit.metadata).toMatchObject({ via: "fold", restrictionsMerged: 3, restrictionsMoved: [], restrictionsRevived: [] });
   });
 
   it("a role limited to the brand blocks the fold", async () => {

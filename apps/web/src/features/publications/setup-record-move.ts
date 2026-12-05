@@ -35,7 +35,7 @@ export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBra
   const movedIssueIds = (await tx.calendarIssue.findMany({ where: { brandId: from, publicationCode: rec.code }, select: { id: true } })).map((i) => i.id);
   const issues = await tx.calendarIssue.updateMany({ where: { id: { in: movedIssueIds } }, data: { brandId: toBrandId } });
   // Their content restrictions follow by name: the target brand's entry of the same name (made when missing).
-  const restrictionLinks = await repointIssueRestrictions(tx, movedIssueIds, toBrandId);
+  const restrictions = await repointIssueRestrictions(tx, movedIssueIds, toBrandId);
   // Send-stat label mappings: unique per brand + label, so a label the target already maps stays where it is.
   const taken = new Set((await tx.calendarListMapping.findMany({ where: { brandId: toBrandId }, select: { labelKey: true } })).map((m) => m.labelKey));
   const mappings = await tx.calendarListMapping.findMany({ where: { brandId: from, pubCode: rec.code }, select: { id: true, labelKey: true } });
@@ -67,7 +67,7 @@ export async function moveSetupRecordToBrand(tx: IspyTx, recordId: string, toBra
     action: "pubsetup.publication.brand_moved",
     targetType: "calendar_publication",
     targetId: rec.id,
-    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length, editors: movedEditors.length, restrictionLinks },
+    metadata: { fromBrandId: from, toBrandId, issues: issues.count, mappings: movable.length, editors: movedEditors.length, restrictionLinks: restrictions.links, restrictionsCreated: restrictions.created, restrictionsRevived: restrictions.revived },
   });
   return { ok: true, organizationId: rec.organizationId, sourceRefs };
 }
