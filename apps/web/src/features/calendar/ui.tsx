@@ -181,3 +181,56 @@ export function PostStatsChip({ stats }: { stats: { views: number; ctr: number |
     </span>
   );
 }
+
+/** Small labels for an item's content restrictions ("Unlimited", "Pro"). */
+export function RestrictionLabels({ names }: { names: string[] }) {
+  if (!names.length) return null;
+  return (
+    <>
+      {names.map((name) => (
+        <span key={name} className="inline-flex shrink-0 items-center rounded bg-[#f2f4f7] px-1.5 py-0.5 text-[11px] font-semibold text-[#344054]" title="Content restriction">
+          {name}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * The "Content restriction" multi-select: one tick box per live entry of the brand's list, plus any removed entry the
+ * item already has (marked removed). Posts `restrictionIds` and `restrictionsField` (so a save without the picker
+ * keeps the item's restrictions).
+ */
+export function RestrictionPicker({
+  restrictions,
+  chosen = [],
+  compact = false,
+}: {
+  restrictions: { id: string; name: string; sortOrder: number; deletedAt: Date | null }[];
+  chosen?: string[];
+  compact?: boolean;
+}) {
+  const shown = restrictions
+    .filter((r) => !r.deletedAt || chosen.includes(r.id))
+    .sort((a, b) => Number(Boolean(a.deletedAt)) - Number(Boolean(b.deletedAt)) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  return (
+    <fieldset className="min-w-0">
+      <input type="hidden" name="restrictionsField" value="1" />
+      <legend className={compact ? "sr-only" : "text-sm font-medium text-ink"}>Content restriction</legend>
+      <div className={`${compact ? "" : "mt-1 "}flex flex-wrap gap-2`}>
+        {shown.length ? (
+          shown.map((r) => (
+            <label key={r.id} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-[#eef4ff]">
+              <input type="checkbox" name="restrictionIds" value={r.id} defaultChecked={chosen.includes(r.id)} className="h-4 w-4" />
+              {r.name}
+              {r.deletedAt ? <span className="text-xs text-muted">(removed)</span> : null}
+            </label>
+          ))
+        ) : (
+          <span className="text-sm text-muted">None set up. Add them in Settings → Calendar.</span>
+        )}
+      </div>
+      {compact ? null : <span className="mt-1 block text-xs text-muted">Tick all that apply (both Unlimited and Pro means it is for both).</span>}
+    </fieldset>
+  );
+}

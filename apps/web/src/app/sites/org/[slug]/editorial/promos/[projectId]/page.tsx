@@ -16,6 +16,7 @@ import { linkableResearch, linkedResearch } from "@/features/research/links";
 import { ResearchCard } from "@/features/research/research-card";
 import { fmtDayFull, todayIn } from "../../../../../../../../../../modules/editorial/dates";
 import { projectDate } from "../../../../../../../../../../modules/editorial/projects";
+import { itemCategoryLabel } from "../../../../../../../../../../modules/editorial/categories";
 
 function when(d: Date): string {
   return fmtDayFull(todayIn("America/New_York", d));
@@ -172,7 +173,17 @@ export default async function PromoProjectPage({ params, searchParams }: { param
             />
           ) : null}
 
-          <Section title="Calendar" action={<LinkButton href="/editorial/calendar">Open calendar</LinkButton>}>
+          <Section
+            title="Calendar"
+            action={
+              <span className="flex flex-wrap gap-2">
+                {ctx.canWrite ? (
+                  <LinkButton href={`/editorial/issues/new?${new URLSearchParams({ promo: p.id, ...(date.day ? { date: date.day } : {}), ...(loaded.publication?.code ? { pub: loaded.publication.code } : {}) }).toString()}`}>+ Add its launch send</LinkButton>
+                ) : null}
+                <LinkButton href="/editorial/calendar">Open calendar</LinkButton>
+              </span>
+            }
+          >
             <ul className="divide-y divide-line text-sm">
               {date.day && !loaded.events.some((e) => e.id === p.launchEventId) ? (
                 <li className="py-2">
@@ -200,7 +211,7 @@ export default async function PromoProjectPage({ params, searchParams }: { param
                     {i.title}
                   </Link>
                   <span className="block text-muted">
-                    Issue · {i.mailDate ? fmtDayFull(i.mailDate) : "no date"} · {i.publicationCode}
+                    {itemCategoryLabel(i.issueType)} · {i.mailDate ? fmtDayFull(i.mailDate) : "no date"} · {i.publicationCode}
                   </span>
                 </li>
               ))}

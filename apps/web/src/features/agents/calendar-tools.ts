@@ -1,5 +1,6 @@
 import { rawPrisma, tenantDb } from "@pubcommand/db";
-import { ITEM_CATEGORIES, parseItemCategory } from "../../../../../modules/editorial/categories";
+import { ITEM_TYPES, parseItemType } from "../../../../../modules/editorial/categories";
+import { liveRestrictions, resolveRestrictions } from "../../../../../modules/editorial/restrictions";
 import { addDays, diffDays, isDay, todayIn } from "../../../../../modules/editorial/dates";
 import { FREQUENCIES } from "../../../../../modules/editorial/recurrence";
 import { isTrashKind } from "../../../../../modules/editorial/trash";
@@ -20,6 +21,7 @@ import {
   type CalendarScope,
 } from "../calendar/records";
 import { listTrash } from "../calendar/trash";
+import { loadRestrictions } from "../calendar/restrictions";
 import { loadCalendarRegistry, registryPublicationForCode } from "../calendar/registry-links";
 import { matchGuru, type CalendarRegistry } from "../calendar/registry-links-core";
 import { normalizeName } from "../promo-model/registry-core";
@@ -81,7 +83,7 @@ const EVENT_FIELDS = [
   "ctaLink", "registrationLink", "replayLink", "notes", "peakAttendance", "avgAttendance", "registrations", "newSubscribers", "leads", "orders", "revenue", "messages",
   "promo", "repeat", "repeatUntil", "publication", "gurus",
 ] as const;
-const ISSUE_FIELDS = ["title", "publicationCode", "mailDate", "subjectLines", "status", "issueType", "guru", "writer", "list", "body", "notes", "websiteLink", "ctaLink", "offer", "tickers", "promo"] as const;
+const ISSUE_FIELDS = ["title", "publicationCode", "mailDate", "subjectLines", "status", "issueType", "restrictions", "guru", "writer", "list", "body", "notes", "websiteLink", "ctaLink", "offer", "tickers", "promo"] as const;
 const PROMO_FIELDS = ["name", "stage", "format", "publication", "gurus", "copywriters", "notes", "targetedDate", "launchDate", "launchEstimated", "hotlistPageUrl", "promoFileUrl"] as const;
 const FIELDS: Record<Kind, readonly string[]> = { event: EVENT_FIELDS, issue: ISSUE_FIELDS, promo: PROMO_FIELDS };
 
@@ -102,7 +104,8 @@ function sentFields(args: Record<string, unknown>, kind: Kind, required: boolean
     if (DATE_FIELDS.has(key) && !(typeof value === "string" && isDay(value))) throw new ToolError(`${key} must be a date as YYYY-MM-DD (or "" to clear it).`);
     if (TIME_FIELDS.has(key) && !(typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) throw new ToolError(`${key} must be a time as HH:MM, 24-hour (or "" to clear it).`);
     if (key === "repeat" && !(FREQUENCIES as readonly string[]).includes(String(value))) throw new ToolError(`repeat must be one of: ${FREQUENCIES.join(", ")} (or "" for no repeat).`);
-    if (key === "issueType" && !parseItemCategory(value)) throw new ToolError(`issueType must be one of: ${ITEM_CATEGORIES.join(", ")} (an Issue, an Update or a Livestream).`);
+    if (key === "issueType" && !parseItemType(value)) throw new ToolError(`issueType must be one of: ${ITEM_TYPES.join(", ")} (an Issue, an Update, a Livestream or a Promo Launch).`);
+    if (key === "restrictions" && !(Array.isArray(value) && value.every((v) => typeof v === "string"))) throw new ToolError("restrictions must be an array of content restriction names or ids (calendar_options → choices), or [] for none.");
   }
   return fields as Record<string, unknown>;
 }
@@ -344,6 +347,7 @@ async function eventJson(t: Target, loaded: EventLoaded) {
 
 async function issueJson(t: Target, loaded: IssueLoaded) {
   const i = loaded.issue;
+  const list = await loadRestrictions(t.scope.organizationId, t.scope.brandId);
   return {
     kind: "issue",
     id: i.id,
@@ -353,6 +357,7 @@ async function issueJson(t: Target, loaded: IssueLoaded) {
     mailDate: loaded.mailDate,
     status: i.status,
     issueType: i.issueType,
+    restrictions: list.filter((r) => loaded.restrictionIds.includes(r.id)).sort((a, b) => a.sortOrder - b.sortOrder).map((r) => ({ id: r.id, name: r.name, ...(r.deletedAt ? { removed: true } : {}) })),
     // Put on the Calendar by a publishing schedule (Add to Calendar): its slot, and whether a person has changed it
     // (then the schedule never moves or removes it). offSchedule: changed by a person, no longer on its schedule.
     schedule: i.schedulePublicationId
@@ -448,10 +453,24 @@ function issueForm(loaded: IssueLoaded): Record<string, unknown> {
   };
 }
 
+/**
+ * Sent content restrictions (names or ids) → the form's tick boxes, against the brand's list. Unknown names are an
+ * error (never added to the list); a removed entry is accepted only when the item already has it.
+ */
+async function restrictionFields(t: Target, sent: unknown, current: string[]): Promise<Record<string, unknown>> {
+  if (sent === undefined) return {};
+  const values = Array.isArray(sent) ? sent : sent === null || sent === "" ? [] : [sent];
+  const list = await loadRestrictions(t.scope.organizationId, t.scope.brandId);
+  const { ids, unknown } = resolveRestrictions(values, list, current);
+  if (unknown.length) throw new ToolError(`Unknown content restriction: ${unknown.join(", ")}. ${t.brandName} has: ${liveRestrictions(list).map((r) => r.name).join(", ") || "none"} (Settings → Calendar → Content restrictions). New ones are added there, not here.`);
+  return { restrictionsField: "1", restrictionIds: ids };
+}
+
 /** Sent fields (events and issues) → form fields: the promo project link and the registry links resolved to ids. */
-async function formFields(t: Target, kind: Kind, sent: Record<string, unknown>, rc: RegistryContext = { publication: null, currentHosts: [], notes: [] }): Promise<Record<string, unknown>> {
-  const { promo, publication: _p, gurus: _g, guru: _guru, list: _list, ...rest } = sent;
+async function formFields(t: Target, kind: Kind, sent: Record<string, unknown>, rc: RegistryContext = { publication: null, currentHosts: [], notes: [] }, currentRestrictions: string[] = []): Promise<Record<string, unknown>> {
+  const { promo, publication: _p, gurus: _g, guru: _guru, list: _list, restrictions, ...rest } = sent;
   const out: Record<string, unknown> = { ...rest };
+  if (kind === "issue") Object.assign(out, await restrictionFields(t, restrictions, currentRestrictions));
   if (promo !== undefined) out.promoProjectId = await promoLink(t, promo);
   Object.assign(out, await registryFields(t, kind, sent, rc));
   return out;
@@ -476,7 +495,7 @@ async function saveUpdate(t: Target, kind: Kind, recordId: string, sent: Record<
     const notes: string[] = [];
     const code = typeof sent.publicationCode === "string" && sent.publicationCode.trim() ? sent.publicationCode.trim() : loaded.issue.publicationCode;
     const publication = await registryPublicationForCode(t.scope.organizationId, t.scope.brandId, code);
-    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, kind, sent, { publication, currentHosts: [], notes })) }));
+    const result = await updateIssueRecord(t.scope, loaded.issue, formOf({ ...issueForm(loaded), ...(await formFields(t, kind, sent, { publication, currentHosts: [], notes }, loaded.restrictionIds)) }));
     if (!result.ok) throw new ToolError(result.error);
     return { message: withNotes("Saved.", notes), record: await issueJson(t, await mustIssue(t, recordId)) };
   }
@@ -516,7 +535,7 @@ const fieldsArg = {
   fields: {
     type: "object",
     description:
-      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title. Events: publication (a registry publication: id, pub code or name), gurus (host gurus: registry ids or names; the whole list), hosts (guest hosts who are not gurus). Issues: guru (a registry guru id or name), writer (only for a writer who is not a guru), list (a registry list of the issue's publication: id or name; a list of another publication is refused, and changing the publication clears the old list). Registry names must be your organization's own records (calendar_options → registry); unknown names are refused, and a name that matches several gurus is kept as typed (on Setup → Needs linking) rather than guessed. Promos: publication is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
+      "The record's fields by key (calendar_options lists them per kind, with the allowed stages and statuses). Dates are YYYY-MM-DD, times HH:MM; lists (channels, hosts, subjectLines, tickers, gurus, copywriters) are arrays of strings; \"\" clears a field. promo (events and issues) links a promo project by id or title. Events: publication (a registry publication: id, pub code or name), gurus (host gurus: registry ids or names; the whole list), hosts (guest hosts who are not gurus). Issues: restrictions (content restrictions by name or id from calendar_options; the whole list, [] clears; unknown names are refused), guru (a registry guru id or name), writer (only for a writer who is not a guru), list (a registry list of the issue's publication: id or name; a list of another publication is refused, and changing the publication clears the old list). Registry names must be your organization's own records (calendar_options → registry); unknown names are refused, and a name that matches several gurus is kept as typed (on Setup → Needs linking) rather than guessed. Promos: publication is a pub code, name or id of the brand's publications; gurus are names or ids linked to those publications; copywriters (new promos only) are member names.",
   },
 };
 const seriesScopeArg = {
@@ -540,13 +559,14 @@ export const CALENDAR_TOOLS: Tool[] = [
     available: canRead,
     run: async (ctx, args) => {
       const t = await target(ctx, args, false);
-      const [options, channels, publications, gurus, stages, registry] = await Promise.all([
+      const [options, channels, publications, gurus, stages, registry, restrictions] = await Promise.all([
         loadOptions(t.scope.organizationId, t.scope.brandId),
         listChannels(t.scope.organizationId, t.scope.brandId),
         brandPublicationOptions(t.scope.organizationId, t.scope.brandId),
         brandGuruOptions(t.scope.organizationId, t.scope.brandId),
         brandStages(t.scope.organizationId, t.scope.brandId),
         loadCalendarRegistry(t.scope.organizationId, t.scope.brandId),
+        loadRestrictions(t.scope.organizationId, t.scope.brandId),
       ]);
       const pubName = new Map(registry.publications.map((p) => [p.id, p.name]));
       return {
@@ -560,7 +580,8 @@ export const CALENDAR_TOOLS: Tool[] = [
             "event.eventType (suggested)": options["event.type"],
             "event.format (suggested)": options["event.format"],
             "issue.status (only these)": options["issue.status"],
-            "issue.issueType (only these; default issue)": ITEM_CATEGORIES,
+            "issue.issueType (only these; default issue, or promo_launch for a new issue linked to a promo)": ITEM_TYPES,
+            "issue.restrictions (content restrictions: only these, by name or id; several allowed)": liveRestrictions(restrictions).map((r) => ({ id: r.id, name: r.name })),
             "promo.stage (only these, in order)": stages.map((s) => s.name),
             "event.repeat": FREQUENCIES,
           },
@@ -599,7 +620,8 @@ export const CALENDAR_TOOLS: Tool[] = [
         to: { type: "string", description: "YYYY-MM-DD (default from + 30 days). At most 366 days after from." },
         kinds: { type: "array", items: { type: "string", enum: [...KINDS] }, description: "Only these kinds (default all)." },
         publication: { type: "string", description: "Issues of this pub code only." },
-        issueType: { type: "string", enum: [...ITEM_CATEGORIES], description: "Issues of this type only: issue, update or livestream." },
+        issueType: { type: "string", enum: [...ITEM_TYPES], description: "Issues of this type only: issue, update, livestream or promo_launch." },
+        restriction: { type: "string", description: "Issues with this content restriction only (name or id, calendar_options)." },
       },
       additionalProperties: false,
     },
@@ -619,8 +641,18 @@ export const CALENDAR_TOOLS: Tool[] = [
       const promos = kinds.includes("promo") ? await listProjects(t.scope.organizationId, [{ id: t.scope.brandId, name: t.brandName }]) : [];
       const inRange = (d: string | null) => Boolean(d && d >= from && d <= to);
       const events = kinds.includes("event") ? range.events : [];
-      const issueType = parseItemCategory(str(args, "issueType", 20) ?? "");
-      const issues = kinds.includes("issue") ? range.issues.filter((i) => (!pub || i.publicationCode.toUpperCase() === pub) && (!issueType || i.issueType === issueType)) : [];
+      const issueType = parseItemType(str(args, "issueType", 20) ?? "");
+      const wantedRestriction = str(args, "restriction", 100)?.trim();
+      let restrictionName: string | null = null;
+      if (wantedRestriction) {
+        const list = await loadRestrictions(t.scope.organizationId, t.scope.brandId);
+        const { ids, unknown } = resolveRestrictions([wantedRestriction], list, list.map((r) => r.id));
+        if (unknown.length) throw new ToolError(`Unknown content restriction "${wantedRestriction}". ${t.brandName} has: ${liveRestrictions(list).map((r) => r.name).join(", ") || "none"}.`);
+        restrictionName = list.find((r) => r.id === ids[0])?.name ?? null;
+      }
+      const issues = kinds.includes("issue")
+        ? range.issues.filter((i) => (!pub || i.publicationCode.toUpperCase() === pub) && (!issueType || i.issueType === issueType) && (!restrictionName || i.restrictions.includes(restrictionName)))
+        : [];
       const promoRows = promos.filter((p) => inRange(p.launchDate) || inRange(p.targetedDate));
       const MAX = 300;
       return {
@@ -629,7 +661,7 @@ export const CALENDAR_TOOLS: Tool[] = [
           from,
           to,
           events: events.slice(0, MAX).map((e) => ({ id: e.id, name: e.name, stage: e.stage, eventType: e.eventType, format: e.format, marketingStart: e.marketingStart, eventDate: e.eventDate, eventEnd: e.eventEnd, marketingEnd: e.marketingEnd, startTime: e.startTime, channels: e.channels, hosts: e.hosts, repeating: Boolean(e.seriesId) })),
-          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, writer: i.writer, subjectLines: i.subjectLines, fromSchedule: i.fromSchedule, offSchedule: i.offSchedule })),
+          issues: issues.slice(0, MAX).map((i) => ({ id: i.id, title: i.title, publicationCode: i.publicationCode, mailDate: i.mailDate, status: i.status, issueType: i.issueType, restrictions: i.restrictions, writer: i.writer, subjectLines: i.subjectLines, fromSchedule: i.fromSchedule, offSchedule: i.offSchedule })),
           promos: promoRows.slice(0, MAX).map((p) => ({ id: p.id, name: p.title, stage: p.stage.name, publicationCode: p.pubCode, format: p.format, launchDate: p.launchDate, launchEstimated: p.launchEstimated, targetedDate: p.targetedDate, copywriters: p.copywriters, gurus: p.gurus })),
           ...(events.length > MAX || issues.length > MAX || promoRows.length > MAX ? { truncated: `Only the first ${MAX} of each kind; ask for a shorter range.` } : {}),
         },
@@ -654,7 +686,7 @@ export const CALENDAR_TOOLS: Tool[] = [
     name: "calendar_create",
     title: "Add to the calendar",
     description:
-      "Add an event, an issue or a promo to a brand's calendar, as the calendar's own New forms do. Required: an event's name; an issue's title and publicationCode; a promo's name. An issue's issueType is its type: issue (default), update or livestream; it fills the matching Planner slot. An event with repeat (weekly, biweekly, monthly, quarterly) and an eventDate becomes a repeating series.",
+      "Add an event, an issue or a promo to a brand's calendar, as the calendar's own New forms do. Required: an event's name; an issue's title and publicationCode; a promo's name. An issue's issueType is its type: issue (default), update, livestream (each fills the matching Planner slot) or promo_launch (the send that launches a promo; the default when promo is set and issueType is not). An issue's restrictions are its content restrictions (names or ids from calendar_options; several allowed; unknown names are refused). An event with repeat (weekly, biweekly, monthly, quarterly) and an eventDate becomes a repeating series.",
     inputSchema: { type: "object", properties: { ...where, ...kindArg, ...fieldsArg }, required: ["kind", "fields"], additionalProperties: false },
     effect: "write",
     available: canWrite,

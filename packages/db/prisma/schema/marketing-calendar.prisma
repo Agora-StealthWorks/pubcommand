@@ -115,7 +115,8 @@ model CalendarIssue {
   title           String
   subjectLines    String[]           @default([]) @map("subject_lines")
   status          String             @default("Planned")
-  /// The item's category: issue, update or livestream (modules/editorial/categories.ts; CHECK in the database).
+  /// The item's type: issue, update, livestream (the publishing schedule categories) or promo_launch
+  /// (modules/editorial/categories.ts; CHECK in the database).
   issueType       String             @default("issue") @map("issue_type")
   writer          String?
   body            String?
@@ -167,7 +168,40 @@ model CalendarIssue {
   @@index([promoProjectId])
   @@index([guruId])
   @@index([listId])
+  @@unique([id, organizationId])
   @@map("calendar_issues")
+}
+
+/// A brand's list of content restrictions (Settings → Calendar → Content restrictions; "Unlimited" and "Pro" to
+/// start). Calendar items pick several (calendar_issue_restrictions). Removing one is a soft delete (deleted_at):
+/// items that had it keep it.
+model CalendarContentRestriction {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  brandId        String    @map("brand_id") @db.Uuid
+  name           String
+  sortOrder      Int       @default(0) @map("sort_order")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  @@unique([brandId, name])
+  @@unique([id, organizationId])
+  @@index([organizationId, brandId])
+  @@map("calendar_content_restrictions")
+}
+
+/// The content restrictions of one calendar item, by id (names are read from calendar_content_restrictions).
+model CalendarIssueRestriction {
+  issueId        String   @map("issue_id") @db.Uuid
+  restrictionId  String   @map("restriction_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@id([issueId, restrictionId])
+  @@index([organizationId])
+  @@index([restrictionId])
+  @@map("calendar_issue_restrictions")
 }
 
 /// A registry guru (ispy_gurus.id, the organization's own) who hosts an event. The name is read from the guru.

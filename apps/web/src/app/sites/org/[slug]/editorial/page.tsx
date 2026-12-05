@@ -8,18 +8,19 @@ import { feedItems, listChannels, listPublications, loadRange } from "@/features
 import { loadOptions } from "@/features/calendar/options";
 import { BrandScopeSwitch } from "@/features/calendar/scope-switch";
 import { calendarBrands, itemHref } from "@/features/calendar/scope";
-import { PostStatsChip, SendStatsChip, StageDot } from "@/features/calendar/ui";
+import { PostStatsChip, RestrictionLabels, RestrictionPicker, SendStatsChip, StageDot } from "@/features/calendar/ui";
+import { liveRestrictionList } from "@/features/calendar/restrictions";
 import { statsForIssues } from "@/features/calendar/send-stats";
 import type { IssueSendStats } from "../../../../../../../../modules/editorial/stats";
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
-import { ITEM_CATEGORIES, ITEM_CATEGORY_LABELS, isItemCategory, itemCategoryLabel } from "../../../../../../../../modules/editorial/categories";
+import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 import { ScheduleBadge } from "@/features/calendar/schedule-badge";
 
-type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
+type Query = { q?: string; kind?: string; channel?: string; pub?: string; stage?: string; type?: string; itype?: string; restr?: string; view?: string; f?: string; recurring?: string; from?: string; to?: string; week?: string; error?: string; notice?: string };
 
 const pill = "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold";
 
@@ -36,17 +37,22 @@ export default async function RunningListPage({ params, searchParams }: { params
   const offset = weekOffset(query.week);
   const monday = addDays(mondayOf(today), offset * 7);
   const scope = await calendarBrands(ctx);
-  const [range, weekRange, publications, channels, options] = await Promise.all([
+  const [range, weekRange, publications, channels, options, restrictions] = await Promise.all([
     loadRange(ctx.resolved.id, scope.brandIds, upcoming ? today : from, to),
     loadRange(ctx.resolved.id, scope.brandIds, monday, addDays(monday, 4)),
     listPublications(ctx.resolved.id, scope.brandIds, true),
     listChannels(ctx.resolved.id, scope.brandIds),
     loadOptions(ctx.resolved.id, ctx.brand.id),
+    liveRestrictionList(ctx.resolved.id, ctx.brand.id),
   ]);
   const strip = weekStrip(weekRange.events, today, offset);
   const eventStages = options["event.stage"];
   const eventTypes = [...new Set([...options["event.type"], ...range.events.map((e) => e.eventType).filter((t): t is string => Boolean(t))])];
   const kind = query.kind === "event" || query.kind === "issue" ? query.kind : "all";
+  // Content restriction filter, by name (so it works across brands): only items that have it.
+  const restrictionNames = [...new Set([...restrictions.map((r) => r.name), ...range.issues.flatMap((i) => i.restrictions)])];
+  const restr = restrictionNames.find((n) => n.toLowerCase() === (query.restr ?? "").trim().toLowerCase()) ?? null;
+  const restricted = new Set(restr ? range.issues.filter((i) => i.restrictions.includes(restr)).map((i) => i.id) : []);
   const items = filterFeed(feedItems(range), {
     today,
     upcoming,
@@ -56,11 +62,13 @@ export default async function RunningListPage({ params, searchParams }: { params
     publication: query.pub || undefined,
     stage: query.stage || undefined,
     type: query.type || undefined,
-    itemType: isItemCategory(query.itype) ? query.itype : undefined,
+    itemType: isItemType(query.itype) ? query.itype : undefined,
     hideRecurring: query.recurring === "hide",
     from: from ?? undefined,
     to: to ?? undefined,
-  }).slice(0, 500);
+  })
+    .filter((item) => !restr || (item.kind === "issue" && restricted.has(item.id)))
+    .slice(0, 500);
   // Send stats from Reporting for the shown issues already mailed (only their own publication and day are read),
   // when the person can open Reporting.
   const sendAccess = await sendStatsAccess(slug);
@@ -104,6 +112,7 @@ export default async function RunningListPage({ params, searchParams }: { params
               <option value="issue">Issue</option>
               <option value="update">Update</option>
               <option value="livestream">Livestream</option>
+              <option value="promo_launch">Promo Launch</option>
             </select>
             <Input name="title" placeholder="Name or title" aria-label="Name or title" maxLength={200} required />
             <input type="date" name="date" aria-label="Date" className="pc-control" defaultValue={today} />
@@ -116,6 +125,12 @@ export default async function RunningListPage({ params, searchParams }: { params
               ))}
             </select>
             <Button type="submit">Add</Button>
+            {restrictions.length ? (
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-5">
+                <span className="text-sm text-muted">Content restriction (not for events):</span>
+                <RestrictionPicker restrictions={restrictions} compact />
+              </div>
+            ) : null}
           </form>
         </details>
       ) : null}
@@ -131,14 +146,24 @@ export default async function RunningListPage({ params, searchParams }: { params
             <option value="event">Events only</option>
             <option value="issue">Issues only</option>
           </select>
-          <select name="itype" defaultValue={isItemCategory(query.itype) ? query.itype : ""} aria-label="Issue type" className="pc-control">
+          <select name="itype" defaultValue={isItemType(query.itype) ? query.itype : ""} aria-label="Issue type" className="pc-control">
             <option value="">All types</option>
-            {ITEM_CATEGORIES.map((c) => (
+            {ITEM_TYPES.map((c) => (
               <option key={c} value={c}>
-                {ITEM_CATEGORY_LABELS[c]}s only
+                {ITEM_TYPE_PLURALS[c]} only
               </option>
             ))}
           </select>
+          {restrictionNames.length ? (
+            <select name="restr" defaultValue={restr ?? ""} aria-label="Content restriction" className="pc-control">
+              <option value="">Any content restriction</option>
+              {restrictionNames.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          ) : null}
           {channels.length ? (
             <select name="channel" defaultValue={query.channel ?? ""} aria-label="Channel" className="pc-control">
               <option value="">All channels</option>
@@ -260,6 +285,7 @@ export default async function RunningListPage({ params, searchParams }: { params
                   {ctx.canWrite && i.brandId === ctx.brand.id ? <EditPencil href={`/editorial/issues/${item.id}/edit`} label={`Edit ${item.title}`} /> : null}
                   {brandChip(i.brandId)}
                   <ScheduleBadge issue={i} />
+                  <RestrictionLabels names={i.restrictions} />
                   {/* On phones the stat chips sit in the pill row below, so the title keeps its width. */}
                   <span className="hidden sm:contents">
                     <SendStatsChip stats={sendStats.get(i.id)} />

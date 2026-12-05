@@ -34,7 +34,8 @@ export async function loadPlanner(organizationId: string, brandId: string, range
       select: { id: true, code: true, name: true, color: true, publishingSchedule: true, scheduleWriter: { select: { name: true, deletedAt: true } } },
     }),
     db.calendarIssue.findMany({
-      where: { brandId, deletedAt: null, mailDate: { gte: from, lte: to } },
+      // A Promo Launch fills no schedule slot (categories.ts).
+      where: { brandId, deletedAt: null, issueType: { not: "promo_launch" }, mailDate: { gte: from, lte: to } },
       orderBy: [{ mailDate: "asc" }, { createdAt: "asc" }],
       select: { id: true, publicationCode: true, mailDate: true, title: true, status: true, issueType: true, writer: true, guruId: true, subjectLines: true },
       take: 3000,

@@ -158,7 +158,7 @@ export async function loadProject(organizationId: string, projectId: string) {
       select: { id: true, versionNo: true, sentAt: true, sentById: true },
     }),
     db.calendarEvent.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, name: true, eventType: true, eventDate: true }, orderBy: { eventDate: "asc" }, take: 100 }),
-    db.calendarIssue.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, title: true, publicationCode: true, mailDate: true }, orderBy: { mailDate: "asc" }, take: 100 }),
+    db.calendarIssue.findMany({ where: { promoProjectId: project.id, deletedAt: null }, select: { id: true, title: true, publicationCode: true, mailDate: true, issueType: true }, orderBy: { mailDate: "asc" }, take: 100 }),
     db.promoProjectActivity.findMany({ where: { projectId: project.id }, orderBy: { createdAt: "desc" }, take: 200 }),
   ]);
   const names = await memberNames(organizationId, [project.ownerId, ...project.people.map((p) => p.userId), ...activity.map((a) => a.actorId), ...platforms.map((p) => p.sentById)]);
