@@ -26,7 +26,10 @@ Some data belongs to no organization: the Master Brain (`main_brain_*`) and iSpy
 voice on, daily summaries, chart descriptions) for future content-generation tools. It is platform-only (RLS
 `platform_only`, read and written only through `contentLibrary(fn)` in `features/aggregator/library.ts`), has no
 organization, brand, feed or person column (a one-way hash `origin_ref` prevents duplicates), and is never pushed to
-brand Brains or the Master Brain. Staff read it in the console: Master Brain → Content Library.
+brand Brains or the Master Brain. Staff read it in the console (Master Brain → Aggregator content) and platform agents
+through `search_content_library`; nothing on an organization host reads it. Removing an article takes back
+its article and chart notes, and muting a source (or turning Learn voice off) its writing-voice note (`deleted_at`),
+unless another feed still holds them. Full-text search uses a generated `search_vector`.
 
 
 ## Permissions

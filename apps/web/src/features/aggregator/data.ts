@@ -136,6 +136,11 @@ export async function settingsPage(viewer: AggregatorViewer) {
   const monthStart = new Date();
   monthStart.setUTCDate(1);
   monthStart.setUTCHours(0, 0, 0, 0);
-  const usedThisMonth = await db.aggregatorArticle.count({ where: { createdAt: { gte: monthStart }, detectedVia: { notIn: ["manual", "grokbot"] } } });
-  return { settings, logins, usedThisMonth };
+  const [usedThisMonth, grokFeeds] = await Promise.all([
+    db.aggregatorArticle.count({ where: { createdAt: { gte: monthStart }, detectedVia: { notIn: ["manual", "grokbot"] } } }),
+    db.aggregatorFeed.count({ where: { deletedAt: null, engine: { in: ["GROKBOT", "BOTH"] } } }),
+  ]);
+  // GrokBot setup opens by itself only when the organization uses GrokBot (most feeds are PubCommand only).
+  const grokInUse = grokFeeds > 0 || (settings?.defaultEngine ?? "PUBCOMMAND") !== "PUBCOMMAND";
+  return { settings, logins, usedThisMonth, grokInUse };
 }

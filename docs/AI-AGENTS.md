@@ -508,6 +508,14 @@ types, tickers, charts, Content Library), tagged `grokbot`, and are audited (`ag
 `aggregator.source.tracked`). A muted source stays muted. Content Aggregator → Settings shows the GrokBot link,
 `mcp.json` and copy-paste instructions (`features/aggregator/grokbot.ts`). Details: `modules/aggregator/README.md`.
 
+### Content Library (platform agents)
+
+`search_content_library` (read, platform agents only: `features/agents/content-library-tools.ts`) searches the Content
+Library, the notes Content Aggregator feeds learn (article big ideas and summaries, writing-voice notes, daily summaries,
+chart descriptions), which are not attributed to any organization. Words use full-text search (plus exact topics or
+sites); filters: kind, ticker, since/until (when the note was last written); paging with `offset` / `next_offset`.
+Organization agents never see it, because its notes come from every organization's feeds.
+
 
 ### Using the apps (every app, through its own pages)
 

@@ -5,6 +5,7 @@ import { Flash } from "@/components/ui";
 import { addArticle, deleteArticle, sendToResearch, setSourceState } from "@/features/aggregator/actions";
 import { aggregatorContext, canEditFeed, feedFor } from "@/features/aggregator/context";
 import { articleDetail, articlesTab, researchTargets } from "@/features/aggregator/data";
+import { ReaderFocus } from "@/features/aggregator/reader-focus";
 import { AutoRefresh } from "@/features/research/auto-refresh";
 import { DETECTED_LABEL, type DetectedVia } from "../../../../../../../../../modules/aggregator/feed";
 
@@ -85,7 +86,8 @@ export default async function FeedArticles({ params, searchParams }: { params: P
       {types.some((t) => !t.enabled) ? <p className="mb-3 text-xs text-muted">Articles in turned-off data types are hidden. Change that in Sources &amp; types.</p> : null}
 
       <div className={open ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" : ""}>
-        <section className="min-w-0">
+        {/* On a phone an open article replaces the list; "Back to articles" brings it back. */}
+        <section className={open ? "hidden min-w-0 lg:block" : "min-w-0"}>
           {edit ? (
             <details className="mb-3 rounded-xl border border-line bg-white p-3" open={Boolean(query.add)}>
               <summary className="cursor-pointer text-sm font-semibold">Add an article</summary>
@@ -108,7 +110,7 @@ export default async function FeedArticles({ params, searchParams }: { params: P
           {articles.length ? (
             <ul className={open ? "space-y-2" : "grid gap-3 sm:grid-cols-2"}>
               {articles.map((article) => (
-                <li key={article.id}>
+                <li key={article.id} id={`card-${article.id}`} className="scroll-mt-4">
                   <Link
                     href={link({ a: article.id })}
                     scroll={false}
@@ -145,7 +147,7 @@ export default async function FeedArticles({ params, searchParams }: { params: P
             </ul>
           ) : (
             <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">
-              {query.type || query.ticker || query.q ? "No articles match." : feed.engine === "GROKBOT" ? "No articles yet. GrokBot adds them through PubCommand's MCP (setup in Content Aggregator → Settings)." : "No articles yet. The first run is collecting; this page updates in a few minutes."}
+              {query.type || query.ticker || query.q ? "No articles match." : feed.engine === "GROKBOT" ? "No articles yet. GrokBot adds them itself; set it up in Content Aggregator → Settings." : "No articles yet. The first run is collecting; this page updates in a few minutes."}
             </p>
           )}
           {total > articles.length ? (
@@ -163,11 +165,16 @@ export default async function FeedArticles({ params, searchParams }: { params: P
         </section>
 
         {open ? (
-          <aside className="order-first min-w-0 lg:order-none">
-            <article className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl border border-line bg-white p-4">
+          <aside className="min-w-0 scroll-mt-4">
+            <ReaderFocus articleId={open.id} />
+            {/* Back to the card that was opened, so a long feed keeps its place. */}
+            <Link href={`${link({ a: undefined })}#card-${open.id}`} className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent lg:hidden">
+              ← Back to articles
+            </Link>
+            <article className="rounded-xl border border-line bg-white p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
               <div className="flex items-start justify-between gap-2">
                 <h2 className="pc-break text-lg font-semibold">{open.title}</h2>
-                <Link href={link({ a: undefined })} scroll={false} aria-label="Close" className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-ink">
+                <Link href={link({ a: undefined })} scroll={false} aria-label="Close" className="hidden lg:inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-ink">
                   ✕
                 </Link>
               </div>

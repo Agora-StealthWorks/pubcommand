@@ -61,7 +61,7 @@ export default async function FeedSources({ params, searchParams }: { params: Pr
                       </div>
                       {edit ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          {state !== "MUTED" ? (
+                          {state === "TRACKED" ? (
                             <form action={setLearnVoice} className="flex items-center gap-1">
                               <input type="hidden" name="feedId" value={feed.id} />
                               <input type="hidden" name="linkId" value={link.id} />
@@ -92,7 +92,7 @@ export default async function FeedSources({ params, searchParams }: { params: Pr
             ) : null,
           )}
           {!links.length ? <p className="rounded-xl border border-line bg-white p-6 text-sm text-muted">No sources yet. They are added as the agents find articles.</p> : null}
-          <p className="text-xs text-muted">Learn voice is off by default. Turn it on for writers whose style you want future content tools to learn from. Muted sources are never used in this feed.</p>
+          <p className="text-xs text-muted">Learn voice is off by default. Track a source, then turn it on for writers whose style you want future content tools to learn from. Muted sources are never used in this feed.</p>
         </section>
 
         <section className="min-w-0 space-y-3">
