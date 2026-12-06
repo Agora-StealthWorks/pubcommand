@@ -686,6 +686,26 @@ export function videoPromoText(input: { eyebrow?: string | null; headline: strin
   return lines.length ? `${lines.join("\n")}\n\n${transcript}` : transcript;
 }
 
+/**
+ * The reverse of `videoPromoText`: the headline block lines at the top of a promo's copy and the transcript under
+ * them. `block` is null when the copy does not start with any block line (not a captured video or page).
+ */
+export function parseVideoPromoText(text: string): { block: HeadlineBlock | null; transcript: string } {
+  const lines = text.replace(/\r\n?/g, "\n").trim().split("\n");
+  const block: HeadlineBlock = { ...EMPTY_HEADLINE };
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const m = lines[i]!.trim().match(/^(EYEBROW|HEADLINE|SUBHEAD 2|SUBHEAD):\s*(.*)$/);
+    if (!m) break;
+    const value = m[2]!.trim() || null;
+    if (m[1] === "EYEBROW") block.eyebrow = value;
+    else if (m[1] === "HEADLINE") block.headline = value;
+    else if (m[1] === "SUBHEAD") block.subhead = value;
+    else block.subhead2 = value;
+  }
+  return i > 0 ? { block, transcript: lines.slice(i).join("\n").trim() } : { block: null, transcript: lines.join("\n").trim() };
+}
+
 // ── Vidalytics ──────────────────────────────────────────────────────────────
 
 /** A Vidalytics embed URL's account and embed ids. */

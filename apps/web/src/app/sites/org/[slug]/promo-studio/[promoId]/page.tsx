@@ -180,6 +180,13 @@ export default async function PromoPage({
   const newest = history[0] ?? null;
   // The newest run stopped early and an earlier complete review is still the current one.
   const keptEarlier = Boolean(newest?.incomplete && current && newest.id !== current.id);
+  // The uploaded original (a pasted promo has none) and the copy as a Word transcript with its headline on top.
+  // The promo's own upload, else the newest draft's uploaded file (files are oldest first).
+  const original = files.find((file) => file.kind === "source") ?? [...files].reverse().find((file) => file.kind === "draft_source") ?? null;
+  const downloads = [
+    ...(original ? [{ label: "Original file", href: `/promo-studio/${promo.id}/files/${original.id}` }] : []),
+    ...(promo.sourceText.trim() ? [{ label: "Transcript (Word)", href: `/promo-studio/${promo.id}/transcript` }] : []),
+  ];
   const reviewHref = (key: string) => `/promo-studio/${promo.id}?tab=review&section=${key}`;
 
   const review = (
@@ -296,6 +303,7 @@ export default async function PromoPage({
       actions={{ addDraft, scoreNow, updateBreakdown, setPromoModelFields, linkRegistry: linkPromoRegistryAction }}
       registryPicker={registryPicker && pickerIndex ? { options: registryPickerOptions(pickerIndex, registryPicker.selection, registryPicker.q), guruIds: registryPicker.guruIds, q: registryPicker.q } : null}
       downloadHref={current && !busy ? `/promo-studio/${promo.id}/export` : null}
+      downloads={downloads}
       copyLabHref={null}
       tabCounts={{ files: files.length }}
       chips={
@@ -431,10 +439,19 @@ export default async function PromoPage({
         ),
         copy: (
           <section className="rounded-xl border border-line bg-white p-5">
+            {downloads.length ? (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {downloads.map((d) => (
+                  <a key={d.href} href={d.href} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">
+                    Download: {d.label}
+                  </a>
+                ))}
+              </div>
+            ) : null}
             {promo.sourceText ? (
               <div className="max-h-[75vh] overflow-y-auto whitespace-pre-wrap text-sm leading-7">{promo.sourceText}</div>
             ) : (
-              <p className="text-sm text-muted">Scanned PDF — the AI reads the file directly. Download it from Documents above.</p>
+              <p className="text-sm text-muted">Scanned PDF — the AI reads the file directly. Use the Original file button above.</p>
             )}
           </section>
         ),
