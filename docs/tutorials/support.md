@@ -61,7 +61,7 @@ Open **Agents**, pick an agent, and set:
 - **How it answers a price question**: for example "{service} is usually {price}. If you're ready to join, you can {signup}."
 
 If your wording sounds like advice or a promise ("you should buy", "risk-free"), you'll get a warning to reword it.
-Each agent card shows the last 30 days: how many lookups it made, how often it found an answer, and how many questions it couldn't answer.
+Each agent card shows the last 30 days: how many lookups it made, how often it found an answer, and how many gaps (questions it couldn't answer) it reported.
 
 ## Keep answers fresh
 

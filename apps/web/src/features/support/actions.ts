@@ -23,7 +23,7 @@ import { importPages, importSheet, type ImportResult } from "./website";
 import { googleExportUrl } from "../../../../../modules/support/faq-import";
 import { cleanFilename } from "../../../../../modules/knowledge/attachments";
 import { extractUploadText } from "@/lib/file-text";
-import { markFaqImportRunning, runFaqImport } from "./faq-import";
+import { faqImportRunning, fileKind, markFaqImportRunning, runFaqImport } from "./faq-import";
 import { addPromoRecord } from "./promos";
 import { draftGapAnswer } from "./gap-draft";
 
@@ -268,7 +268,7 @@ export async function saveProfileAction(formData: FormData) {
   const updated = await tenantDb(ctx.resolved.id).supportAgentProfile.updateMany({ where: { id, brandId: ctx.brand.id, deletedAt: null }, data: { ...data, platform: data.remoteAgentId ? "elevenlabs" : "none" } });
   if (!updated.count) redirect(withMessage("/support/agents", "error", "That agent no longer exists."));
   await audit(ctx, "support.agent.updated", "support_agent", id, { categories: data.categories, audiences: data.audiences, active: data.active, tone: data.tone });
-  const advice = adviceHits(data.instructions, data.firstMessage, data.pricingScript, data.escalation);
+  const advice = [...adviceHits(data.instructions, data.firstMessage, data.pricingScript, data.escalation), ...checkContent(`${data.pricingScript}\n${data.firstMessage}`).hits.map((h) => h.match)];
   redirect(
     withMessage(
       `/support/agents/${id}`,
@@ -391,8 +391,9 @@ export async function importFaqAction(formData: FormData) {
   const source = await faqSourceText(formData);
   if ("error" in source) redirect(withMessage("/support/sources#faq", "error", source.error));
   const scope = { organizationId: ctx.resolved.id, brandId: ctx.brand.id, brandName: ctx.brand.name, actorId: ctx.actorId };
+  if (await faqImportRunning(scope)) redirect(withMessage("/support/sources#faq", "error", "An import is still reading. Wait for it to finish, then try again."));
   await markFaqImportRunning(scope, source.name);
-  await audit(ctx, "support.faq.import-started", "brand", ctx.brand.id, { file: source.name, chars: source.text.length });
+  await audit(ctx, "support.faq.import-started", "brand", ctx.brand.id, { kind: fileKind(source.name), chars: source.text.length });
   after(() => runFaqImport(scope, source.name, source.text));
   redirect(withMessage("/support/sources#faq", "notice", "Reading the file. New FAQs appear in Records as drafts in a minute or two: refresh this page to see the result."));
 }
@@ -401,9 +402,11 @@ export async function importFaqAction(formData: FormData) {
 
 export async function addPromoAction(formData: FormData) {
   const ctx = await supportAction("support.write", "/support/sources#promos");
+  if (!ctx.subject.entitledModuleIds.includes("promo-studio")) redirect(withMessage("/support/sources", "error", "Promos are not in this organization's plan."));
   const promoId = idOf(formData, "promoId");
   const result = await addPromoRecord({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId }, promoId);
   if (!result.ok) redirect(withMessage("/support/sources#promos", "error", result.error));
+  if (!result.changed) redirect(withMessage("/support/sources#promos", "notice", "Already up to date: the promo copy has not changed."));
   await audit(ctx, "support.promo.added", "support_record", result.id, { promoId });
   redirect(withMessage("/support/sources#promos", "notice", `Added as a ${result.status} record. Review it and publish it when it is ready${result.gateHits.length ? ` (the gate flagged: ${result.gateHits.join(", ")})` : ""}.`));
 }

@@ -1,5 +1,5 @@
 import { runStructured } from "@pubcommand/ai";
-import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
+import { Prisma, appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { normalizeQuestion } from "../../../../../modules/support/gaps";
 import { FAQ_IMPORT_SYSTEM, FAQ_SCHEMA, cleanPairs, faqPrompt, splitForFaq, type FaqPair } from "../../../../../modules/support/faq-import";
 import { logAiUsage } from "../ai/usage";
@@ -21,6 +21,25 @@ type Scope = { organizationId: string; brandId: string; brandName: string; actor
 
 async function setStatus(scope: Scope, value: FaqImportStatus) {
   await tenantDb(scope.organizationId).supportSettings.updateMany({ where: { brandId: scope.brandId }, data: { lastFaqImport: value as unknown as Prisma.InputJsonValue } });
+}
+
+/** An import that says "running" for longer than this is treated as stopped (the server restarted mid-import). */
+const RUNNING_MAX_MS = 15 * 60_000;
+
+export function isStuck(status: FaqImportStatus | null, now = Date.now()): boolean {
+  return status?.status === "running" && now - new Date(status.at).getTime() > RUNNING_MAX_MS;
+}
+
+export async function faqImportRunning(scope: Scope): Promise<boolean> {
+  const row = await tenantDb(scope.organizationId).supportSettings.findFirst({ where: { brandId: scope.brandId }, select: { lastFaqImport: true } });
+  const status = (row?.lastFaqImport ?? null) as FaqImportStatus | null;
+  return status?.status === "running" && !isStuck(status);
+}
+
+/** Audit metadata keeps the file type only: export file names often carry a customer's name. */
+export function fileKind(name: string): string {
+  const m = /\.([a-z0-9]{1,8})$/i.exec(name);
+  return m ? m[1]!.toLowerCase() : name === "Google file" ? "google" : "text";
 }
 
 export async function markFaqImportRunning(scope: Scope, file: string) {
@@ -70,7 +89,11 @@ export async function runFaqImport(scope: Scope, file: string, text: string): Pr
         null,
         { category: pair.category, audience: pair.audience, status: "draft", title: pair.question, body: pair.answer, tags: "faq-import" },
         { source: "faq-import", sourceRef: `faq:${key.slice(0, 200)}`, note: `Imported from ${file}` },
-      ).catch(() => ({ ok: false as const, error: "duplicate" }));
+      ).catch((error: unknown) => {
+        // The same question saved by another import at the same moment: skip it. Anything else is a real failure.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { ok: false as const, error: "duplicate" };
+        throw error;
+      });
       if (!result.ok) {
         skipped += 1;
         continue;
@@ -80,7 +103,7 @@ export async function runFaqImport(scope: Scope, file: string, text: string): Pr
       gapsAnswered += answered.count;
     }
     await setStatus(scope, { status: "done", file, at: new Date().toISOString(), created, skipped, gapsAnswered, truncated });
-    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "support.faq.imported", targetType: "brand", targetId: scope.brandId, metadata: { file, created, skipped, gapsAnswered, truncated } });
+    await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: "support.faq.imported", targetType: "brand", targetId: scope.brandId, metadata: { kind: fileKind(file), created, skipped, gapsAnswered, truncated } });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error("[support] faq import failed", scope.organizationId, reason);

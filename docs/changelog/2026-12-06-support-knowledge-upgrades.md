@@ -1,6 +1,6 @@
 ---
 title: Support Knowledge - FAQ import, promos, AI gap answers and agent tone
-date: 2026-12-08
+date: 2026-12-06
 summary: Turn support chats or Q&A files into draft FAQs in one step. Add promo copy, let AI draft answers to unanswered questions, set each agent's tone and price wording, and see which answers need a check. The track record lookup now reads the official publication records.
 apps: [support]
 ---

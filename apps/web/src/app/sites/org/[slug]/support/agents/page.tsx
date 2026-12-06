@@ -55,7 +55,7 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
                   <span className="mt-1 block text-xs text-muted">{p.lastUsedAt ? `Last call ${fmtDate(p.lastUsedAt)}` : "Not used yet"}</span>
                   {countOf(calls, p.id) ? (
                     <span className="mt-1 block text-xs text-muted">
-                      Last 30 days: {countOf(calls, p.id)} lookups · {Math.round((countOf(found, p.id) / countOf(calls, p.id)) * 100)}% found an answer · {countOf(gaps, p.id)} question(s) it could not answer
+                      Last 30 days: {countOf(calls, p.id)} lookups · {Math.round((countOf(found, p.id) / countOf(calls, p.id)) * 100)}% answered · {countOf(gaps, p.id)} gap{countOf(gaps, p.id) === 1 ? "" : "s"}
                     </span>
                   ) : null}
                 </Link>

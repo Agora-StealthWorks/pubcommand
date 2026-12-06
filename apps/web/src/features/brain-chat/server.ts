@@ -3,8 +3,6 @@ import { runChat, type AiInput, type ChatActivity, type ChatTool, type ChatTurn 
 import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
 import { checkAttachment, cleanFilename } from "../../../../../modules/knowledge/attachments";
 import { extractUploadText } from "@/lib/file-text";
-
-export { extractUploadText };
 import { frontmatterNiche, withNicheFrontmatter, type NoteNiche } from "../../../../../modules/knowledge/main-brain";
 import {
   BRAINCHAT_SYSTEM,

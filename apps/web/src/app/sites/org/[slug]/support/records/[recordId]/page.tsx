@@ -98,7 +98,7 @@ export default async function SupportRecordPage({ params, searchParams }: { para
                 <Button type="submit" variant="secondary" size="sm">
                   Still correct: mark as checked
                 </Button>
-                <p className="mt-1 text-xs text-muted">Last changed or checked {fmtDate(record.updatedAt)}. Records unchecked for 6 months show “Needs a check”.</p>
+                <p className="mt-1 text-xs text-muted">Last changed or checked {fmtDate(record.updatedAt)}. Published records not checked for 6 months show “Needs a check”.</p>
               </form>
             ) : null}
             {record.status !== "archived" && ctx.canPublish ? (

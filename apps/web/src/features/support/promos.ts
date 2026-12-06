@@ -12,11 +12,13 @@ import { saveRecord, type SaveResult } from "./records";
 export type PromoChoice = { id: string; title: string; createdAt: Date; chars: number; recordId: string | null; recordStatus: string | null };
 
 const PROMO_BODY_MAX = 50_000;
+/** Only the brand's own live promos: never market/competitor or affiliate captures, never one merged into another. */
+const OWN_PROMO = { ownership: "internal", mergedIntoId: null } as const;
 
 export async function promoChoices(organizationId: string, brandId: string, q = ""): Promise<PromoChoice[]> {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
-    where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, ...(q.trim() ? { title: { contains: q.trim().slice(0, 100), mode: "insensitive" as const } } : {}) },
+    where: { ...NOT_DRAFT_PROMO, ...OWN_PROMO, brandId, deletedAt: null, ...(q.trim() ? { title: { contains: q.trim().slice(0, 100), mode: "insensitive" as const } } : {}) },
     orderBy: { createdAt: "desc" },
     take: 25,
     select: { id: true, title: true, createdAt: true, sourceText: true, currentVersion: { select: { text: true } } },
@@ -29,10 +31,10 @@ export async function promoChoices(organizationId: string, brandId: string, q = 
   });
 }
 
-export async function addPromoRecord(scope: { organizationId: string; brandId: string; actorId: string }, promoId: string): Promise<SaveResult> {
+export async function addPromoRecord(scope: { organizationId: string; brandId: string; actorId: string }, promoId: string): Promise<SaveResult & { changed?: boolean }> {
   const db = tenantDb(scope.organizationId);
   const promo = await db.promo.findFirst({
-    where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null },
+    where: { ...NOT_DRAFT_PROMO, ...OWN_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null },
     select: { id: true, title: true, sourceText: true, currentVersion: { select: { text: true } } },
   });
   if (!promo) return { ok: false, error: "That promo no longer exists." };
@@ -41,12 +43,13 @@ export async function addPromoRecord(scope: { organizationId: string; brandId: s
   const sourceRef = `promo:${promo.id}`;
   const existing = await db.supportRecord.findFirst({ where: { brandId: scope.brandId, sourceRef }, select: { id: true, locked: true, audience: true, status: true, sourceHash: true } });
   if (existing?.locked) return { ok: false, error: "That promo's record was edited here, so it is not refreshed. Unlock it on its record page first." };
-  if (existing && existing.sourceHash === contentHash(text)) return { ok: true, id: existing.id, gateHits: [], status: existing.status };
+  if (existing && existing.sourceHash === contentHash(text)) return { ok: true, id: existing.id, gateHits: [], status: existing.status, changed: false };
   const body = `What ${promo.title} says, as written. Quote it; do not add to it.\n\n${text.slice(0, PROMO_BODY_MAX)}`;
-  return saveRecord(
+  const saved = await saveRecord(
     { organizationId: scope.organizationId, brandId: scope.brandId, actorId: scope.actorId, canPublish: false },
     existing?.id ?? null,
     { category: "promos", audience: existing?.audience ?? "public", status: "draft", title: promo.title.slice(0, 300), body, tags: "promo" },
     { source: "promo", sourceRef, sourceHash: contentHash(text), note: "Promo copy refreshed" },
   );
+  return saved.ok ? { ...saved, changed: true } : saved;
 }

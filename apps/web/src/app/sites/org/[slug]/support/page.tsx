@@ -89,6 +89,14 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
           {total} record{total === 1 ? "" : "s"}
           {source ? ` from ${sourceLabel(source)}` : ""}
           {q ? ` matching “${q}”` : ""}
+          {source ? (
+            <>
+              {" · "}
+              <Link href="/support" className="underline">
+                Show all
+              </Link>
+            </>
+          ) : null}
         </p>
         {ctx.canWrite ? (
           <Link href="/support/records/new" className="inline-flex min-h-11 items-center rounded-md bg-accent px-3.5 text-sm font-semibold text-white">

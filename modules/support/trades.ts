@@ -2,7 +2,7 @@
  * Track-record answers for finance brands. Read live from the official publication records
  * (Track Record → Overview, synced from Airtable or the publication's sheet), never copied in.
  * The result is the record's own return, so the agent says the same number the record shows.
- * Rules: closed trades only; only portfolios the brand has made public; never a ranked or
+ * Rules: closed trades only; only the brand's active, tracked publications; never a ranked or
  * "worst trades" list; at least one filter (ticker, publication or dates) so the agent
  * cannot dump the record; results ordered by close date, never by gain.
  */
