@@ -24,6 +24,8 @@ summary: See everything your brand sends (live events, editorial issues and prom
 
 The List view starts with **This week** ("Upcoming / Active Events"), Monday to Friday: the live events only, meaning events (sales events, promo launches), **Livestream** items and **Promo Launch** items. Issues and updates are not in it: see them in **Upcoming editorial** and the **Editorial Calendar**. A busy day shows the first few and **+N more**, which opens the List for that day showing the same live events (the **Live events only** type filter). Use **‹** and **›** to move a week.
 
+Below the strip, the List itself also shows **live events only**: events (sales events), promo projects, livestreams and promo launches. Issues and updates are not on the List: find them in **Upcoming editorial** and plan them in the **Editorial Calendar**. Use the **All live events** filter to show just events, just livestreams or just promo launches.
+
 **See every brand at once:** if you can see more than one brand's Calendar, click **All brands** in the filter bar of the List, Calendar, Timeline or Promo projects view. Each item then shows its brand. Click your brand's name next to it to go back. Opening an item from another brand switches you to that brand.
 
 ## Add an event

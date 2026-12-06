@@ -15,7 +15,7 @@ import type { IssueSendStats } from "../../../../../../../../modules/editorial/s
 import { sendStatsAccess } from "@/features/calendar/send-stats-access";
 import { EditPencil, WeekStrip } from "@/features/calendar/week-strip";
 import { addDays, fmtDay, fmtTime, isDay, todayIn } from "../../../../../../../../modules/editorial/dates";
-import { ITEM_TYPES, ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel, LIVE_FILTER, LIVE_ITEM_TYPES } from "../../../../../../../../modules/editorial/categories";
+import { ITEM_TYPE_PLURALS, isItemType, itemCategoryLabel, LIVE_FILTER, LIVE_ITEM_TYPES } from "../../../../../../../../modules/editorial/categories";
 import { filterFeed, STAGE_COLORS, stageOn } from "../../../../../../../../modules/editorial/stages";
 import { eventTypeColor, mondayOf, weekOffset, weekStrip } from "../../../../../../../../modules/editorial/week";
 import { ScheduleBadge } from "@/features/calendar/schedule-badge";
@@ -53,7 +53,10 @@ export default async function RunningListPage({ params, searchParams }: { params
   const strip = weekStrip(weekRange.events, today, offset, weekRange.issues.filter((i) => STRIP_TYPES.has(i.issueType ?? "")));
   const eventStages = options["event.stage"];
   const eventTypes = [...new Set([...options["event.type"], ...range.events.map((e) => e.eventType).filter((t): t is string => Boolean(t))])];
-  const kind = query.kind === "event" || query.kind === "issue" ? query.kind : "all";
+  // The List shows live events only: events (sales events, promo projects), livestreams and promo launches.
+  // Issues and updates live in Upcoming editorial and the Editorial Calendar.
+  const show = query.itype === "event" || (isItemType(query.itype) && STRIP_TYPES.has(query.itype)) ? query.itype : "";
+  const kind = show === "event" ? "event" : "all";
   // Content restriction filter, by name (so it works across brands): only items that have it.
   const restrictionNames = [...new Set([...restrictions.map((r) => r.name), ...range.issues.flatMap((i) => i.restrictions)])];
   const restr = restrictionNames.find((n) => n.toLowerCase() === (query.restr ?? "").trim().toLowerCase()) ?? null;
@@ -67,7 +70,7 @@ export default async function RunningListPage({ params, searchParams }: { params
     publication: query.pub || undefined,
     stage: query.stage || undefined,
     type: query.type || undefined,
-    itemType: isItemType(query.itype) || query.itype === LIVE_FILTER ? query.itype : undefined,
+    itemType: show === "event" ? undefined : show || LIVE_FILTER,
     hideRecurring: query.recurring === "hide",
     from: from ?? undefined,
     to: to ?? undefined,
@@ -143,15 +146,10 @@ export default async function RunningListPage({ params, searchParams }: { params
         <div className="flex flex-wrap items-center gap-2">
           <Input name="q" defaultValue={query.q ?? ""} placeholder="Search" aria-label="Search" className="w-full sm:w-56" />
           {scope.canAll ? <BrandScopeSwitch all={scope.all} brandName={ctx.brand.name} /> : null}
-          <select name="kind" defaultValue={kind} aria-label="Events or issues" className="pc-control">
-            <option value="all">Events and issues</option>
+          <select name="itype" defaultValue={show} aria-label="What to show" className="pc-control">
+            <option value="">All live events</option>
             <option value="event">Events only</option>
-            <option value="issue">Issues only</option>
-          </select>
-          <select name="itype" defaultValue={isItemType(query.itype) || query.itype === LIVE_FILTER ? query.itype : ""} aria-label="Issue type" className="pc-control">
-            <option value="">All types</option>
-            <option value={LIVE_FILTER}>Live events only</option>
-            {ITEM_TYPES.map((c) => (
+            {LIVE_ITEM_TYPES.map((c) => (
               <option key={c} value={c}>
                 {ITEM_TYPE_PLURALS[c]} only
               </option>
