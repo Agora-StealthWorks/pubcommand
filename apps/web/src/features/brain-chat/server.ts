@@ -1,7 +1,8 @@
 import type { PlatformRole } from "@pubcommand/core";
 import { runChat, type AiInput, type ChatActivity, type ChatTool, type ChatTurn } from "@pubcommand/ai";
 import { appendPlatformAudit, type Prisma } from "@pubcommand/db";
-import { checkAttachment, cleanFilename, extensionOf } from "../../../../../modules/knowledge/attachments";
+import { checkAttachment, cleanFilename } from "../../../../../modules/knowledge/attachments";
+import { extractUploadText } from "@/lib/file-text";
 import { frontmatterNiche, withNicheFrontmatter, type NoteNiche } from "../../../../../modules/knowledge/main-brain";
 import {
   BRAINCHAT_SYSTEM,
@@ -24,8 +25,6 @@ import { publishLive } from "./live-bus";
 import { routeTurn, toolsForRoute } from "./router";
 import { syncPushDown } from "../main-brain/push";
 
-/** Below this many characters, a PDF is treated as scanned and sent to the AI as a document. */
-const SCANNED_PDF_TEXT_MIN = 400;
 /** Largest scanned PDF handed to the AI in a turn. */
 const PDF_DIRECT_MAX_BYTES = 20 * 1024 * 1024;
 const LIVE_SAVE_MS = 900;
@@ -35,50 +34,6 @@ const HISTORY_TURNS = 30;
 export type Staff = { userId: string; email: string; role: PlatformRole };
 
 export type StoredUpload = { name: string; noteId: string; title: string; chars: number; scanned: boolean };
-
-type Extracted = { text: string; scanned: boolean };
-
-/** Text from an uploaded file: Word, PDF, plain text, Markdown, CSV, JSON or HTML. */
-export async function extractUploadText(name: string, data: Buffer): Promise<Extracted | { error: string }> {
-  const ext = extensionOf(name);
-  if (ext === "docx") {
-    const mammoth = await import("mammoth");
-    const { value } = await mammoth.extractRawText({ buffer: data });
-    return value.trim() ? { text: value.trim(), scanned: false } : { error: `${name} has no text in it.` };
-  }
-  if (ext === "pdf") {
-    const { extractText, getDocumentProxy } = await import("unpdf");
-    let text = "";
-    try {
-      const pdf = await getDocumentProxy(new Uint8Array(data));
-      const result = await extractText(pdf, { mergePages: true });
-      text = (Array.isArray(result.text) ? result.text.join("\n") : result.text).trim();
-    } catch {
-      text = "";
-    }
-    return text.length < SCANNED_PDF_TEXT_MIN ? { text: "", scanned: true } : { text, scanned: false };
-  }
-  if (["txt", "md", "markdown", "csv", "tsv", "json"].includes(ext)) {
-    const text = data.toString("utf8").replace(/^﻿/, "").trim();
-    return text ? { text, scanned: false } : { error: `${name} is empty.` };
-  }
-  if (ext === "html" || ext === "htm") {
-    const text = data
-      .toString("utf8")
-      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/[ \t]+/g, " ")
-      .replace(/\n\s*\n+/g, "\n\n")
-      .trim();
-    return text ? { text, scanned: false } : { error: `${name} has no text in it.` };
-  }
-  return { error: `${name}: upload Word (.docx), PDF, text, Markdown, CSV, JSON or HTML files.` };
-}
 
 /**
  * Save an uploaded file as a Master Brain note (the text, with the original

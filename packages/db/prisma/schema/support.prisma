@@ -18,7 +18,7 @@ model SupportRecord {
   url                String?
   tags               String[]          @default([])
   publicationCodes   String[]          @default([]) @map("publication_codes")
-  /// manual | pubsetup | brain | website | gap | platform
+  /// manual | pubsetup | brain | website | gap | platform | faq-import | promo
   source             String            @default("manual")
   /// Stable id of what this was made from (pubsetup:pub:<id>, brain:<noteId>, site:<url>). Unique per brand.
   sourceRef          String?           @map("source_ref")
@@ -97,6 +97,12 @@ model SupportAgentProfile {
   instructions     String               @default("")
   escalation       String               @default("")
   firstMessage     String               @default("") @map("first_message")
+  /// warm | professional | upbeat | calm (modules/support/guide.ts TONES)
+  tone             String               @default("warm")
+  /// Topics the agent must not discuss, one per line.
+  avoidTopics      String               @default("") @map("avoid_topics")
+  /// How the agent answers a price question (placeholders {service} {price} {signup}). Empty = the default.
+  pricingScript    String               @default("") @map("pricing_script")
   /// SHA-256 of the key (shown once). Null until a key is made.
   keyHash          String?              @unique @map("key_hash")
   keyPrefix        String?              @map("key_prefix")
@@ -250,6 +256,8 @@ model SupportSettings {
   pubsetupSync       Boolean   @default(true) @map("pubsetup_sync")
   lastPubsetupAt     DateTime? @map("last_pubsetup_at")
   lastPubsetupResult Json?     @map("last_pubsetup_result")
+  /// The last FAQ import: { status, file, at, created, skipped, gapsAnswered, reason }.
+  lastFaqImport      Json?     @map("last_faq_import")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
   @@unique([brandId])

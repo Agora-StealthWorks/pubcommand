@@ -33,6 +33,8 @@ export const AI_FEATURES: AiFeatureInfo[] = [
   { id: "master-brain.book-summary", label: "Book summary", area: "Master Brain books", codeModel: OPUS, claudeOnly: true },
   { id: "brain-conflicts.check", label: "Conflict check", area: "Master Brain conflicts", codeModel: OPUS },
   { id: "brain-conflicts.merge", label: "Conflict merge", area: "Master Brain conflicts", codeModel: OPUS },
+  { id: "support.faq-import", label: "FAQ import", area: "Support Knowledge", codeModel: SONNET },
+  { id: "support.gap-draft", label: "Gap answer draft", area: "Support Knowledge", codeModel: SONNET },
   { id: "knowledge.ask", label: "Knowledge Ask", area: "Knowledge", codeModel: OPUS },
   { id: "editorial.whats-working", label: "What's working", area: "Editorial", codeModel: OPUS },
   { id: "editorial.writing-assist", label: "Writing assist", area: "Editorial calendar", codeModel: OPUS },

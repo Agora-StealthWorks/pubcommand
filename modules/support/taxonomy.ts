@@ -16,6 +16,7 @@ export const CATEGORIES = {
   events: { label: "Events & webinars", hint: "Public events, live sessions and how to attend." },
   faqs: { label: "FAQs", hint: "Short answers to common customer questions." },
   issues: { label: "Known issues & fixes", hint: "Known problems and the steps that fix them." },
+  promos: { label: "Promos & presentations", hint: "What the editors said in promos and videos, quoted as written. Never analysis or results." },
   website: { label: "Website directory", hint: "Posts, articles and reports on the website: what each is, when it ran and its link." },
   trades: { label: "Track record (closed trades)", hint: "Closed trades, read live from Track Record. Finance brands, members only." },
 } as const;
@@ -33,7 +34,7 @@ export const AUDIENCE_LABELS: Record<Audience, string> = { public: "Public (anyo
 export const STATUSES = ["draft", "published", "archived"] as const;
 export type RecordStatus = (typeof STATUSES)[number];
 
-export const SOURCES = ["manual", "pubsetup", "brain", "website", "gap", "platform"] as const;
+export const SOURCES = ["manual", "pubsetup", "brain", "website", "gap", "platform", "faq-import", "promo"] as const;
 export type RecordSource = (typeof SOURCES)[number];
 export const SOURCE_LABELS: Record<RecordSource, string> = {
   manual: "Written here",
@@ -42,6 +43,8 @@ export const SOURCE_LABELS: Record<RecordSource, string> = {
   website: "Website import",
   gap: "From a gap",
   platform: "From the agent platform",
+  "faq-import": "FAQ import",
+  promo: "Promo",
 };
 
 export function isCategory(value: unknown): value is Category {

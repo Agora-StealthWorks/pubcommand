@@ -3,7 +3,7 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { recordStatusAction, unlockRecordAction } from "@/features/support/actions";
+import { checkedRecordAction, recordStatusAction, unlockRecordAction } from "@/features/support/actions";
 import { fmtDate } from "@/features/support/data";
 import { UUID, supportPage } from "@/features/support/guard";
 import { RecordForm } from "@/features/support/record-form";
@@ -92,6 +92,15 @@ export default async function SupportRecordPage({ params, searchParams }: { para
             </Section>
           ) : null}
           <Section title="Status">
+            {record.status === "published" && ctx.canWrite ? (
+              <form action={checkedRecordAction} className="mb-3">
+                <input type="hidden" name="recordId" value={record.id} />
+                <Button type="submit" variant="secondary" size="sm">
+                  Still correct: mark as checked
+                </Button>
+                <p className="mt-1 text-xs text-muted">Last changed or checked {fmtDate(record.updatedAt)}. Published records not checked for 6 months show “Needs a check”.</p>
+              </form>
+            ) : null}
             {record.status !== "archived" && ctx.canPublish ? (
               <form action={recordStatusAction}>
                 <input type="hidden" name="recordId" value={record.id} />

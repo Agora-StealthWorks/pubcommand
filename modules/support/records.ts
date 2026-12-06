@@ -141,3 +141,10 @@ export function slugify(value: string): string {
       .slice(0, 80) || "record"
   );
 }
+
+/** A published record nobody has saved or checked for this many days shows "Needs a check". */
+export const STALE_DAYS = 180;
+
+export function isStale(updatedAt: Date, now: Date = new Date()): boolean {
+  return now.getTime() - updatedAt.getTime() > STALE_DAYS * 86_400_000;
+}

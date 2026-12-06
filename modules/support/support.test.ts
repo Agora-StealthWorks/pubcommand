@@ -278,6 +278,15 @@ describe("track record", () => {
     expect(tradeAnswer(picked)[0]).toMatchObject({ ticker: "LOSS", result: "-20.0%" });
     expect(tradeAnswer([row({ direction: "SHORT", exitPrice: 8 })])[0]!.result).toBe("+20.0%");
   });
+
+  it("uses the record's own return and matches the pub code", () => {
+    const check = checkTradeQuery({ publication: "war" });
+    if (!check.ok) throw new Error(check.message);
+    const rows = [row({ publication: "The War Room", publicationCode: "WAR", exitPrice: null, entryPrice: null, returnPct: 0.315 }), row({ publication: "Other", publicationCode: "OTH" })];
+    const picked = selectTrades(rows, check.filters);
+    expect(picked).toHaveLength(1);
+    expect(tradeAnswer(picked)[0]!.result).toBe("+31.5%");
+  });
 });
 
 describe("sources", () => {

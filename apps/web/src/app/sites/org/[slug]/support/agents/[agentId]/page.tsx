@@ -13,6 +13,7 @@ import { ScopeFields } from "@/features/support/scope-fields";
 import { searchKnowledge } from "@/features/support/search";
 import { Section, categoryLabel } from "@/features/support/ui";
 import { currentRequest } from "@/lib/request";
+import { TONES } from "../../../../../../../../../../modules/support/guide";
 
 function syncLine(value: unknown): string {
   if (!value || typeof value !== "object") return "";
@@ -159,6 +160,16 @@ export default async function SupportAgentPage({ params, searchParams }: { param
                   </div>
                 </div>
                 <ScopeFields niche={ctx.profile.niche} categories={profile.categories} audiences={profile.audiences} />
+                <div className="max-w-xs">
+                  <Label htmlFor="p-tone">Tone</Label>
+                  <select id="p-tone" name="tone" defaultValue={profile.tone} className="pc-control w-full">
+                    {Object.entries(TONES).map(([key, tone]) => (
+                      <option key={key} value={key}>
+                        {tone.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <Label htmlFor="p-first">Opening line (optional)</Label>
                   <Input id="p-first" name="firstMessage" defaultValue={profile.firstMessage} maxLength={500} placeholder={`Hi, I'm ${profile.personaName}. How can I help?`} />
@@ -170,6 +181,22 @@ export default async function SupportAgentPage({ params, searchParams }: { param
                 <div>
                   <Label htmlFor="p-ins">Extra instructions (one per line)</Label>
                   <Textarea id="p-ins" name="instructions" defaultValue={profile.instructions} rows={4} maxLength={4000} />
+                </div>
+                <div>
+                  <Label htmlFor="p-avoid">Topics it must not discuss (one per line, optional)</Label>
+                  <Textarea id="p-avoid" name="avoidTopics" defaultValue={profile.avoidTopics} rows={2} maxLength={2000} placeholder="Upcoming launches" />
+                </div>
+                <div>
+                  <Label htmlFor="p-price">How it answers a price question (optional)</Label>
+                  <Textarea
+                    id="p-price"
+                    name="pricingScript"
+                    defaultValue={profile.pricingScript}
+                    rows={2}
+                    maxLength={1500}
+                    placeholder="{service} is usually {price}. If you're ready to join, you can {signup}."
+                  />
+                  <p className="mt-1 text-xs text-muted">{"{service}, {price} and {signup} are filled in from your pricing records. Only used when the agent can read Pricing."}</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="min-w-0">

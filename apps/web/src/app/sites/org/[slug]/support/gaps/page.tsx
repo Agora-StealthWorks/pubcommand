@@ -3,7 +3,7 @@ import { Button, Label, Textarea } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { gapStatusAction, pasteGapsAction } from "@/features/support/actions";
+import { draftGapAction, gapStatusAction, pasteGapsAction } from "@/features/support/actions";
 import { fmtDate } from "@/features/support/data";
 import { supportPage } from "@/features/support/guard";
 import { Empty, Section } from "@/features/support/ui";
@@ -52,9 +52,15 @@ export default async function SupportGapsPage({ params, searchParams }: { params
               {ctx.canWrite ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {gap.status === "open" ? (
-                    <Link href={`/support/records/new?gap=${gap.id}`} className="inline-flex min-h-11 items-center rounded-md bg-accent px-3 text-sm font-semibold text-white">
-                      Write the answer
-                    </Link>
+                    <>
+                      <form action={draftGapAction}>
+                        <input type="hidden" name="gapId" value={gap.id} />
+                        <Button type="submit">Draft it with AI</Button>
+                      </form>
+                      <Link href={`/support/records/new?gap=${gap.id}`} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold">
+                        Write it myself
+                      </Link>
+                    </>
                   ) : null}
                   {gap.recordId ? (
                     <Link href={`/support/records/${gap.recordId}`} className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm font-semibold">
