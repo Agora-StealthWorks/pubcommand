@@ -39,6 +39,8 @@ export type PromoRecordProps = {
   /** Flash messages and notices, shown above the tabs. */
   notices?: ReactNode;
   downloadHref: string | null;
+  /** More downloads beside it in the header: the uploaded original, the transcript as Word. */
+  downloads?: { label: string; href: string }[];
   copyLabHref: string | null;
   /** The registry pickers' options while editing the links (?links=1), else null. */
   registryPicker?: RegistryPicker | null;
@@ -136,10 +138,15 @@ export function PromoRecord(props: PromoRecordProps) {
             </form>
           ) : null}
           {props.downloadHref ? (
-            <a href={props.downloadHref} className={linkButton}>
-              Download
+            <a href={props.downloadHref} className={linkButton} title="The analysis as a Word document">
+              Analysis (Word)
             </a>
           ) : null}
+          {props.downloads?.map((d) => (
+            <a key={d.href} href={d.href} className={linkButton}>
+              {d.label}
+            </a>
+          ))}
         </div>
       </header>
 

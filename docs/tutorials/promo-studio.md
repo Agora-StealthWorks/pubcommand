@@ -108,6 +108,7 @@ Open any promo to see its record page.
 - **Top:** the promo's own eyebrow, headline and subhead, then the **Predicted pull** strip across the page: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). The longer explanations are behind the ⓘ buttons and under **Details**. "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the strip adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
+- **Download buttons** (top right): **Analysis (Word)** is the copy review as a Word document. **Original file** downloads the file you uploaded (the PDF or Word file; a pasted promo has none). **Transcript (Word)** downloads the promo's copy as a Word document with its headline on top (eyebrow, headline and subhead), plus its publisher, publication and creative code. The same buttons are at the top of **More → Copy**.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
 
 ### Add a new draft
@@ -317,6 +318,8 @@ The **Publishers & gurus** tab shows the official list of publishers and gurus (
 **Why is a guru missing?** Support staff who only help on a publication (contributors) are not listed. Only editors are.
 
 ## Good to know
+
+- **Where is the file I uploaded?** On the promo's page, press **Original file** at the top right. For a video, the **Transcript (Word)** button gives you the transcript with the page's headline on top.
 
 - PDFs are read with their design. Word files and pasted copy are read as words only.
 - It knows your brand, publications and editors from Publication Setup.
