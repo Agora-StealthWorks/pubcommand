@@ -197,7 +197,11 @@ badge for schedule-linked items, and link to the item. A day shows up to `WEEK_D
 a link to the List filtered to that day's live items (`dayListHref`: `itype=live`, the List's **Live events only**
 type filter: events, livestreams and promo launches, `LIVE_FILTER` in `filterFeed`). The header counts every item in the week ("N items").
 Below it: quick add (**Event** or **Promo Launch** only; issues, updates and livestreams are planned in the
-Editorial Calendar, and the action refuses them), filters (search, events/issues, channel, event type, publication, stage, "Upcoming / active only", "Hide recurring events") and the list rows with publication and stage pills.
+Editorial Calendar, and the action refuses them), filters (search, what to show — all live events, events only,
+livestreams only or promo launches only (`itype`) —, channel, event type, publication, stage, "Upcoming / active only",
+"Hide recurring events") and the list rows with publication and stage pills. The List rows are the **live events only**
+too (events, promo projects, livestreams and promo launches): issues and updates are never listed there; they are in
+Upcoming editorial and the Editorial Calendar.
 
 ## Promo projects
 
@@ -364,8 +368,8 @@ draft. Code: `drafts.ts` (uploads, removal, analysis requests and runs), `draft-
 A plain list of the editorial items (issues, updates and livestreams, scheduled or not) for the next 6 months (`loadUpcomingIssues`: issues only, no events or stats), grouped by day
 (`modules/editorial/upcoming.ts`). Each row: publication code chip, type label (not for a plain issue), title (opens
 the item), status pill, writer and the **Scheduled** badge. Filters: the **All brands** switch, a brand picker when All brands is
-on, and **Type** (`itype`). Promo launches are left out (they are sales sends, on the List). The List itself is
-unchanged apart from its strip and quick add: it still lists events and every item type, with its filters.
+on, and **Type** (`itype`). Promo launches are left out (they are sales sends, on the List). The List shows only live
+events (events, promo projects, livestreams and promo launches), never issues or updates.
 
 ## Editorial Calendar (the planner, `/editorial/planner`)
 
