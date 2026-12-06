@@ -2,8 +2,10 @@ import { tenantDb } from "@pubcommand/db";
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { approveProposalAction, importCsvAction, ingestKeyAction, proposeBrainAction, rejectProposalAction, sheetAction, syncPubsetupAction } from "@/features/support/actions";
+import { addPromoAction, approveProposalAction, importCsvAction, importFaqAction, ingestKeyAction, proposeBrainAction, rejectProposalAction, sheetAction, syncPubsetupAction } from "@/features/support/actions";
 import { brainCandidates } from "@/features/support/brain";
+import type { FaqImportStatus } from "@/features/support/faq-import";
+import { promoChoices } from "@/features/support/promos";
 import { SecretButton } from "@/features/support/client";
 import { ensureSettings, fmtDate } from "@/features/support/data";
 import { supportPage } from "@/features/support/guard";
@@ -22,7 +24,7 @@ function summary(value: unknown): string {
     .join(", ");
 }
 
-export default async function SupportSourcesPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string; brainq?: string }> }) {
+export default async function SupportSourcesPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string; brainq?: string; promoq?: string }> }) {
   const { slug } = await params;
   const query = await searchParams;
   const access = await supportPage(slug);
@@ -32,11 +34,14 @@ export default async function SupportSourcesPage({ params, searchParams }: { par
   const db = tenantDb(ctx.resolved.id);
   const settings = await ensureSettings(ctx.resolved.id, ctx.brand.id);
   const brainEntitled = ctx.subject.entitledModuleIds.includes("knowledge");
-  const [pubCount, siteCount, proposals, candidates] = await Promise.all([
+  const promosEntitled = ctx.subject.entitledModuleIds.includes("promo-studio");
+  const lastFaq = (settings.lastFaqImport ?? null) as FaqImportStatus | null;
+  const [pubCount, siteCount, proposals, candidates, promos] = await Promise.all([
     db.supportRecord.count({ where: { brandId: ctx.brand.id, source: "pubsetup" } }),
     db.supportRecord.count({ where: { brandId: ctx.brand.id, source: "website", status: { not: "archived" } } }),
     db.supportProposal.findMany({ where: { brandId: ctx.brand.id, status: "pending" }, orderBy: { createdAt: "desc" }, take: 30 }),
     ctx.canWrite && brainEntitled ? brainCandidates(ctx.resolved.id, ctx.brand.id, query.brainq ?? "") : Promise.resolve([]),
+    ctx.canWrite && promosEntitled ? promoChoices(ctx.resolved.id, ctx.brand.id, query.promoq ?? "") : Promise.resolve([]),
   ]);
   const proposedRefs = new Set(proposals.map((p) => p.sourceRef));
   const { origin } = await currentRequest();
@@ -44,6 +49,39 @@ export default async function SupportSourcesPage({ params, searchParams }: { par
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
+
+      <Section id="faq" title="FAQ import" description="Turn support chats or a Q&A document into FAQs. Upload Word, PDF, Excel, CSV, Markdown or text, paste a shared Google Doc or Sheet link, or paste the text. The AI pulls out the questions and answers, leaves out personal details, skips questions you already have, and adds the rest as drafts for you to review.">
+        {lastFaq ? (
+          <p className="text-sm text-muted">
+            Last import ({lastFaq.file}, {fmtDate(lastFaq.at)}):{" "}
+            {lastFaq.status === "running"
+              ? "still reading…"
+              : lastFaq.status === "failed"
+                ? `failed: ${lastFaq.reason ?? "unknown error"}`
+                : `${lastFaq.created ?? 0} new draft FAQ(s), ${lastFaq.skipped ?? 0} skipped, ${lastFaq.gapsAnswered ?? 0} gap(s) answered${lastFaq.truncated ? ". The file was long, so only the first part was read" : ""}.`}{" "}
+            {lastFaq.status === "done" && lastFaq.created ? <a className="underline" href="/support?source=faq-import&status=draft">Review the drafts</a> : null}
+          </p>
+        ) : null}
+        {ctx.canWrite ? (
+          <form action={importFaqAction} className="mt-3 grid min-w-0 gap-3 lg:grid-cols-3">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="faqFile">Upload a file</Label>
+              <input id="faqFile" name="file" type="file" accept=".docx,.pdf,.xlsx,.csv,.md,.markdown,.txt,.html,.json" className="block w-full min-w-0 text-sm" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="faqLink">or a Google Doc / Sheet link</Label>
+              <Input id="faqLink" name="link" placeholder="https://docs.google.com/document/d/…" inputMode="url" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="faqText">or paste the text</Label>
+              <Textarea id="faqText" name="text" rows={3} placeholder="Customer: … / Agent: …" />
+            </div>
+            <div className="lg:col-span-3">
+              <Button type="submit">Make FAQs</Button>
+            </div>
+          </form>
+        ) : null}
+      </Section>
 
       <Section title="Publication Setup" description="Each publication and editor becomes a public record (public-safe fields only: no positioning, voice, compliance notes or internal email). Offers become a price record that stays a draft until a publisher confirms it.">
         <p className="text-sm text-muted">
@@ -110,6 +148,49 @@ export default async function SupportSourcesPage({ params, searchParams }: { par
           ) : null}
         </div>
       </Section>
+
+      {promosEntitled && ctx.canWrite ? (
+        <Section id="promos" title="Promos" description="Add a promo's copy as written, so an agent can tell a reader what an editor said in a presentation. Only the copy comes across: never the analysis, scores or results. It arrives as a draft; publish it once you have checked it. Adding it again refreshes the text.">
+          <form className="flex min-w-0 flex-wrap gap-2" role="search">
+            <Input name="promoq" defaultValue={query.promoq ?? ""} placeholder="Search promos" aria-label="Search promos" className="min-w-0 flex-1" />
+            <Button type="submit" variant="secondary">
+              Search
+            </Button>
+          </form>
+          {promos.length ? (
+            <ul className="mt-3 divide-y divide-line">
+              {promos.map((promo) => (
+                <li key={promo.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium [overflow-wrap:anywhere]">{promo.title}</span>
+                    <span className="block text-xs text-muted">
+                      {fmtDate(promo.createdAt)} · {promo.chars ? `${Math.round(promo.chars / 1000)}k characters` : "no copy"}
+                      {promo.recordId ? (
+                        <>
+                          {" · "}
+                          <a className="underline" href={`/support/records/${promo.recordId}`}>
+                            In Support Knowledge ({promo.recordStatus})
+                          </a>
+                        </>
+                      ) : null}
+                    </span>
+                  </span>
+                  {promo.chars ? (
+                    <form action={addPromoAction}>
+                      <input type="hidden" name="promoId" value={promo.id} />
+                      <Button type="submit" variant="secondary" size="sm">
+                        {promo.recordId ? "Refresh" : "Add"}
+                      </Button>
+                    </form>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-muted">{query.promoq ? "No promos match." : "No promos in this brand yet."}</p>
+          )}
+        </Section>
+      ) : null}
 
       <Section id="brain" title="Brand Brain" description={`Copy a note from ${ctx.brand.name}'s Brain. The Brain is internal, so a note becomes a proposal: the content gate checks it and a publisher approves the final wording.`}>
         {!brainEntitled ? (

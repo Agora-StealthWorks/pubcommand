@@ -59,7 +59,7 @@ export async function agentMaterial(organizationId: string, profile: ProfileRow,
     scope,
   );
   const tools = toolsFor(scope, brandProfile);
-  const guide = renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation }, brand: brandProfile, tools });
+  const guide = renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation, tone: profile.tone, avoidTopics: profile.avoidTopics, pricingScript: profile.pricingScript }, brand: brandProfile, tools });
   return { docs, tools, guide, scope, brand: brandProfile, apiBase: origin };
 }
 

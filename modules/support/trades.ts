@@ -1,5 +1,7 @@
 /**
- * Track-record answers for finance brands. Read live from Track Record, never copied in.
+ * Track-record answers for finance brands. Read live from the official publication records
+ * (Track Record → Overview, synced from Airtable or the publication's sheet), never copied in.
+ * The result is the record's own return, so the agent says the same number the record shows.
  * Rules: closed trades only; only portfolios the brand has made public; never a ranked or
  * "worst trades" list; at least one filter (ticker, publication or dates) so the agent
  * cannot dump the record; results ordered by close date, never by gain.
@@ -7,15 +9,21 @@
 
 export type TradeRow = {
   symbol: string;
+  /** Options: the stock the option is on (a ticker question matches it too). */
+  underlying?: string;
   name: string;
   direction: string;
   status: string;
   entryDate: Date;
-  entryPrice: number;
+  entryPrice: number | null;
   exitDate: Date | null;
   exitPrice: number | null;
   portfolio: string;
   publication: string;
+  /** The publication's pub code (matched exactly by the publication filter). */
+  publicationCode?: string;
+  /** The record's own return as a fraction (0.25 = +25%). Used when present. */
+  returnPct?: number | null;
 };
 
 export type TradeQuery = { ticker?: string; publication?: string; from?: string; to?: string; q?: string };
@@ -45,8 +53,9 @@ export function checkTradeQuery(query: TradeQuery): TradeCheck {
   return { ok: true, filters: { ticker, publication, from, to } };
 }
 
-export function closedResultPct(row: Pick<TradeRow, "direction" | "entryPrice" | "exitPrice">): number | null {
-  if (row.exitPrice == null || !(row.entryPrice > 0)) return null;
+export function closedResultPct(row: Pick<TradeRow, "direction" | "entryPrice" | "exitPrice" | "returnPct">): number | null {
+  if (row.returnPct != null && Number.isFinite(row.returnPct)) return row.returnPct * 100;
+  if (row.exitPrice == null || row.entryPrice == null || !(row.entryPrice > 0)) return null;
   const raw = ((row.exitPrice - row.entryPrice) / row.entryPrice) * 100;
   return row.direction === "SHORT" ? -raw : raw;
 }
@@ -57,9 +66,9 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 export function selectTrades(rows: readonly TradeRow[], filters: Extract<TradeCheck, { ok: true }>["filters"]): TradeRow[] {
   const pub = filters.publication?.toLowerCase();
   return rows
-    .filter((r) => r.status === "CLOSED" && r.exitDate && r.exitPrice != null)
-    .filter((r) => !filters.ticker || r.symbol.toUpperCase() === filters.ticker)
-    .filter((r) => !pub || r.publication.toLowerCase().includes(pub) || r.portfolio.toLowerCase().includes(pub))
+    .filter((r) => r.status === "CLOSED" && r.exitDate && (r.exitPrice != null || r.returnPct != null))
+    .filter((r) => !filters.ticker || r.symbol.toUpperCase() === filters.ticker || r.underlying?.toUpperCase() === filters.ticker)
+    .filter((r) => !pub || r.publicationCode?.toLowerCase() === pub || r.publication.toLowerCase().includes(pub) || r.portfolio.toLowerCase().includes(pub))
     .filter((r) => !filters.from || (r.exitDate as Date) >= filters.from)
     .filter((r) => !filters.to || (r.exitDate as Date) <= filters.to)
     .sort((a, b) => (b.exitDate as Date).getTime() - (a.exitDate as Date).getTime() || a.symbol.localeCompare(b.symbol))

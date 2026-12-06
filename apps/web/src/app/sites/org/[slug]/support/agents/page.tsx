@@ -17,10 +17,22 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
   if (access.kind === "denied") return <Denied title={access.title} />;
   const { ctx } = access;
   const db = tenantDb(ctx.resolved.id);
+  const since = new Date(Date.now() - 30 * 86_400_000);
   const [profiles, connection] = await Promise.all([
     db.supportAgentProfile.findMany({ where: { brandId: ctx.brand.id, deletedAt: null }, orderBy: { name: "asc" } }),
     db.supportConnection.findFirst({ where: { brandId: ctx.brand.id, platform: "elevenlabs" }, select: { keyHint: true, updatedAt: true } }),
   ]);
+  // Last 30 days per agent: lookups, lookups that found something, and gaps it reported.
+  const ids = profiles.map((p) => p.id);
+  const lookupTools = ["search_knowledge", "get_record", "find_articles", "lookup_trades"];
+  const [calls, found, gaps] = ids.length
+    ? await Promise.all([
+        db.supportApiCall.groupBy({ by: ["profileId"], where: { profileId: { in: ids }, createdAt: { gte: since }, tool: { in: lookupTools }, status: { lt: 500 } }, _count: { _all: true } }),
+        db.supportApiCall.groupBy({ by: ["profileId"], where: { profileId: { in: ids }, createdAt: { gte: since }, tool: { in: lookupTools }, status: 200, hits: { gt: 0 } }, _count: { _all: true } }),
+        db.supportGap.groupBy({ by: ["profileId"], where: { brandId: ctx.brand.id, profileId: { in: ids }, lastSeenAt: { gte: since } }, _count: { _all: true } }),
+      ])
+    : [[], [], []];
+  const countOf = (rows: { profileId: string | null; _count: { _all: number } }[], id: string) => rows.find((r) => r.profileId === id)?._count._all ?? 0;
 
   return (
     <div className="space-y-4">
@@ -41,6 +53,11 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
                   </span>
                   <span className="mt-1 block text-xs text-muted [overflow-wrap:anywhere]">{p.categories.map(categoryLabel).join(", ") || "No categories yet"}</span>
                   <span className="mt-1 block text-xs text-muted">{p.lastUsedAt ? `Last call ${fmtDate(p.lastUsedAt)}` : "Not used yet"}</span>
+                  {countOf(calls, p.id) ? (
+                    <span className="mt-1 block text-xs text-muted">
+                      Last 30 days: {countOf(calls, p.id)} lookups · {Math.round((countOf(found, p.id) / countOf(calls, p.id)) * 100)}% found an answer · {countOf(gaps, p.id)} question(s) it could not answer
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             ))}

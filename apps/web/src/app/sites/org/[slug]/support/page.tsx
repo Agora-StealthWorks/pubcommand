@@ -7,10 +7,10 @@ import { fmtDate } from "@/features/support/data";
 import { supportPage } from "@/features/support/guard";
 import { searchKnowledge } from "@/features/support/search";
 import { AudienceBadge, Empty, StatusBadge, categoryLabel, sourceLabel } from "@/features/support/ui";
-import { toPlain } from "../../../../../../../../modules/support/records";
-import { CATEGORIES, RECORD_CATEGORIES, isAudience, isRecordCategory, isStatus } from "../../../../../../../../modules/support/taxonomy";
+import { STALE_DAYS, isStale, toPlain } from "../../../../../../../../modules/support/records";
+import { CATEGORIES, RECORD_CATEGORIES, SOURCES, isAudience, isRecordCategory, isStatus, type RecordSource } from "../../../../../../../../modules/support/taxonomy";
 
-type Search = { error?: string; notice?: string; category?: string; audience?: string; status?: string; q?: string };
+type Search = { error?: string; notice?: string; category?: string; audience?: string; status?: string; source?: string; q?: string };
 
 export default async function SupportRecordsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Search> }) {
   const { slug } = await params;
@@ -22,7 +22,9 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
   const db = tenantDb(ctx.resolved.id);
   const category = isRecordCategory(query.category) ? query.category : null;
   const audience = isAudience(query.audience) ? query.audience : null;
+  const stale = query.status === "stale";
   const status = isStatus(query.status) ? query.status : null;
+  const source = (SOURCES as readonly string[]).includes(query.source ?? "") ? (query.source as RecordSource) : null;
   const q = (query.q ?? "").trim().slice(0, 200);
 
   let ids: string[] | null = null;
@@ -38,7 +40,8 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
     brandId: ctx.brand.id,
     ...(category ? { category } : {}),
     ...(audience ? { audience } : {}),
-    ...(status ? { status } : { status: { not: "archived" } }),
+    ...(stale ? { status: "published", updatedAt: { lt: new Date(Date.now() - STALE_DAYS * 86_400_000) } } : status ? { status } : { status: { not: "archived" } }),
+    ...(source ? { source } : {}),
     ...(ids ? { id: { in: ids } } : {}),
   };
   const [rows, total] = await Promise.all([
@@ -70,18 +73,21 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
           <option value="public">Public</option>
           <option value="member">Members only</option>
         </select>
-        <select name="status" defaultValue={status ?? ""} className="pc-control w-full" aria-label="Status">
+        <select name="status" defaultValue={stale ? "stale" : (status ?? "")} className="pc-control w-full" aria-label="Status">
           <option value="">Published and drafts</option>
           <option value="published">Published</option>
           <option value="draft">Drafts</option>
           <option value="archived">Archived</option>
+          <option value="stale">Needs a check</option>
         </select>
+        {source ? <input type="hidden" name="source" value={source} /> : null}
         <button className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-3 text-sm font-semibold hover:bg-canvas">Filter</button>
       </form>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
           {total} record{total === 1 ? "" : "s"}
+          {source ? ` from ${sourceLabel(source)}` : ""}
           {q ? ` matching “${q}”` : ""}
         </p>
         {ctx.canWrite ? (
@@ -101,6 +107,7 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
                   <StatusBadge status={r.status} />
                   <AudienceBadge audience={r.audience} />
                   {r.gateHits.length ? <span className="rounded-full bg-[#fee4e2] px-2 py-0.5 text-xs font-semibold text-[#b42318]">Gate: {r.gateHits.length}</span> : null}
+                  {r.status === "published" && isStale(r.updatedAt) ? <span className="rounded-full bg-[#fef0c7] px-2 py-0.5 text-xs font-semibold text-[#b54708]">Needs a check</span> : null}
                   {r.category === "pricing" && !r.priceConfirmedAt ? <span className="rounded-full bg-[#fef0c7] px-2 py-0.5 text-xs font-semibold text-[#b54708]">Price unconfirmed</span> : null}
                 </span>
                 <span className="mt-1 line-clamp-2 block text-sm text-muted [overflow-wrap:anywhere]">{r.summary || toPlain(r.body).slice(0, 220)}</span>
@@ -114,7 +121,7 @@ export default async function SupportRecordsPage({ params, searchParams }: { par
         </ul>
       ) : (
         <Empty>
-          {q || category || audience || status
+          {q || category || audience || status || stale || source
             ? "Nothing matches these filters."
             : `No records yet. Add answers by hand, or pull publications and editors from Publication Setup on the Sources tab.`}
         </Empty>
