@@ -425,10 +425,10 @@ describe("ElevenLabs adapter (fixtures)", () => {
     expect(calls[0]).toMatchObject({ method: "POST", body: { name: "Name", text: "Hello" }, key: "test-key" });
   });
 
-  it("configures the agent, keeping foreign tools and the rest of the prompt", async () => {
+  it("configures the agent, keeping foreign tools and the rest of the prompt, sending tool ids only", async () => {
     let patched: unknown = null;
     const { client } = fixture({
-      "GET /v1/convai/agents/agent_1": () => ({ body: { conversation_config: { agent: { prompt: { prompt: "old", llm: "gpt", tool_ids: ["theirs", "ours_old"] } } } } }),
+      "GET /v1/convai/agents/agent_1": () => ({ body: { conversation_config: { agent: { prompt: { prompt: "old", llm: "gpt", tool_ids: ["theirs", "ours_old"], tools: [{ type: "webhook", name: "theirs" }] } } } } }),
       "PATCH /v1/convai/agents/agent_1": (body) => {
         patched = body;
         return { body: {} };
