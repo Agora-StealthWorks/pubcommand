@@ -5,7 +5,7 @@
  */
 import { searchableCategories, tradesAllowed, type Scope } from "./scope";
 import { CATEGORIES } from "./taxonomy";
-import { MAX_TRADES, RECENT_DAYS } from "./trades";
+import { DEFAULT_TRADE_RULES, type TradeRules } from "./trades";
 
 export type ToolParam = { name: string; type: "string" | "integer"; description: string; required?: boolean };
 
@@ -17,7 +17,7 @@ export type ToolDef = {
   params: ToolParam[];
 };
 
-export function toolsFor(scope: Scope, brand: { name: string; niche: string }): ToolDef[] {
+export function toolsFor(scope: Scope, brand: { name: string; niche: string }, trades: TradeRules = DEFAULT_TRADE_RULES): ToolDef[] {
   const searchable = searchableCategories(scope);
   const tools: ToolDef[] = [];
   if (searchable.length) {
@@ -57,15 +57,20 @@ export function toolsFor(scope: Scope, brand: { name: string; niche: string }): 
     });
   }
   if (tradesAllowed(scope, brand.niche)) {
+    const recent = trades.recentDays
+      ? `Leave every filter empty for the most recent closed trades (last ${trades.recentDays} days); add a ticker, publication or dates to narrow it.`
+      : "Give at least a ticker, a publication or dates.";
+    const ranked = trades.allowRanking ? ' Set order to "best" or "worst" for the biggest winners or losers; otherwise results are newest close first.' : " Results are newest close first and are never ranked.";
     tools.push({
       name: "lookup_trades",
-      description: `Look up CLOSED trades in ${brand.name}'s official track record: when a position was opened and closed and its result. Members only. Leave every filter empty for the most recent closed trades (last ${RECENT_DAYS} days, newest first, at most ${MAX_TRADES}); add a ticker, publication or dates to narrow it.`,
+      description: `Look up CLOSED trades in ${brand.name}'s official track record: when a position was opened and closed and its result. Members only. ${recent}${ranked} At most ${trades.maxResults} trades per answer.`,
       path: "/trades",
       params: [
         { name: "ticker", type: "string", description: "Ticker symbol, e.g. ABC." },
         { name: "publication", type: "string", description: "Publication or portfolio name." },
         { name: "from", type: "string", description: "Closed on or after, YYYY-MM-DD." },
         { name: "to", type: "string", description: "Closed on or before, YYYY-MM-DD." },
+        ...(trades.allowRanking ? [{ name: "order", type: "string" as const, description: 'Optional: "best" (biggest gains first) or "worst" (biggest losses first).' }] : []),
       ],
     });
   }

@@ -46,9 +46,18 @@ What a brand's customer support assistants (ElevenLabs chat, member chat, phone)
 Read live from the **official publication records** (Track Record → Overview, `track_record_trades`, synced from
 the shared Airtable or each publication's Google Sheet): active publications with a source, closed trades only,
 the record's own return (so the agent says the number the record shows). A ticker matches the symbol or an
-option's underlying; a publication matches its pub code exactly or its name. With no filter it returns the most
-recent closes (last 90 days), so "what closed recently?" works; no ranking or "worst trades", newest close first, at
-most 10 (`trades.ts`).
+option's underlying; a publication matches its pub code exactly or its name (`trades.ts`).
+
+The rest is the brand's **Track record lookups** settings (Support → Agents, finance brands, `support.publish` to
+change; `support_settings.trades_*`, `TradeRules`):
+- **Recent trades cover (days)**, default 90: what an unfiltered lookup ("what closed recently?") returns. 0 requires a
+  ticker, publication or dates.
+- **Most trades per answer**, default 10 (1 to 50).
+- **Allow best and worst trade lists**, default off. Off: newest close first, ranking words are refused. On: the tool
+  gains an `order` parameter (`best` | `worst`, also read from words like "worst trades") and sorts by the record's
+  return.
+The tool description and the agent guide are written from these settings, so an ElevenLabs agent picks up a change on
+its next push.
 
 The pushed prompt names only tools that are really attached on ElevenLabs: when `lookup_trades` (or any tool) was not
 pushed, for example because the agent key was never pasted, the prompt leaves it out (and its track-record section

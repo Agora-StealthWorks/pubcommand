@@ -1,16 +1,21 @@
 import { tenantDb } from "@pubcommand/db";
 import { brandServices, trackedEntries } from "../trackrecord/record/data";
-import { checkTradeQuery, selectTrades, tradeAnswer, type TradeQuery, type TradeRow } from "../../../../../modules/support/trades";
+import { checkTradeQuery, selectTrades, tradeAnswer, tradeRules, type TradeQuery, type TradeRow, type TradeRules } from "../../../../../modules/support/trades";
 
 /**
  * Track-record lookups for finance brands, read live from the official publication records
  * (Track Record → Overview: track_record_trades, synced from Airtable or the publication's sheet).
  * Active, tracked publications of the brand only; closed trades only; the record's own return.
- * Filtered in the database; the rules (no ranking, recent closes when unfiltered, ordered by close date) live in
- * modules/support/trades.ts.
+ * Filtered in the database; the rules live in modules/support/trades.ts and the brand's settings (`brandTradeRules`).
  */
+/** The brand's track-record lookup settings (Support → Agents), defaults when it has none. */
+export async function brandTradeRules(organizationId: string, brandId: string): Promise<TradeRules> {
+  const row = await tenantDb(organizationId).supportSettings.findFirst({ where: { brandId }, select: { tradesRecentDays: true, tradesMaxResults: true, tradesAllowRanking: true } });
+  return tradeRules(row ? { recentDays: row.tradesRecentDays, maxResults: row.tradesMaxResults, allowRanking: row.tradesAllowRanking } : null);
+}
+
 export async function lookupTrades(organizationId: string, brandId: string, query: TradeQuery): Promise<{ ok: true; trades: ReturnType<typeof tradeAnswer> } | { ok: false; message: string }> {
-  const check = checkTradeQuery(query);
+  const check = checkTradeQuery(query, new Date(), await brandTradeRules(organizationId, brandId));
   if (!check.ok) return check;
   const { ticker, publication, from, to } = check.filters;
   const wanted = publication?.toLowerCase();
@@ -29,7 +34,8 @@ export async function lookupTrades(organizationId: string, brandId: string, quer
       ...(ticker ? { OR: [{ symbol: ticker }, { underlying: ticker }] } : {}),
     },
     orderBy: [{ closeDate: "desc" }],
-    take: 200,
+    // Ranked answers look across more of the period than a newest-first list needs.
+    take: check.filters.order === "recent" ? 200 : 2000,
     select: { serviceId: true, symbol: true, underlying: true, name: true, side: true, status: true, openDate: true, closeDate: true, entryPrice: true, exitPrice: true, returnPct: true, portfolio: true },
   });
   const flat: TradeRow[] = rows.map((t) => {

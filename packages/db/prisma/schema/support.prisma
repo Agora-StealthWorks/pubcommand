@@ -258,6 +258,12 @@ model SupportSettings {
   lastPubsetupResult Json?     @map("last_pubsetup_result")
   /// The last FAQ import: { status, file, at, created, skipped, gapsAnswered, reason }.
   lastFaqImport      Json?     @map("last_faq_import")
+  /// Track-record lookups (lookup_trades): an unfiltered lookup covers this many days (0 = a filter is required).
+  tradesRecentDays   Int       @default(90) @map("trades_recent_days")
+  /// Most trades one answer lists.
+  tradesMaxResults   Int       @default(10) @map("trades_max_results")
+  /// Best/worst lists are allowed (off: never ranked).
+  tradesAllowRanking Boolean   @default(false) @map("trades_allow_ranking")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
   @@unique([brandId])

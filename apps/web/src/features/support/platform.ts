@@ -23,6 +23,7 @@ import { normalizeScope } from "../../../../../modules/support/scope";
 import { planPush, planSummary, pullDecision } from "../../../../../modules/support/sync";
 import { toolsFor, type ToolDef } from "../../../../../modules/support/tools";
 import { authSecret, brandOf } from "./guard";
+import { brandTradeRules } from "./trades";
 
 /**
  * ElevenLabs sync for one agent profile, with the brand's own API key (encrypted with
@@ -58,10 +59,11 @@ export async function agentMaterial(organizationId: string, profile: ProfileRow,
     records.map((r) => ({ ...r, publishedAt: typeof (r.meta as Record<string, unknown> | null)?.publishedAt === "string" ? ((r.meta as Record<string, string>).publishedAt ?? null) : null })),
     scope,
   );
-  const tools = toolsFor(scope, brandProfile);
+  const trades = await brandTradeRules(organizationId, profile.brandId);
+  const tools = toolsFor(scope, brandProfile, trades);
   /** The guide for a set of tools: the push renders it with only the tools actually attached on the platform. */
   const guideFor = (withTools: ToolDef[]) =>
-    renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation, tone: profile.tone, avoidTopics: profile.avoidTopics, pricingScript: profile.pricingScript }, brand: brandProfile, tools: withTools });
+    renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation, tone: profile.tone, avoidTopics: profile.avoidTopics, pricingScript: profile.pricingScript }, brand: brandProfile, tools: withTools, trades });
   return { docs, tools, guide: guideFor(tools), guideFor, scope, brand: brandProfile, apiBase: origin };
 }
 
