@@ -29,10 +29,10 @@ export function VideoPlayer({ embed, pageUrl, title }: { embed: VideoEmbed | nul
             allowFullScreen
             loading="lazy"
             referrerPolicy="strict-origin-when-cross-origin"
-            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
           />
         ) : (
-          <video src={embed.src} controls preload="metadata" className="absolute inset-0 h-full w-full" title={title} />
+          <video src={embed.src} controls preload="none" className="absolute inset-0 h-full w-full" title={title} />
         )}
       </div>
     </div>
@@ -46,12 +46,12 @@ export function VideoPlayer({ embed, pageUrl, title }: { embed: VideoEmbed | nul
  */
 export async function capturedVideoFor(promoId: string, source: string | null | undefined): Promise<{ embed: VideoEmbed | null; pageUrl: string } | null> {
   const videoId = source?.startsWith("intel-video:") ? source.slice("intel-video:".length) : null;
-  const video = await platformTx((tx) =>
-    tx.intelVideo.findFirst({
-      where: { deletedAt: null, OR: [...(videoId && /^[0-9a-f-]{36}$/i.test(videoId) ? [{ id: videoId }] : []), { analyzerPromoId: promoId }] },
-      orderBy: { createdAt: "desc" },
-      select: { mediaUrl: true, url: true },
-    }),
+  const select = { mediaUrl: true, url: true } as const;
+  // The capture the promo was made from, else the newest capture handed to this promo.
+  const video = await platformTx(
+    async (tx) =>
+      (videoId && /^[0-9a-f-]{36}$/i.test(videoId) ? await tx.intelVideo.findFirst({ where: { id: videoId, deletedAt: null }, select }) : null) ??
+      (await tx.intelVideo.findFirst({ where: { analyzerPromoId: promoId, deletedAt: null }, orderBy: { createdAt: "desc" }, select })),
   );
-  return video ? { embed: videoEmbed(video.mediaUrl), pageUrl: video.url } : null;
+  return video ? { embed: videoEmbed(video.mediaUrl ?? video.url), pageUrl: video.url } : null;
 }

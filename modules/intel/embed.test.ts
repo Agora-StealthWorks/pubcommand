@@ -21,6 +21,12 @@ describe("videoEmbed", () => {
 
   it("gives nothing for hosts without a public player, bad URLs and scripts", () => {
     expect(videoEmbed("https://fast.vidalytics.com/embeds/abc/def/")).toBeNull();
+    expect(videoEmbed("https://fast.wistia.net/embed/channel/abcdef123")).toBeNull();
+    expect(videoEmbed("https://fast.wistia.com/embed/abc123def.js")?.src).toBe("https://fast.wistia.net/embed/iframe/abc123def");
+    expect(videoEmbed("https://www.youtube.com/embed/videoseries?list=PL123")).toBeNull();
+    expect(videoEmbed("https://vimeo.com/channels/staffpicks")).toBeNull();
+    expect(videoEmbed("https://fast.wistia.com.evil.com/medias/abc123def")).toBeNull();
+    expect(videoEmbed("https://cdn.example.com/vsl.mov")).toBeNull();
     expect(videoEmbed("https://cdn.jwplayer.com/v2/media/abcd1234")).toBeNull();
     expect(videoEmbed("javascript:alert(1)")).toBeNull();
     expect(videoEmbed("not a url")).toBeNull();

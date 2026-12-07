@@ -20,13 +20,13 @@ export function videoEmbed(mediaUrl: string | null | undefined): VideoEmbed | nu
 
   // Wistia: fast.wistia.net/embed/iframe/<id>, fast.wistia.com/medias/<id>, <account>.wistia.com/medias/<id>, embed/<id>.js
   if (/(^|\.)wistia\.(com|net)$/.test(host) || host === "wi.st") {
-    const id = path.match(/\/(?:embed\/(?:iframe|medias)\/|medias\/|embed\/)([a-z0-9]{6,})/i)?.[1];
+    const id = path.match(/\/(?:embed\/(?:iframe|medias)\/|medias\/|embed\/(?=[a-z0-9]+\.js$))([a-z0-9]{6,})/i)?.[1];
     return id ? { kind: "iframe", src: `https://fast.wistia.net/embed/iframe/${id.toLowerCase()}` } : null;
   }
   // YouTube: watch?v=, youtu.be/<id>, /embed/<id>, /shorts/<id>, /live/<id>
   if (host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be" || host === "youtube-nocookie.com") {
     const id = host === "youtu.be" ? path.slice(1) : (url.searchParams.get("v") ?? path.match(/\/(?:embed|shorts|live)\/([\w-]+)/)?.[1] ?? "");
-    return /^[\w-]{6,20}$/.test(id) ? { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${id}` } : null;
+    return /^[\w-]{6,20}$/.test(id) && id !== "videoseries" ? { kind: "iframe", src: `https://www.youtube-nocookie.com/embed/${id}` } : null;
   }
   // Vimeo: vimeo.com/<id>, vimeo.com/<id>/<hash>, player.vimeo.com/video/<id>?h=<hash>
   if (host === "vimeo.com" || host === "player.vimeo.com") {
@@ -44,6 +44,6 @@ export function videoEmbed(mediaUrl: string | null | undefined): VideoEmbed | nu
       : null;
   }
   // A direct video file.
-  if (/\.(mp4|webm|m4v|mov)$/i.test(path) && url.protocol === "https:") return { kind: "file", src: url.toString() };
+  if (/\.(mp4|webm|m4v)$/i.test(path) && url.protocol === "https:") return { kind: "file", src: url.toString() };
   return null;
 }
