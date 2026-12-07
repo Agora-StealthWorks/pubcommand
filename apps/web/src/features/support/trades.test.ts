@@ -1,7 +1,7 @@
 import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { rawPrisma } from "@pubcommand/db";
+import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { lookupTrades } from "./trades";
 
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
@@ -65,5 +65,17 @@ describe("Support lookup_trades (database)", () => {
     expect(result.ok && result.trades).toHaveLength(2);
     const none = await lookupTrades(ids.org, ids.brand, { publication: "OLD" });
     expect(none.ok && none.trades).toHaveLength(0);
+  });
+
+  it("uses the brand's lookup settings", async () => {
+    const db = tenantDb(ids.org);
+    await db.supportSettings.create({ data: { organizationId: ids.org, brandId: ids.brand, tradesRecentDays: 0, tradesMaxResults: 1, tradesAllowRanking: true } });
+    const unfiltered = await lookupTrades(ids.org, ids.brand, {});
+    expect(unfiltered.ok).toBe(false);
+    const best = await lookupTrades(ids.org, ids.brand, { publication: "war", order: "best" });
+    if (!best.ok) throw new Error(best.message);
+    expect(best.trades.map((t) => t.result)).toEqual(["+31.5%"]);
+    const worst = await lookupTrades(ids.org, ids.brand, { publication: "war", order: "worst" });
+    expect(worst.ok && worst.trades.map((t) => t.result)).toEqual(["-40.0%"]);
   });
 });

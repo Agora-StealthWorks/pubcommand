@@ -13,7 +13,7 @@ import { editorDraft, noteToText, pricingDraft, publicationDraft, syncAction, ty
 import { planPush, pullDecision, type SyncRow } from "./sync";
 import { categoriesForNiche } from "./taxonomy";
 import { toolsFor } from "./tools";
-import { checkTradeQuery, selectTrades, tradeAnswer, type TradeRow } from "./trades";
+import { checkTradeQuery, selectTrades, tradeAnswer, tradeRules, type TradeRow } from "./trades";
 
 describe("forbidden-content gate", () => {
   it("blocks internal material", () => {
@@ -265,8 +265,33 @@ describe("track record", () => {
 
   it("refuses rankings; no filter means recent closes only", () => {
     expect(checkTradeQuery({ q: "worst trades this year" }).ok).toBe(false);
-    expect(checkTradeQuery({}, new Date("2026-12-07T15:00:00Z"))).toMatchObject({ ok: true, filters: { ticker: null, publication: null, from: new Date("2026-09-08T00:00:00Z"), to: null } });
+    expect(checkTradeQuery({}, new Date("2026-12-07T15:00:00Z"))).toMatchObject({ ok: true, filters: { ticker: null, publication: null, from: new Date("2026-09-08T00:00:00Z"), to: null, order: "recent", limit: 10 } });
     expect(checkTradeQuery({ ticker: "abc" })).toMatchObject({ ok: true, filters: { ticker: "ABC" } });
+  });
+
+  it("follows the brand's settings: recent window, answer size and best/worst lists", () => {
+    const now = new Date("2026-12-07T15:00:00Z");
+    expect(checkTradeQuery({}, now, tradeRules({ recentDays: 0 })).ok).toBe(false);
+    expect(checkTradeQuery({}, now, tradeRules({ recentDays: 30, maxResults: 3 }))).toMatchObject({ ok: true, filters: { from: new Date("2026-11-07T00:00:00Z"), limit: 3 } });
+    expect(tradeRules({ recentDays: -5, maxResults: 999, allowRanking: "yes" })).toEqual({ recentDays: 0, maxResults: 50, allowRanking: false });
+    const ranked = tradeRules({ allowRanking: true });
+    const worst = checkTradeQuery({ q: "worst trades", publication: "TDE" }, now, ranked);
+    if (!worst.ok) throw new Error(worst.message);
+    expect(worst.filters).toMatchObject({ order: "worst", publication: "TDE" });
+    const rows = [row({ symbol: "UP", exitPrice: 15 }), row({ symbol: "DOWN", exitPrice: 8 }), row({ symbol: "FLAT", exitPrice: 10 })];
+    expect(selectTrades(rows, worst.filters).map((r) => r.symbol)).toEqual(["DOWN", "FLAT", "UP"]);
+    const best = checkTradeQuery({ order: "best" }, now, ranked);
+    if (!best.ok) throw new Error(best.message);
+    expect(selectTrades(rows, { ...best.filters, from: null, limit: 2 }).map((r) => r.symbol)).toEqual(["UP", "FLAT"]);
+    expect(checkTradeQuery({ order: "best" }, now).ok).toBe(false);
+    const order = (q: Parameters<typeof checkTradeQuery>[0]) => { const c = checkTradeQuery(q, now, ranked); return c.ok ? c.filters.order : c.message; };
+    expect(order({ q: "biggest losses this year" })).toBe("worst");
+    expect(order({ q: "largest loss" })).toBe("worst");
+    expect(order({ q: "top winners" })).toBe("best");
+    expect(order({ q: "top", order: "recent" })).toBe("recent");
+    expect(order({ publication: "Top Stock Picks" })).toBe("recent");
+    expect(checkTradeQuery({ publication: "Top Stock Picks" }, now, ranked)).toMatchObject({ ok: true, filters: { publication: "Top Stock Picks" } });
+    expect(toolsFor({ categories: ["trades"], audiences: ["member"] }, { name: "X", niche: "finance" }, ranked)[0]!.params.map((p) => p.name)).toContain("order");
   });
 
   it("returns closed trades only, newest close first, never sorted by result", () => {

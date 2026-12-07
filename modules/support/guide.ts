@@ -8,6 +8,7 @@ import type { BrandProfile } from "@pubcommand/core";
 import { tradesAllowed, type Scope } from "./scope";
 import { AUDIENCE_LABELS, CATEGORIES } from "./taxonomy";
 import type { ToolDef } from "./tools";
+import { DEFAULT_TRADE_RULES, type TradeRules } from "./trades";
 
 export type GuideProfile = {
   name: string;
@@ -65,8 +66,9 @@ function surfaceStyle(surface: string): string {
   return "You are chatting in writing. Keep answers short and plain. Share links in full when they help.";
 }
 
-export function renderGuide(input: { profile: GuideProfile; brand: BrandProfile; tools: ToolDef[] }): string {
+export function renderGuide(input: { profile: GuideProfile; brand: BrandProfile; tools: ToolDef[]; trades?: TradeRules }): string {
   const { profile, brand, tools } = input;
+  const rules = input.trades ?? DEFAULT_TRADE_RULES;
   const persona = profile.personaName.trim() || "the support assistant";
   // The track record is reachable only through lookup_trades: when that tool is not attached, the prompt never mentions it,
   // so the agent does not promise trade lookups it cannot make (ElevenLabs Architect flagged exactly that).
@@ -79,7 +81,18 @@ export function renderGuide(input: { profile: GuideProfile; brand: BrandProfile;
     ? [
         "",
         "## Track record questions",
-        "Use `lookup_trades` for questions about past trades. For \"recent trades\" or \"what closed lately\", call it with no filters: it returns the latest closed trades. For a stock or a publication, pass its ticker or publication name. Say what the official record shows (opened, closed, result) in a neutral tone, including when a trade lost money. Only closed trades are in the record. Never rank trades, never list the worst or losing trades, and never say what someone should do about a position.",
+        [
+          "Use `lookup_trades` for questions about past trades.",
+          rules.recentDays
+            ? `For "recent trades" or "what closed lately", call it with no filters: it returns trades closed in the last ${rules.recentDays} days.`
+            : "Always pass a ticker, a publication or dates: it cannot list recent trades without one.",
+          "For a stock or a publication, pass its ticker or publication name.",
+          "Say what the official record shows (opened, closed, result) in a neutral tone, including when a trade lost money. Only closed trades are in the record.",
+          rules.allowRanking
+            ? 'When asked for the best or worst trades, pass order "best" or "worst" and say these are the biggest gains or losses in the record for that period, not a prediction.'
+            : "Never rank trades and never list the worst or losing trades.",
+          "Never say what someone should do about a position.",
+        ].join(" "),
       ]
     : [];
   const extra = lines(profile.instructions);

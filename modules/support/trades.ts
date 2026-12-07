@@ -2,10 +2,11 @@
  * Track-record answers for finance brands. Read live from the official publication records
  * (Track Record → Overview, synced from Airtable or the publication's sheet), never copied in.
  * The result is the record's own return, so the agent says the same number the record shows.
- * Rules: closed trades only; only the brand's active, tracked publications; never a ranked or
- * "worst trades" list; no filter means "recent": closes in the last RECENT_DAYS days, so the
- * agent can answer "what closed lately?" without dumping the record; at most MAX_TRADES rows,
- * ordered by close date, never by gain.
+ * Rules: closed trades only; only the brand's active, tracked publications. The rest are the
+ * brand's settings (Support → Agents → Track record lookups, `TradeRules`): how many days an
+ * unfiltered "recent" lookup covers (0 = a ticker, publication or dates is required), how many
+ * trades one answer may list, and whether best/worst lists are allowed (off by default: results
+ * are then ordered by close date, never by gain).
  */
 
 export type TradeRow = {
@@ -27,15 +28,42 @@ export type TradeRow = {
   returnPct?: number | null;
 };
 
-export type TradeQuery = { ticker?: string; publication?: string; from?: string; to?: string; q?: string };
+export type TradeQuery = { ticker?: string; publication?: string; from?: string; to?: string; q?: string; order?: string };
 
-export const MAX_TRADES = 10;
-/** With no ticker, publication or dates, a lookup returns trades closed in this many days. */
-export const RECENT_DAYS = 90;
+/** Track-record lookup settings for one brand (support_settings.trades_*). */
+export type TradeRules = {
+  /** An unfiltered lookup returns trades closed in this many days. 0: a filter is required. */
+  recentDays: number;
+  /** Most trades one answer lists. */
+  maxResults: number;
+  /** Best/worst lists ("biggest winners", "worst trades") are allowed. */
+  allowRanking: boolean;
+};
+
+export const DEFAULT_TRADE_RULES: TradeRules = { recentDays: 90, maxResults: 10, allowRanking: false };
+export const TRADE_RULE_LIMITS = { recentDays: { min: 0, max: 3650 }, maxResults: { min: 1, max: 50 } } as const;
+
+/** Stored or typed settings, clamped to the limits (bad values fall back to the defaults). */
+export function tradeRules(input: Partial<Record<keyof TradeRules, unknown>> | null | undefined): TradeRules {
+  const int = (value: unknown, fallback: number, { min, max }: { min: number; max: number }) => {
+    const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  return {
+    recentDays: int(input?.recentDays, DEFAULT_TRADE_RULES.recentDays, TRADE_RULE_LIMITS.recentDays),
+    maxResults: int(input?.maxResults, DEFAULT_TRADE_RULES.maxResults, TRADE_RULE_LIMITS.maxResults),
+    allowRanking: input?.allowRanking === true,
+  };
+}
+
 
 const RANKING = /\b(worst|best|biggest|largest|top|bottom|losers?|losing|winners?|winning|most\s+(money|lost)|rank(ed|ing)?)\b/i;
 
-export type TradeCheck = { ok: true; filters: { ticker: string | null; publication: string | null; from: Date | null; to: Date | null } } | { ok: false; message: string };
+export type TradeOrder = "recent" | "best" | "worst";
+export type TradeFilters = { ticker: string | null; publication: string | null; from: Date | null; to: Date | null; order: TradeOrder; limit: number };
+export type TradeCheck = { ok: true; filters: TradeFilters } | { ok: false; message: string };
+
+const WORST = /\b(worst|bottom|losers?|losing|loss(es)?|down|most\s+(money\s+)?lost)\b/i;
 
 function day(value: string | undefined): Date | null | "bad" {
   if (!value?.trim()) return null;
@@ -44,19 +72,31 @@ function day(value: string | undefined): Date | null | "bad" {
   return Number.isNaN(d.getTime()) ? "bad" : d;
 }
 
-export function checkTradeQuery(query: TradeQuery, now: Date = new Date()): TradeCheck {
+export function checkTradeQuery(query: TradeQuery, now: Date = new Date(), rules: TradeRules = DEFAULT_TRADE_RULES): TradeCheck {
   const text = [query.q, query.ticker, query.publication].filter(Boolean).join(" ");
-  if (RANKING.test(text)) return { ok: false, message: "The track record can be looked up by ticker, publication or date, not ranked. Ask about a specific trade." };
+  const asked = query.order?.trim().toLowerCase();
+  const explicit = asked === "best" || asked === "worst" || asked === "recent" ? asked : null;
+  if (!rules.allowRanking) {
+    // Ranking off: any ranking request, in the order or in any words, is refused (as it always was).
+    if (explicit === "best" || explicit === "worst" || RANKING.test(text)) return { ok: false, message: "The track record can be looked up by ticker, publication or date, not ranked. Ask about a specific trade." };
+  }
+  // Ranking on: an explicit order wins; otherwise only the question text (never a ticker or a publication name such as
+  // "Top Stock Picks") can ask for a ranked list.
+  const order: TradeOrder = !rules.allowRanking
+    ? "recent"
+    : explicit ?? (query.q && RANKING.test(query.q) ? (WORST.test(query.q) ? "worst" : "best") : "recent");
   const ticker = query.ticker?.trim().toUpperCase().replace(/[^A-Z0-9.:-]/g, "").slice(0, 20) || null;
   const publication = query.publication?.trim().slice(0, 120) || null;
   const from = day(query.from);
   const to = day(query.to);
   if (from === "bad" || to === "bad") return { ok: false, message: "Dates must be YYYY-MM-DD." };
+  const limit = rules.maxResults;
   if (!ticker && !publication && !from && !to) {
-    const recent = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - RECENT_DAYS * 86_400_000);
-    return { ok: true, filters: { ticker, publication, from: recent, to: null } };
+    if (!rules.recentDays) return { ok: false, message: "Give a ticker, a publication or a date range to look up." };
+    const recent = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - rules.recentDays * 86_400_000);
+    return { ok: true, filters: { ticker, publication, from: recent, to: null, order, limit } };
   }
-  return { ok: true, filters: { ticker, publication, from, to } };
+  return { ok: true, filters: { ticker, publication, from, to, order, limit } };
 }
 
 export function closedResultPct(row: Pick<TradeRow, "direction" | "entryPrice" | "exitPrice" | "returnPct">): number | null {
@@ -68,8 +108,13 @@ export function closedResultPct(row: Pick<TradeRow, "direction" | "entryPrice" |
 
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
-/** Closed rows only, filtered, newest close first, capped. Never sorted by result. */
-export function selectTrades(rows: readonly TradeRow[], filters: Extract<TradeCheck, { ok: true }>["filters"]): TradeRow[] {
+/** Closed rows only, filtered, capped. Newest close first, or by result only when the brand allows best/worst lists. */
+export function selectTrades(rows: readonly TradeRow[], filters: TradeFilters): TradeRow[] {
+  const byResult = (a: TradeRow, b: TradeRow) => {
+    const x = closedResultPct(a) ?? (filters.order === "best" ? -Infinity : Infinity);
+    const y = closedResultPct(b) ?? (filters.order === "best" ? -Infinity : Infinity);
+    return filters.order === "best" ? y - x : x - y;
+  };
   const pub = filters.publication?.toLowerCase();
   return rows
     .filter((r) => r.status === "CLOSED" && r.exitDate && (r.exitPrice != null || r.returnPct != null))
@@ -77,8 +122,9 @@ export function selectTrades(rows: readonly TradeRow[], filters: Extract<TradeCh
     .filter((r) => !pub || r.publicationCode?.toLowerCase() === pub || r.publication.toLowerCase().includes(pub) || r.portfolio.toLowerCase().includes(pub))
     .filter((r) => !filters.from || (r.exitDate as Date) >= filters.from)
     .filter((r) => !filters.to || (r.exitDate as Date) <= filters.to)
-    .sort((a, b) => (b.exitDate as Date).getTime() - (a.exitDate as Date).getTime() || a.symbol.localeCompare(b.symbol))
-    .slice(0, MAX_TRADES);
+    .filter((r) => filters.order === "recent" || closedResultPct(r) != null)
+    .sort((a, b) => (filters.order === "recent" ? 0 : byResult(a, b)) || (b.exitDate as Date).getTime() - (a.exitDate as Date).getTime() || a.symbol.localeCompare(b.symbol))
+    .slice(0, filters.limit);
 }
 
 export function tradeAnswer(rows: readonly TradeRow[]) {

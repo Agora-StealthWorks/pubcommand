@@ -3,7 +3,9 @@ import { Badge, Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { connectElevenAction, createProfileAction } from "@/features/support/actions";
+import { connectElevenAction, createProfileAction, saveTradeRulesAction } from "@/features/support/actions";
+import { brandTradeRules } from "@/features/support/trades";
+import { TRADE_RULE_LIMITS } from "../../../../../../../../../modules/support/trades";
 import { fmtDate } from "@/features/support/data";
 import { supportPage } from "@/features/support/guard";
 import { ScopeFields } from "@/features/support/scope-fields";
@@ -17,6 +19,7 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
   if (access.kind === "denied") return <Denied title={access.title} />;
   const { ctx } = access;
   const db = tenantDb(ctx.resolved.id);
+  const trades = ctx.profile.niche === "finance" ? await brandTradeRules(ctx.resolved.id, ctx.brand.id) : null;
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [profiles, connection] = await Promise.all([
     db.supportAgentProfile.findMany({ where: { brandId: ctx.brand.id, deletedAt: null }, orderBy: { name: "asc" } }),
@@ -66,6 +69,42 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
           <Empty>No agents yet.</Empty>
         )}
       </Section>
+
+      {trades ? (
+        <Section
+          title="Track record lookups"
+          description="How member agents with Track record answer trade questions. Changes reach an ElevenLabs agent when it is pushed next."
+        >
+          {ctx.canPublish ? (
+            <form action={saveTradeRulesAction} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <Label htmlFor="t-recent">Recent trades cover (days)</Label>
+                  <Input id="t-recent" name="tradesRecentDays" type="number" min={TRADE_RULE_LIMITS.recentDays.min} max={TRADE_RULE_LIMITS.recentDays.max} defaultValue={trades.recentDays} />
+                  <p className="mt-1 text-xs text-muted">What &ldquo;recent trades&rdquo; means when someone gives no ticker, publication or date. 0 makes them always give one.</p>
+                </div>
+                <div className="min-w-0">
+                  <Label htmlFor="t-max">Most trades per answer</Label>
+                  <Input id="t-max" name="tradesMaxResults" type="number" min={TRADE_RULE_LIMITS.maxResults.min} max={TRADE_RULE_LIMITS.maxResults.max} defaultValue={trades.maxResults} />
+                  <p className="mt-1 text-xs text-muted">From {TRADE_RULE_LIMITS.maxResults.min} to {TRADE_RULE_LIMITS.maxResults.max}.</p>
+                </div>
+              </div>
+              <label className="flex min-h-11 items-start gap-2 text-sm">
+                <input type="checkbox" name="tradesAllowRanking" defaultChecked={trades.allowRanking} className="mt-1 h-4 w-4" />
+                <span>
+                  Allow best and worst trade lists
+                  <span className="block text-xs text-muted">Off: answers are newest close first and the agent never ranks trades. On: it can list the biggest gains or losses, said neutrally and never as a prediction. Check with compliance first.</span>
+                </span>
+              </label>
+              <Button type="submit">Save lookup settings</Button>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">
+              {trades.recentDays ? `Recent trades cover the last ${trades.recentDays} days` : "A ticker, publication or date is required"} · at most {trades.maxResults} per answer · best/worst lists {trades.allowRanking ? "allowed" : "off"}.
+            </p>
+          )}
+        </Section>
+      ) : null}
 
       {ctx.canPublish ? (
         <Section title="New agent">

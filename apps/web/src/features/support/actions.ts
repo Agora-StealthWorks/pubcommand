@@ -10,6 +10,7 @@ import { clampRateLimit, encryptSecret, mintAgentKey, mintIngestKey, newWebhookS
 import { normalizeScope } from "../../../../../modules/support/scope";
 import { adviceHits, isTone } from "../../../../../modules/support/guide";
 import { csvToPages } from "../../../../../modules/support/site-pages";
+import { tradeRules } from "../../../../../modules/support/trades";
 import { isAudience, isRecordCategory } from "../../../../../modules/support/taxonomy";
 import { currentRequest } from "@/lib/request";
 import { proposeBrainNote } from "./brain";
@@ -444,4 +445,20 @@ export async function gapStatusAction(formData: FormData) {
   await tenantDb(ctx.resolved.id).supportGap.updateMany({ where: { id, brandId: ctx.brand.id }, data: { status, resolvedAt: status === "open" ? null : new Date() } });
   await audit(ctx, "support.gap.status", "support_gap", id, { status });
   redirect(withMessage("/support/gaps", "notice", status === "open" ? "Reopened." : status === "dismissed" ? "Dismissed." : "Marked answered."));
+}
+
+// ── Track record lookups ───────────────────────────────────────────────────
+
+/** The brand's lookup_trades settings: recent window, most trades per answer, best/worst lists. */
+export async function saveTradeRulesAction(formData: FormData) {
+  const ctx = await supportAction("support.publish", "/support/agents");
+  if (ctx.profile.niche !== "finance") redirect(withMessage("/support/agents", "error", "Track record lookups are for finance brands."));
+  await ensureSettings(ctx.resolved.id, ctx.brand.id);
+  const rules = tradeRules({ recentDays: field(formData, "tradesRecentDays", 10), maxResults: field(formData, "tradesMaxResults", 10), allowRanking: formData.get("tradesAllowRanking") === "on" });
+  await tenantDb(ctx.resolved.id).supportSettings.updateMany({
+    where: { brandId: ctx.brand.id },
+    data: { tradesRecentDays: rules.recentDays, tradesMaxResults: rules.maxResults, tradesAllowRanking: rules.allowRanking },
+  });
+  await audit(ctx, "support.trade_rules.updated", "brand", ctx.brand.id, rules);
+  redirect(withMessage("/support/agents", "notice", "Track record lookup settings saved. Push each ElevenLabs agent (or wait for its auto-sync) so its tool and instructions match."));
 }
