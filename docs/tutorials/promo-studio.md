@@ -229,6 +229,11 @@ Some promos have real results from Reporting but nobody has uploaded their copy 
 3. Upload the Word or PDF file, or click **Paste** and paste the copy.
 4. Choose what happens next (**Just save the draft** is fine) and save. The yellow box goes away.
 
+If the real promo comes in another way, for example from VidRipper, a promo email or an upload, with the same creative
+code, you don't need to do anything. The "copy needed" promo joins the real one by itself, and its results come along.
+Spaces and dashes in the code don't matter (`SEIELONAUG-1` and `SEI ELON AUG - 1` are the same code). If the real promo
+belongs to another organization, the pair goes to the PubCommand team to check instead.
+
 ## Browse market promos
 
 "Market promos" are promos the PubCommand team captured itself (for example with VidRipper in the admin console),

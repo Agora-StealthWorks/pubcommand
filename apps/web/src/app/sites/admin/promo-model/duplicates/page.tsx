@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const BAND_LABELS: Record<string, string> = { low: "Low", middle: "Middle", high: "High" };
-const RULE_LABELS: Record<string, string> = { near_text: "Near-identical text", same_title: "Same title", same_code: "Same creative code" };
+const RULE_LABELS: Record<string, string> = { near_text: "Near-identical text", same_title: "Same title", same_code: "Same creative code", same_code_placeholder: "Placeholder with the same creative code" };
 const button = "inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-medium hover:bg-canvas";
 
 function scoreText(card: FlagCard): string {

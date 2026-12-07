@@ -51,6 +51,7 @@ export async function setCreativeCode(organizationId: string, promoId: string, c
   // draft-promos: write path by id: keeps promos.promo_code in step with the creative code just set
   const promo = await db.promo.findFirst({ where: { id: promoId }, select: { promoCode: true } });
   await db.promo.updateMany({ where: { id: promoId }, data: { promoCode: withCreativeFirst(promo?.promoCode ?? null, clean) } });
+  await foldPlaceholdersFor(organizationId, promoId, key);
 }
 
 /**
@@ -75,6 +76,24 @@ export async function syncCodesFromPromoCode(organizationId: string, promoId: st
     has(kind, c.codeKey) ? undefined : db.promoCode.create({ data: { organizationId, promoId, kind, code: c.code, codeKey: c.codeKey, source: "promo_code" } }).catch(ignoreDuplicate);
   await add("creative", creative);
   for (const alias of aliases) await add("alias", alias);
+  await foldPlaceholdersFor(organizationId, promoId, creative.codeKey);
+}
+
+/**
+ * A placeholder made from Reporting with this creative code folds into the promo that now has it
+ * (code-placeholders.ts). Not when the promo being saved is itself a placeholder (a person is editing it: the nightly
+ * job folds it later). Never throws: the code is saved either way, and the nightly job retries.
+ */
+async function foldPlaceholdersFor(organizationId: string, promoId: string, codeKey: string): Promise<void> {
+  try {
+    const self = await tenantDb(organizationId).promo.findFirst({ where: { id: promoId }, select: { source: true } });
+    if (self?.source === "results_records") return;
+    const { foldCodePlaceholders } = await import("./code-placeholders");
+    const r = await foldCodePlaceholders({ codeKeys: [codeKey] });
+    if (r.errors.length) console.error("[promo-model] folding a placeholder failed", r.errors);
+  } catch (error) {
+    console.error("[promo-model] folding a placeholder failed", error);
+  }
 }
 
 function ignoreDuplicate(error: unknown): void {
