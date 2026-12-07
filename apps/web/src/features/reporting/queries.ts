@@ -61,6 +61,12 @@ export type SalesView = { filters: SalesFilters; group: Group; sort: SortKey; di
 export const PAGE_SIZE = 100;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Reporting reads scan every sales row in the chosen dates. A wide range (months or years) ran past Prisma's
+ * default 5 s transaction limit and failed the whole page. Read-only, so a longer limit is safe.
+ */
+const REPORT_TX = { timeout: 30_000 };
+
 type Params = Record<string, string | string[] | undefined>;
 
 const list = (value: string | string[] | undefined) => (Array.isArray(value) ? value : value ? [value] : []).map((v) => v.slice(0, 300)).filter(Boolean).slice(0, 200);
@@ -175,7 +181,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
       })),
       totals: { orders: Number(sum?.orders ?? 0), revenueCents: Number(sum?.revenue ?? 0), groups: Number(sum?.groups ?? 0), rows: Number(sum?.rows ?? 0) },
     };
-  });
+  }, REPORT_TX);
 }
 
 /** `label` is the creative code (pub view) or the pub (affiliate view). */
@@ -210,7 +216,7 @@ export async function salesBreakdown(filters: SalesFilters, group: Group, key: s
       ...values,
     );
     return rows.map((r) => ({ irisPage1: r.iris_page_1, vendor: r.vendor, irisLink: r.iris_link, label: "", orders: Number(r.orders), revenueCents: Number(r.revenue) }));
-  });
+  }, REPORT_TX);
 }
 
 export type FilterOption = { value: string; label: string };
@@ -246,7 +252,7 @@ export async function filterOptions(filters: SalesFilters): Promise<Record<Filte
       for (const value of filters[f.key]) if (!out[f.key].some((o) => o.value === value)) out[f.key].unshift({ value, label: value });
     }
     return out;
-  });
+  }, REPORT_TX);
 }
 
 /** Last saved day and when, for the "Last captured" line. */
@@ -260,5 +266,5 @@ export async function captureStatus(): Promise<{ lastDate: string | null; lastCa
       lastCapturedAt: capture?.capturedAt ?? null,
       lastRows: capture?.rowCount ?? 0,
     };
-  });
+  }, REPORT_TX);
 }
