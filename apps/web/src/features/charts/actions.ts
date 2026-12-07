@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { parseBulkRows } from "../../../../../modules/charts/bulk";
 import { SIZE_PRESETS, normalizeData, normalizeSpec, styleOf, TEMPLATE_CATEGORIES, type SizePreset } from "../../../../../modules/charts/spec";
 import { canEditTemplate, chartsAccess } from "./context";
+import { STARTER_TEMPLATES } from "../../../../../modules/charts/templates";
 import { imageSize } from "./export";
 import { loadSeries, searchSymbols, todayIso, type SeriesResult } from "./market";
 import { listTemplates, runBulk, saveChart } from "./server";
@@ -158,6 +159,25 @@ export async function deleteTemplateForm(formData: FormData) {
   await db.chartTemplate.updateMany({ where: { id }, data: { deletedAt: new Date() } });
   await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.deleted", targetType: "chart_template", targetId: id });
   redirect("/charts/templates?notice=Template deleted.");
+}
+
+/** Put a starter template (e.g. Promo · Midnight) back to the design in code: name, description, type and look. Admins only. */
+export async function resetStarterTemplateForm(formData: FormData) {
+  await assertAgentMay("write", "charts");
+  const access = await chartsAccess();
+  if (!access.ok) redirect(`/charts/templates?error=${encodeURIComponent(access.error)}`);
+  if (!access.canManage) redirect("/charts/templates?error=Only a ChartBuilder admin (charts.write) can reset a starter template.");
+  const id = field(formData, "templateId", 40);
+  const db = tenantDb(access.scope.organizationId);
+  const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: null } }) : null;
+  const starter = row?.slug ? STARTER_TEMPLATES.find((candidate) => candidate.slug === row.slug) : undefined;
+  if (!row || !starter) redirect("/charts/templates?error=Only starter templates can be reset.");
+  await db.chartTemplate.updateMany({
+    where: { id },
+    data: { name: starter.name, description: starter.description, category: starter.category, style: starter.style as unknown as Prisma.InputJsonValue },
+  });
+  await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.reset", targetType: "chart_template", targetId: id });
+  redirect(`/charts/templates?notice=${encodeURIComponent(`${starter.name} is back to its original design.`)}`);
 }
 
 /** Bring back a deleted template (a starter like Promo · Midnight, or a team one). Same permission as deleting it. */

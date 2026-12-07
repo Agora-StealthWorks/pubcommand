@@ -87,6 +87,14 @@ Tips:
 
 - Save it as a template and every chart made from that template hides the source too.
 
+## Put a starter template back the way it was
+
+1. Open **ChartBuilder** and click **Templates**.
+2. On the starter template (it has a **Starter** tag), click **Reset**.
+3. Its name, description and look go back to the original design. Charts you already made keep their look.
+
+- Only a ChartBuilder admin can reset a starter.
+
 ## Bring back a deleted template
 
 1. Open **ChartBuilder** and click **Templates**.

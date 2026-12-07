@@ -33,38 +33,36 @@ export type StarterTemplate = {
 
 const DESIGN = { w: 2000, h: 1000 };
 
+/** OxfordHub's Midnight Navy look (radial navy, glowing cyan line, Open Sans, endpoint dates). */
+const MIDNIGHT_NAVY = OXFORDHUB_TEMPLATES.find((template) => template.slug === "oxfordhub-midnight-navy");
+const midnightNavy = fromOxfordHub(MIDNIGHT_NAVY?.style ?? {});
+
+/** Promo · Midnight: OxfordHub's Midnight Navy with the promo pieces (yellow gain box, arrow, end dot). */
 const midnight: StyleSpec = normalizeStyle({
+  ...midnightNavy,
   chartType: "area",
   design: DESIGN,
   theme: {
-    ...DEFAULT_THEME,
-    background: "#0b1220",
-    background2: "#14213d",
-    bgKind: "linear",
-    title: { size: 64, weight: 800, color: "#ffffff", uppercase: false },
-    subtitle: { size: 36, weight: 400, color: "rgba(255,255,255,0.72)", uppercase: false },
-    axis: { size: 30, weight: 400, color: "rgba(255,255,255,0.72)", uppercase: false },
-    footer: { size: 24, weight: 400, color: "rgba(255,255,255,0.55)", uppercase: false },
-    line: { color: "#38bdf8", width: 7 },
-    area: { color: "#38bdf8", opacity: 0.45 },
-    grid: { color: "rgba(255,255,255,0.12)", width: 2, dashed: false, show: true },
+    ...midnightNavy.theme,
+    area: { color: midnightNavy.theme.line.color, opacity: 0.28, color2: null, opacity2: 0 },
   },
   overlays: [
     {
       id: "headline",
       type: "headline",
       text: "{ticker} UP {gain}",
-      x: 0.06,
+      x: 0.05,
       y: 0.22,
-      style: { size: 104, weight: 800, color: "#0b1220", uppercase: true },
+      style: { font: "Open Sans", size: 104, weight: 800, color: "#021a27", uppercase: true },
       align: "left",
       box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 },
     },
     { id: "arrow", type: "arrow", x1: 0.3, y1: 0.8, x2: 0.72, y2: 0.42, bend: 0.35, color: "#ffffff", width: 14 },
-    { id: "end-dot", type: "dot", at: "end", color: "#facc15", radius: 16, label: "", labelStyle: { size: 34, weight: 700, color: "#ffffff", uppercase: false } },
+    { id: "end-dot", type: "dot", at: "end", color: "#facc15", radius: 18, label: "", labelStyle: { size: 34, weight: 700, color: "#ffffff", uppercase: false } },
   ],
   subtitle: "{from} to {to}",
   footerLeft: "Source: {source}. Past performance does not guarantee future results.",
+  footerRight: "",
 });
 
 const green: StyleSpec = normalizeStyle({
@@ -156,7 +154,7 @@ const card: StyleSpec = normalizeStyle({
 });
 
 const PUBCOMMAND_STARTERS: readonly StarterTemplate[] = [
-  { slug: "promo-midnight", name: "Promo · Midnight", description: "Dark promo chart with a yellow gain box, arrow and end dot.", category: "PROMO", sortOrder: 10, style: midnight },
+  { slug: "promo-midnight", name: "Promo · Midnight", description: "OxfordHub Midnight Navy look with a yellow gain box, arrow and end dot.", category: "PROMO", sortOrder: 10, style: midnight },
   { slug: "promo-green", name: "Promo · Green light", description: "Bold green line with a big rounded-down gain and a buy-point callout.", category: "PROMO", sortOrder: 20, style: green },
   { slug: "publication-clean", name: "Publication · Clean", description: "White newsletter chart with a navy line and the last price.", category: "PUBLICATION", sortOrder: 30, style: clean },
   { slug: "publication-card", name: "Publication · Card", description: "Soft grey page, white plot card, blue area and a gain box.", category: "PUBLICATION", sortOrder: 40, style: card },

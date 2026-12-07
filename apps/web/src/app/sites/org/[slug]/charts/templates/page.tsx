@@ -2,7 +2,7 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { deleteTemplateForm, restoreTemplateForm } from "@/features/charts/actions";
+import { deleteTemplateForm, resetStarterTemplateForm, restoreTemplateForm } from "@/features/charts/actions";
 import { canEditTemplate, chartsAccess } from "@/features/charts/context";
 import { listDeletedTemplates, listTemplates } from "@/features/charts/server";
 import { getOrgContext } from "@/lib/org";
@@ -96,6 +96,14 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                             </svg>
                             Edit
                           </Link>
+                        ) : null}
+                        {template.locked && template.slug && access.canManage ? (
+                          <form action={resetStarterTemplateForm}>
+                            <input type="hidden" name="templateId" value={template.id} />
+                            <Button type="submit" variant="ghost" size="sm" title="Put this starter back to its original design">
+                              Reset
+                            </Button>
+                          </form>
                         ) : null}
                         {removable ? (
                           <form action={deleteTemplateForm} className="ml-auto">
