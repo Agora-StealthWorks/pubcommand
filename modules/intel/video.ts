@@ -361,6 +361,8 @@ const REV_LINE = /^Speaker (\d+)\s+\d{1,2}:\d{2}(?::\d{2})?\s+/;
 export function labelRevTranscript(parts: readonly string[]): string {
   const paragraphs: { speaker: number | null; text: string }[] = [];
   let offset = 0;
+  // One voice in every part (a long one-narrator promo): no labels. Rev AI can't tell part 2's narrator is part 1's.
+  let multiVoicePart = false;
   for (const part of parts) {
     let highest = -1;
     for (const line of part.split(/\n+/)) {
@@ -371,10 +373,10 @@ export function labelRevTranscript(parts: readonly string[]): string {
       if (local !== null) highest = Math.max(highest, local);
       paragraphs.push({ speaker: local === null ? null : offset + local + 1, text });
     }
+    if (highest > 0) multiVoicePart = true;
     offset += highest + 1;
   }
-  const voices = new Set(paragraphs.map((p) => p.speaker).filter((n) => n !== null));
-  if (voices.size < 2) return paragraphs.map((p) => p.text).join("\n\n");
+  if (!multiVoicePart) return paragraphs.map((p) => p.text).join("\n\n");
   const turns: typeof paragraphs = [];
   for (const p of paragraphs) {
     const last = turns[turns.length - 1];
@@ -411,19 +413,10 @@ export function nameSpeakers(transcript: string, names: readonly { label: string
   const byLabel = new Map<string, string>();
   for (const n of names) {
     const name = n.name?.replace(/\s+/g, " ").trim() ?? "";
-    if (/^Speaker \d+$/.test(n.label) && name && name.length <= 60 && /^[\p{L}][\p{L} .'’-]*$/u.test(name)) byLabel.set(n.label, name);
+    if (/^Speaker \d+$/.test(n.label) && name && name.length <= 60 && !/^(eyebrow|headline|subhead)/i.test(name) && /^[\p{L}][\p{L} .'’-]*$/u.test(name)) byLabel.set(n.label, name);
   }
   if (!byLabel.size) return transcript;
   return transcript.replace(/(^|\n)(Speaker \d+): /g, (all, start: string, label: string) => (byLabel.has(label) ? `${start}${byLabel.get(label)}: ` : all));
-}
-
-/** Rev AI's text format prefixes every paragraph with "Speaker 0    00:00:01    ". */
-export function cleanRevTranscript(text: string): string {
-  return text
-    .split(/\n+/)
-    .map((line) => line.replace(/^Speaker \d+\s+\d{1,2}:\d{2}(?::\d{2})?\s+/, "").trim())
-    .filter(Boolean)
-    .join("\n\n");
 }
 
 // ── The pipeline ────────────────────────────────────────────────────────────

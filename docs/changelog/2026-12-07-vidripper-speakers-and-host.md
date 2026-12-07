@@ -12,6 +12,8 @@ apps: [vidripper, promo-studio]
   `experts`) and `speakers` (label → name, role host / expert / other). The video prompt adds each label's first words
   (`speakerSamples`). After the read, `nameSpeakers` writes the names into the stored transcript, before the promo is
   made from it.
+- Emails share the read: an email's hosts are left out of its `experts` too.
+- A one-voice video is unlabelled even when longer than one 20-minute part.
 - Hosts are never `experts`, so the Promo Analyzer hand-off never links a host as the promo's guru and opens no guru
   review for one. The extraction view and the Brain note show **Host**.
 - Older reads have no `hosts`/`speakers` (`hostsOf` reads them as none). Older transcripts have no labels.

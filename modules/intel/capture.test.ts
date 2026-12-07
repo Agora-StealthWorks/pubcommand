@@ -5,7 +5,6 @@ import {
   captionsToText,
   checkPublicUrl,
   checkUrlShape,
-  cleanRevTranscript,
   labelRevTranscript,
   nameSpeakers,
   speakerLabels,
@@ -421,7 +420,6 @@ describe("speech-to-text clients", () => {
     const text = await revAiTranscribe(http, { provider: "revai", token: "t" }, [chunk], { sleep: async () => undefined });
     expect(text).toBe("Hello there.\n\nBuy now.");
     expect(seen).toEqual(["POST /jobs", "GET /jobs/job1", "GET /jobs/job1", "GET /jobs/job1/transcript"]);
-    expect(cleanRevTranscript("Speaker 1    1:02:03    Hi")).toBe("Hi");
   });
 });
 
@@ -895,8 +893,9 @@ describe("speaker labels", () => {
     expect(labelRevTranscript([part1, part2])).toBe("Speaker 1: Welcome, I'm Doug Hill.\n\nSpeaker 2: Thanks, Doug. SpaceX is going public.\n\nSpeaker 3: Back again.");
   });
 
-  it("leaves one voice unlabelled", () => {
+  it("leaves one voice unlabelled, also across 20-minute parts", () => {
     expect(labelRevTranscript(["Speaker 0    00:00:01    Hello.\nSpeaker 0    00:01:00    Buy now."])).toBe("Hello.\n\nBuy now.");
+    expect(labelRevTranscript(["Speaker 0    00:00:01    Part one.", "Speaker 0    1:02:03    Part two."])).toBe("Part one.\n\nPart two.");
   });
 
   it("names the labels the AI named, keeps the rest and refuses anything that is not a name", () => {
@@ -906,6 +905,7 @@ describe("speaker labels", () => {
       { label: "Speaker 1", name: "Doug Hill" },
       { label: "Speaker 2", name: "James Altucher" },
       { label: "Speaker 3", name: "<b>x</b>" },
+      { label: "Speaker 4", name: "HEADLINE" },
     ]);
     expect(named).toBe("Doug Hill: Welcome.\n\nJames Altucher: Thanks.\n\nSpeaker 3: I love it.\n\nDoug Hill: Back to you.");
     expect(speakerSamples(text, 30)).toEqual([
