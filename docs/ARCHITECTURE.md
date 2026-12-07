@@ -14,6 +14,8 @@ Every tenant table has `organization_id` (the organization row uses its own `id`
 
 The app sets the organization with `set_config('app.current_org_id', ..., true)` inside a transaction, and a Prisma client extension also injects `organizationId` into tenant queries. Postgres row-level security uses that setting. The official Railway Postgres role is a superuser, and superusers bypass RLS, so the extension is what enforces isolation on the deployed database. RLS is the backstop for a non-owner role. Tests cover both: a non-superuser role cannot read another org, and the extension cannot read another org even as a superuser.
 
+The tenant client (`tenantDb(orgId)`) supports `findMany`, `findFirst`, `findUnique`, `count`, `groupBy`, `aggregate`, `create`, `updateMany` and `deleteMany`; every one but `create` and `findUnique` gets the organization filter added to its `where` (`create` gets the organization id, `findUnique` results are checked). Anything else (`update`, `delete`, `upsert`, `createMany`) throws `TenantIsolationError`: use the `…Many` forms with an id in the `where`.
+
 Do not query tenant tables with the raw client from an organization request. Bootstrap queries that must see every membership for the signed-in user filter on `userId` explicitly.
 
 ### Shared platform data (iSpy, the Master Brain)
