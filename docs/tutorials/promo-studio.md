@@ -108,7 +108,7 @@ Open any promo to see its record page.
 - **Top:** the promo's own eyebrow, headline and subhead, then the **Predicted pull** strip across the page: the grade, the band (Low, Middle or High), its percentile among front-end or back-end promos, and three parts (Copy, Product avg, Head-to-head). The longer explanations are behind the ⓘ buttons and under **Details**. "Blind · frozen" means it was scored before mailing and never changes. After about 30 days the strip adds the **actual result** as a grade and percentile too, and whether it landed in its band. The Promo Directory shows both grades (Results and Predicted columns). The Promo Model's prediction is the only grade at the top of the page; older spreadsheet results (like "Middle 35%") are under **Results → Real-world results**.
 - **The strip under it** shows every draft and version, oldest to newest. Click one to see its factors.
 - **Tabs:** **Breakdown** (what the promo is: big idea, mechanism, expert, offer, guarantee, tease), **Copy factors**, **Review** (the written copy review), **Versions & drafts**, **Results** and **More**.
-- **Download buttons** (top right): **Analysis (Word)** is the copy review as a Word document. **Original file** downloads the file you uploaded (the PDF or Word file; a pasted promo has none). **Transcript (Word)** downloads the promo's copy as a Word document with its headline on top (eyebrow, headline and subhead), plus its publisher, publication and creative code. The same buttons are at the top of **More → Copy**.
+- **Download buttons** (top right): **Analysis (Word)** is the copy review as a Word document. **Original file** downloads the file you uploaded (the PDF or Word file; a pasted promo has none). **Transcript (Word)** downloads the promo's copy as a Word document with its headline on top (eyebrow, headline and subhead), plus its publisher, publication and creative code. The same buttons are at the top of **More → Copy**. A promo captured with VidRipper also plays its video there, above the transcript.
 - **More** holds the rest, one section under the other: **Documents** (the original file and supporting files), **Package**, **Copy**, **Details**, **Training (read-only)** and **History**. Click a section name at the top of More to jump to it. Old links to those tabs still work.
 
 ### Add a new draft
@@ -191,7 +191,7 @@ promos shown to all organizations, and never their revenue, orders or any other 
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
    **Result** (grade and tier) and the **Predicted** grade, and, when the promo has sales in Reporting, a **Real-world
    results** box with its grade, percentile, lists, mail dates and first and last sale (never orders or revenue). If the other organization shares its copy, the page also shows
-   the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**. If not, it says so.
+   the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**, and **Watch the video** for a promo captured from a video. If not, it says so.
 
 Good to know:
 - They are in the same list as your own promos. Click **Ours only** to hide them.
@@ -237,8 +237,9 @@ collected. Every organization can read them, like a shared swipe file. You can't
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. In the filter bar, click **Market**. (Click **Our promos** to go back to your own promos.)
 3. Type in the search box to find a title, publisher, guru or code. Pick **Front-end** or **Back-end** under **Any type** to show only that kind, then click **Apply**.
-4. Click a promo to open it. The top says **Market promo · captured by PubCommand staff · read-only**.
-5. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
+4. Click a promo to open it. The top says **Captured by the PubCommand team from another company's marketing · read-only**.
+5. Captured from a video? Click **Watch the video** to play it.
+6. Read its headline, the predicted pull, the **Breakdown**, **Copy factors** and **Versions & drafts**.
 
 Tips:
 - Market promos never show sales, orders or revenue.

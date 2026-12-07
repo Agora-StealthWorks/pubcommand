@@ -9,6 +9,7 @@ import { promoPage } from "@/features/promos/guard";
 import { LiveAnalysis } from "@/features/promos/live-analysis";
 import { CubView, HeadlineView, OutlineView, ScoreBadges, SixteenWordView, SummaryView } from "@/features/promos/sections-view";
 import { loadPromo } from "@/features/promos/data";
+import { capturedVideoFor, VideoPlayer } from "@/features/intel/video-player";
 import { listPackages } from "@/features/packager/data";
 import { PackageTab } from "@/features/packager/views";
 import { PromoDetailsFields } from "@/features/promos/details-fields";
@@ -187,6 +188,8 @@ export default async function PromoPage({
     ...(original ? [{ label: "Original file", href: `/promo-studio/${promo.id}/files/${original.id}` }] : []),
     ...(promo.sourceText.trim() ? [{ label: "Transcript (Word)", href: `/promo-studio/${promo.id}/transcript` }] : []),
   ];
+  // A VidRipper capture plays above its transcript in More → Copy.
+  const capturedVideo = tab === "more" ? await capturedVideoFor(promo.id, promo.source) : null;
   const reviewHref = (key: string) => `/promo-studio/${promo.id}?tab=review&section=${key}`;
 
   const review = (
@@ -439,6 +442,11 @@ export default async function PromoPage({
         ),
         copy: (
           <section className="rounded-xl border border-line bg-white p-5">
+            {capturedVideo ? (
+              <div className="mb-4">
+                <VideoPlayer embed={capturedVideo.embed} pageUrl={capturedVideo.pageUrl} title={promo.title} />
+              </div>
+            ) : null}
             {downloads.length ? (
               <div className="mb-4 flex flex-wrap gap-2">
                 {downloads.map((d) => (

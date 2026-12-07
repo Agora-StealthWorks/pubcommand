@@ -12,6 +12,7 @@ import { promoPage } from "@/features/promos/guard";
 import { MissingLinksNotice } from "@/features/promo-model/ui/missing-links";
 import { VisibilityLine, VisibilitySetting } from "@/features/promo-model/ui/visibility-setting";
 import { readStaff } from "@/lib/auth";
+import { capturedVideoFor, VideoPlayer } from "@/features/intel/video-player";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { siteUrl } from "@/lib/request";
 
@@ -47,6 +48,8 @@ export default async function SharedPromoPage({
   // The viewer's own promo opens its own record.
   if (shared.owner?.organizationId === ctx.resolved.id) redirect(`/promo-studio/${promoId}`);
   const { row, view, owner } = shared;
+  // A VidRipper capture's player, only when the copy is shared (the video is the copy).
+  const video = view ? await capturedVideoFor(promoId, null) : null;
   const staff = inConsole ? await readStaff(ctx.auth.user.id) : null;
   const ownerHref = owner && hasFullPlatformAccess(staff?.role) ? await siteUrl({ kind: "org", slug: owner.organizationSlug }, `/promo-studio/${promoId}`) : null;
   const { tab } = resolveRecordTab(query.tab);
@@ -124,6 +127,14 @@ export default async function SharedPromoPage({
       {inConsole ? <Flash error={query.error} notice={query.notice} /> : null}
       {visibility ? <VisibilityLine state={visibility} changeHref="#settings" /> : null}
       {inConsole && shared.missingLinks ? <MissingLinksNotice promoId={promoId} writable={false} /> : null}
+      {video ? (
+        <details className="rounded-xl border border-line bg-white p-4">
+          <summary className="cursor-pointer text-sm font-semibold">Watch the video</summary>
+          <div className="mt-3">
+            <VideoPlayer embed={video.embed} pageUrl={video.pageUrl} title={row.title} />
+          </div>
+        </details>
+      ) : null}
       {view ? (
         <PromoRecord
           view={view}

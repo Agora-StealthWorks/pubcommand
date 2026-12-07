@@ -12,3 +12,4 @@ export * from "./landing";
 export * from "./registry";
 export * from "./url-guard";
 export * from "./video";
+export * from "./embed";
