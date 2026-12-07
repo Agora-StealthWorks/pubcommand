@@ -79,6 +79,15 @@ Tips:
 - Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
 - This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
 
+## Bring back a deleted template
+
+1. Open **ChartBuilder** and click **Templates**.
+2. At the bottom, click **Deleted templates**.
+3. Click **Restore** next to the template you want back (for example **Promo · Midnight**).
+4. It shows up again in the Promo or Publication list and above the chart in the editor.
+
+- You can restore your own templates. Starter templates can only be restored by a ChartBuilder admin.
+
 ## Good to know
 
 - Headline numbers come from the data, so they're always right.
