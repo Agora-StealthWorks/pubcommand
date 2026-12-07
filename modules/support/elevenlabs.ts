@@ -178,8 +178,11 @@ export async function configureAgent(
   const currentPrompt = current.raw.conversation_config?.agent?.prompt ?? {};
   const previous = new Set(input.previousOwnToolIds);
   const foreignTools = current.toolIds.filter((id) => !previous.has(id) && !input.ownToolIds.includes(id));
+  // ElevenLabs returns each attached tool twice: expanded under `tools` and by id under `tool_ids`. Sending both back is
+  // refused ("Cannot specify both tools and tool IDs"), so drop the expanded copy and send ids only.
+  const { tools: _expandedTools, ...keptPrompt } = currentPrompt as Record<string, unknown> & { tools?: unknown };
   const prompt = {
-    ...currentPrompt,
+    ...keptPrompt,
     prompt: input.prompt,
     knowledge_base: input.docs.map((d) => ({ type: "text", id: d.id, name: d.name, usage_mode: "auto" })),
     tool_ids: [...foreignTools, ...input.ownToolIds],
