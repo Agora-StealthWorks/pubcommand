@@ -86,7 +86,11 @@ export async function wikiPublication(organizationId: string, brandId: string, r
     .filter((p) => p.publicationRefId !== null || matchPublication(p.product, allPubs)?.id === pub.id)
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
     .slice(0, 8)
-    .map(({ id, title, promoType, promoStatus }) => ({ id, title, promoType, promoStatus }));
+    // This organization's own promo opens its record; one kept elsewhere (the console) opens read-only.
+    .map(({ id, title, promoType, promoStatus, organizationId: owner }) => ({
+      id, title, promoType, promoStatus,
+      href: owner === organizationId ? `/promo-studio/${id}` : `/promo-studio/shared/${id}`,
+    }));
   const shown = new Set(promos.map((p) => p.id));
   // Video promos (VidRipper) set to this publication, from this brand's iSpy or the admin console.
   // A video captured in this brand links to its promo or video page; one captured elsewhere links to the page it was captured from.
@@ -119,20 +123,45 @@ export async function wikiEditor(organizationId: string, brandId: string, ref: s
 
 /**
  * A publication's promos: those linked by id to the registry publication (ispy_publications) whose
- * linked_calendar_publication_id is this Publication Setup record, plus promos with no registry link
- * (publication_ref_id null) whose legacy product text the caller matches. The registry is a platform table, so the
- * linked ids are read under app.bypass_rls; the promos themselves through the tenant client.
+ * linked_calendar_publication_id is this Publication Setup record, plus this brand's promos with no registry link
+ * (publication_ref_id null) whose legacy product text the caller matches. Linked promos are this brand's own, or
+ * ones PubCommand staff captured (ownership external, e.g. in the admin console) when the registry publication (else
+ * its publisher) is linked to this organization: the same rule as the Promo Directory, so every link opens. Those
+ * are read across organizations under app.bypass_rls, never a "Platform admins only" one; `organizationId` /
+ * `brandId` say where each lives.
  */
 export async function publicationPromos(organizationId: string, brandId: string, calendarPublicationId: string) {
   const db = tenantDb(organizationId);
-  const linked = await ispyDb((tx) => tx.ispyPublication.findMany({ where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null }, select: { id: true } }));
-  const base = { brandId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] };
-  const select = { id: true, title: true, product: true, publicationRefId: true, promoType: true, promoStatus: true, createdAt: true } as const;
+  const linked = await ispyDb((tx) =>
+    tx.ispyPublication.findMany({
+      where: { linkedCalendarPublicationId: calendarPublicationId, deletedAt: null },
+      select: { id: true, linkedOrganizationId: true, publisher: { select: { linkedOrganizationId: true } } },
+    }),
+  );
+  // Registry publications of this organization: staff captures of these are its own.
+  const ours = linked.filter((p) => (p.linkedOrganizationId ?? p.publisher.linkedOrganizationId) === organizationId).map((p) => p.id);
+  const live = { deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] };
+  const select = { id: true, organizationId: true, brandId: true, ownership: true, title: true, product: true, publicationRefId: true, promoType: true, promoStatus: true, createdAt: true } as const;
   const [byId, byText] = await Promise.all([
     linked.length
-      ? db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, ...base, publicationRefId: { in: linked.map((p) => p.id) } }, orderBy: { createdAt: "desc" }, take: 8, select })
+      ? ispyDb((tx) =>
+          tx.promo.findMany({
+            where: {
+              ...NOT_DRAFT_PROMO,
+              ...live,
+              organization: { deletedAt: null },
+              OR: [
+                { organizationId, brandId, publicationRefId: { in: linked.map((p) => p.id) } },
+                ...(ours.length ? [{ ownership: "external", organizationId: { not: organizationId }, publicationRefId: { in: ours } }] : []),
+              ],
+            },
+            orderBy: { createdAt: "desc" },
+            take: 8,
+            select,
+          }),
+        )
       : Promise.resolve([]),
-    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, ...base, publicationRefId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select }),
+    db.promo.findMany({ where: { ...NOT_DRAFT_PROMO, ...live, brandId, publicationRefId: null, product: { not: null } }, orderBy: { createdAt: "desc" }, take: 500, select }),
   ]);
   return [...byId, ...byText];
 }

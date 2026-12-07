@@ -27,13 +27,13 @@ Click **Promos** in the left menu to open it. It has three items underneath:
 
 ## Find a promo in the Promo Directory
 
-The **Promo Directory** is the first page you see when you open **Promos**. It is a table with one row per promo. On a phone, each promo is a card instead: the title on top, then **Brand:** and the guru, then publication and code, type and mail date, with the tier and prediction on the right. Tap a card to open it.
+The **Promo Directory** is the first page you see when you open **Promos**. It is a table with one row per promo. Under each title, **Brand:** is the brand of the promo's publication (from Publications), for example **Brand: Paradigm Press**. On a phone, each promo is a card instead: the title on top, then **Brand:** and the guru, then publication and code, type and mail date, with the tier and prediction on the right. Tap a card to open it.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick one of the two tabs:
-   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), **and** the promos other organizations on PubCommand share with everyone, all in one list. Other organizations' promos have a small **eye** icon next to the title and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
-   - **Market**: other publishers' promos the PubCommand team collected, read-only.
+   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), every promo of **your own publications** that the PubCommand team captured for you (for example a VidRipper capture made in the admin console), the promos other organizations on PubCommand share with everyone, **and** the market promos (below), all in one list. Other organizations' promos have a small **eye** icon next to the title and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
+   - **Market**: only the market promos: promos the PubCommand team captured (for example with VidRipper in the admin console), read-only.
    To see only your own promos, click **Ours only** (click it again to see everything).
 3. Type in the search box to find a title, publisher, guru or code.
 4. Narrow the list with the drop-downs: **All brands** (when your organization has more than one), **All publishers**, **All publications**, **All gurus**, **Any type** (Front-end or Back-end), **Any tier**, **Any prediction**, **Copy: any** (**Has copy** or **Missing copy**), and the **Mailed … to …** months. Choose how to sort (**Newest mail date**, **Oldest mail date**, **Title A–Z**, **Best tier first**). Click **Apply**.
@@ -231,8 +231,10 @@ Some promos have real results from Reporting but nobody has uploaded their copy 
 
 ## Browse market promos
 
-Market promos are promos from other publishers (for example Paradigm, Banyan or Stansberry) that the PubCommand team
-collected. Every organization can read them, like a shared swipe file. You can't change them.
+"Market promos" are promos the PubCommand team captured itself (for example with VidRipper in the admin console),
+rather than promos made inside an organization. Every organization can read them, like a shared swipe file, and they
+are in the normal **Promos** list too. You can't change them. A captured promo of one of **your** publications is
+yours: it is in your **Promos** list and your wiki even when it is not shared with everyone.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. In the filter bar, click **Market**. (Click **Our promos** to go back to your own promos.)
