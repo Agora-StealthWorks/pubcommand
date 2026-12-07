@@ -40,7 +40,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     tx.ispyPublisher.findMany({ where: { deletedAt: null }, select: { id: true, name: true, aliases: true, type: true, domains: true, linkedOrganizationId: true, hideFromOtherOrgs: true } }),
     tx.ispyPublication.findMany({
       where: { deletedAt: null, publisher: { deletedAt: null } },
-      select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, gurus: { select: { guruId: true, role: true } } },
+      select: { id: true, publisherId: true, name: true, aliases: true, code: true, funnel: true, brandId: true, gurus: { select: { guruId: true, role: true } } },
     }),
     tx.ispyGuru.findMany({ where: { isIgnored: false }, select: { id: true, name: true, aliases: true, publisherId: true, publications: { select: { publicationId: true, role: true } } } }),
   ]);
@@ -55,6 +55,7 @@ export async function readRegistryIndex(tx: Tx): Promise<RegistryIndex> {
     publications: publications.map((p) => ({
       id: p.id, publisherId: p.publisherId, name: p.name, aliases: p.aliases, code: p.code,
       funnel: p.funnel,
+      brandId: p.brandId,
       // The publication's gurus are its editors; contributors (support staff) are left out of menus and matching.
       guruIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),
       editorIds: p.gurus.filter((g) => g.role === "editor").map((g) => g.guruId),

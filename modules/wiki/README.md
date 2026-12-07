@@ -4,7 +4,9 @@ The organization's read-only reference for every publication and editor of the b
 branding, editors, promos, recent iSpy emails, track record and approved testimonials. Everyone with `wiki.read` can
 use it (left menu → **Wiki**, `/wiki`). Nothing is edited here: Publication Setup is the source (admins get **Edit in
 Publication Setup**), testimonials come from the Testimonials app's approved read API, and promos from the Promo
-Analyzer by their registry link.
+Analyzer by their registry link: every promo linked to the publication, whichever organization keeps it (a console
+VidRipper capture included; never a "Platform admins only" one). The organization's own promos open their record;
+one kept elsewhere opens read-only on `/promo-studio/shared/<id>`.
 
 ## Pages
 

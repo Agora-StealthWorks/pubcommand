@@ -206,14 +206,18 @@ export async function listDirectory(input: {
       // An organization's own promos need their visibility in effect, to mark the ones only it can see.
       withDefault: !input.console && scope === "ours",
     }),
-    scope === "ours" && sharing ? readCollection({ organizationId: null, sharedFor: input.organizationId }) : Promise.resolve([] as CollectionRow[]),
+    scope === "ours" ? readCollection({ organizationId: null, sharedFor: input.organizationId }) : Promise.resolve([] as CollectionRow[]),
   ]);
-  const rows: CollectionRow[] = [...mine, ...shared.filter((r) => !hiddenFromViewer(r, fullIndex, index))];
+  // Other organizations' promos when sharing is on; promos of this organization's own publications kept elsewhere
+  // (captured in the console) always.
+  const rows: CollectionRow[] = [...mine, ...shared.filter((r) => (sharing || r.linkedToViewer) && !hiddenFromViewer(r, fullIndex, index))];
   const own = (r: CollectionRow) => r.organizationId === input.organizationId;
 
   const facts = await loadRowFacts(rows);
   const all = toDirectoryRows(rows, facts, index, {
-    scopeOf: (r) => (scope === "market" ? "market" : own(r) ? "ours" : r.ownership === "external" ? "market" : "shared"),
+    // A promo of this organization's own publication kept elsewhere opens on the shared page (it may not be shared
+    // with everyone); a staff capture shared with everyone opens as a market promo.
+    scopeOf: (r) => (scope === "market" ? "market" : own(r) ? "ours" : r.ownership === "external" && !r.linkedToViewer ? "market" : "shared"),
     // The owner organization and brand on every row (a shared row shows whose promo it is); the "Add publisher and
     // guru" flag only on the viewer's own rows and in the console.
     showOwner: () => scope === "ours" || scope === "all" || (scope === "market" && input.console === true),

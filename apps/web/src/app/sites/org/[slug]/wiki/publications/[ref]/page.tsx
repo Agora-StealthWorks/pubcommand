@@ -237,7 +237,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
               <ul className="divide-y divide-line">
                 {promos.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/promo-studio/${p.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm hover:text-accent">
+                    <Link href={p.href} className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-2 text-sm hover:text-accent">
                       <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{p.title}</span>
                       <span className="text-xs text-muted">{[p.promoType, p.promoStatus].filter(Boolean).join(" · ")}</span>
                     </Link>

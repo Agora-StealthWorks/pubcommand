@@ -81,15 +81,18 @@ async function viewForOrganization(organizationId: string, brandId: string, prom
 /** The promo for this viewer, or null when the viewer may not read it (or it is gone, merged or the viewer's own). */
 export async function loadSharedPromo(viewer: { organizationId: string; console: boolean }, promoId: string, versionId?: string | null): Promise<SharedPromo | null> {
   if (!UUID.test(promoId)) return null;
-  if (!viewer.console && !(await readPlatformSharing())) return null;
   const full = await loadRegistryIndex();
   const index = viewer.console ? full : orgRegistry(full, viewer.organizationId);
   const found = await directoryRowOf(promoId, index, viewer.console ? null : viewer.organizationId);
   if (!found) return null;
   const { row, source } = found;
+  // With sharing off, an organization still reads promos of its own publications kept elsewhere. A market promo
+  // (captured by staff) opens on the market page instead, unless it is of the viewer's own publication.
+  if (!viewer.console && !source.linkedToViewer && (source.ownership === "external" || !(await readPlatformSharing()))) return null;
   // Never shared when it names a publisher, publication or guru hidden from the viewer.
   if (!viewer.console && hiddenFromViewer(source, full, index)) return null;
-  const copyShared = viewer.console || source.sharesCopy;
+  // Its copy too when the promo is of the viewer's own publication.
+  const copyShared = viewer.console || source.sharesCopy || source.linkedToViewer;
   const view = !copyShared
     ? null
     : viewer.console
