@@ -31,6 +31,8 @@ import {
   hostOf,
   isCommercial,
   isoDay,
+  nameSpeakers,
+  speakerSamples,
   normalizeExtraction,
   runCapturePipeline,
   videoExtractionPrompt,
@@ -350,6 +352,7 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
             transcript: videoPromoText(video),
             links,
             landing: page,
+            speakerSamples: speakerSamples(video.transcript ?? ""),
           }),
         },
       ],
@@ -364,9 +367,13 @@ export async function runVideoExtraction(input: { organizationId: string; brand:
     }
     await logAiUsage({ organizationId: input.organizationId, moduleId: "intel", feature: "intel.video.extract", actorId: input.actorId, usage: answer.usage });
     const extraction = normalizeExtraction(answer.data, links, page?.finalUrl ?? null);
+    // Speaker labels the AI could name become names ("Speaker 2: …" → "Doug Hill: …"), in the stored transcript.
+    const named = video.transcript && extraction.speakers?.length ? nameSpeakers(video.transcript, extraction.speakers) : null;
     await db.intelVideo.updateMany({
       where: { id: video.id },
-      data: { extractionStatus: "DONE", extractionError: null, extraction: extraction as unknown as Prisma.InputJsonValue, extractionModel: answer.usage.model, extractedAt: new Date(), videoType: extraction.type },
+      data: {
+        ...(named && named !== video.transcript ? { transcript: named } : {}),
+        extractionStatus: "DONE", extractionError: null, extraction: extraction as unknown as Prisma.InputJsonValue, extractionModel: answer.usage.model, extractedAt: new Date(), videoType: extraction.type },
     });
     await linkVideo(input.organizationId, input.brand.id, video.id).catch((error: unknown) => console.error("[intel] video registry link failed", error));
     if (isCommercial(extraction.type)) {

@@ -327,7 +327,8 @@ export async function revAiTranscribe(
   for (const chunk of chunks) {
     const form = new FormData();
     form.append("media", blobOf(chunk), chunk.name);
-    form.append("options", JSON.stringify({ skip_diarization: true, language: "en" }));
+    // Speaker detection on: a promo with a host and a guru reads "Speaker 1: …", "Speaker 2: …" (named after the AI read).
+    form.append("options", JSON.stringify({ language: "en" }));
     const created = await http(`${REVAI_API}/jobs`, { method: "POST", headers: auth, body: form });
     if (!created.ok) throw new Error(await errorText(created, "Rev AI"));
     const job = (await created.json()) as { id?: string };
@@ -344,9 +345,76 @@ export async function revAiTranscribe(
     if (status !== "transcribed") throw new Error("Rev AI took too long.");
     const transcript = await http(`${REVAI_API}/jobs/${job.id}/transcript`, { method: "GET", headers: { ...auth, Accept: "text/plain" } });
     if (!transcript.ok) throw new Error(await errorText(transcript, "Rev AI"));
-    parts.push(cleanRevTranscript(await transcript.text()));
+    parts.push(await transcript.text());
   }
-  return parts.filter(Boolean).join("\n\n");
+  return labelRevTranscript(parts);
+}
+
+const REV_LINE = /^Speaker (\d+)\s+\d{1,2}:\d{2}(?::\d{2})?\s+/;
+
+/**
+ * Rev AI's text transcripts (one per 20-minute part) as one transcript. With two or more voices every paragraph
+ * starts with its speaker ("Speaker 1: …", consecutive paragraphs of one speaker joined); with one voice there are no
+ * labels. Rev AI numbers speakers per part, so each part's speakers get their own numbers (part 2's first speaker
+ * after part 1's last): the AI read names them (`nameSpeakers`), the same person can carry two numbers.
+ */
+export function labelRevTranscript(parts: readonly string[]): string {
+  const paragraphs: { speaker: number | null; text: string }[] = [];
+  let offset = 0;
+  for (const part of parts) {
+    let highest = -1;
+    for (const line of part.split(/\n+/)) {
+      const m = line.match(REV_LINE);
+      const text = line.replace(REV_LINE, "").trim();
+      if (!text) continue;
+      const local = m ? Number(m[1]) : null;
+      if (local !== null) highest = Math.max(highest, local);
+      paragraphs.push({ speaker: local === null ? null : offset + local + 1, text });
+    }
+    offset += highest + 1;
+  }
+  const voices = new Set(paragraphs.map((p) => p.speaker).filter((n) => n !== null));
+  if (voices.size < 2) return paragraphs.map((p) => p.text).join("\n\n");
+  const turns: typeof paragraphs = [];
+  for (const p of paragraphs) {
+    const last = turns[turns.length - 1];
+    if (last && p.speaker !== null && last.speaker === p.speaker) last.text += ` ${p.text}`;
+    else turns.push({ ...p });
+  }
+  return turns.map((p) => (p.speaker !== null ? `Speaker ${p.speaker}: ${p.text}` : p.text)).join("\n\n");
+}
+
+/** The speaker labels at the start of a transcript's paragraphs ("Speaker 1"), in order of first appearance. */
+export function speakerLabels(transcript: string): string[] {
+  const seen = new Set<string>();
+  for (const m of transcript.matchAll(/(?:^|\n)(Speaker \d+): /g)) seen.add(m[1]!);
+  return [...seen];
+}
+
+/** Each speaker's first words (at most `chars` per label), so the AI can name speakers that come after its cut-off. */
+export function speakerSamples(transcript: string, chars = 400): { label: string; sample: string }[] {
+  const out = new Map<string, string>();
+  for (const paragraph of transcript.split(/\n{2,}/)) {
+    const m = paragraph.match(/^(Speaker \d+): ([\s\S]*)$/);
+    if (!m) continue;
+    const had = out.get(m[1]!) ?? "";
+    if (had.length < chars) out.set(m[1]!, `${had}${had ? " … " : ""}${m[2]!.trim()}`.slice(0, chars));
+  }
+  return [...out].map(([label, sample]) => ({ label, sample }));
+}
+
+/**
+ * Puts names on the speaker labels ("Speaker 2: …" → "Doug Hill: …") for the labels the AI named; unnamed labels stay.
+ * A name is only a name: letters, spaces, dots, apostrophes and hyphens, at most 60 characters.
+ */
+export function nameSpeakers(transcript: string, names: readonly { label: string; name: string | null }[]): string {
+  const byLabel = new Map<string, string>();
+  for (const n of names) {
+    const name = n.name?.replace(/\s+/g, " ").trim() ?? "";
+    if (/^Speaker \d+$/.test(n.label) && name && name.length <= 60 && /^[\p{L}][\p{L} .'’-]*$/u.test(name)) byLabel.set(n.label, name);
+  }
+  if (!byLabel.size) return transcript;
+  return transcript.replace(/(^|\n)(Speaker \d+): /g, (all, start: string, label: string) => (byLabel.has(label) ? `${start}${byLabel.get(label)}: ` : all));
 }
 
 /** Rev AI's text format prefixes every paragraph with "Speaker 0    00:00:01    ". */

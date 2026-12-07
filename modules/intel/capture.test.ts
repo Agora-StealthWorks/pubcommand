@@ -6,6 +6,10 @@ import {
   checkPublicUrl,
   checkUrlShape,
   cleanRevTranscript,
+  labelRevTranscript,
+  nameSpeakers,
+  speakerLabels,
+  speakerSamples,
   csvCell,
   detectPlatform,
   emailExportCsv,
@@ -881,5 +885,33 @@ describe("HTML transcript pages and Non-Agora promos from the extension", () => 
   it("drops the creative code of a Non-Agora promo and keeps its name", () => {
     const parsed = parseExtensionCapture({ pageUrl: "https://a.example.com/p", nonAgora: true, creativeCode: "WBIL6B01", promoName: "  AI   Wealth Transfer " });
     expect(parsed.ok && parsed.value).toMatchObject({ nonAgora: true, creativeCode: null, promoName: "AI Wealth Transfer", kind: "video" });
+  });
+});
+
+describe("speaker labels", () => {
+  it("labels two voices, joins a speaker's paragraphs and numbers each part's speakers apart", () => {
+    const part1 = "Speaker 0    00:00:01    Welcome, I'm Doug Hill.\nSpeaker 1    00:00:09    Thanks, Doug.\nSpeaker 1    00:00:15    SpaceX is going public.";
+    const part2 = "Speaker 0    00:00:02    Back again.";
+    expect(labelRevTranscript([part1, part2])).toBe("Speaker 1: Welcome, I'm Doug Hill.\n\nSpeaker 2: Thanks, Doug. SpaceX is going public.\n\nSpeaker 3: Back again.");
+  });
+
+  it("leaves one voice unlabelled", () => {
+    expect(labelRevTranscript(["Speaker 0    00:00:01    Hello.\nSpeaker 0    00:01:00    Buy now."])).toBe("Hello.\n\nBuy now.");
+  });
+
+  it("names the labels the AI named, keeps the rest and refuses anything that is not a name", () => {
+    const text = "Speaker 1: Welcome.\n\nSpeaker 2: Thanks.\n\nSpeaker 3: I love it.\n\nSpeaker 1: Back to you.";
+    expect(speakerLabels(text)).toEqual(["Speaker 1", "Speaker 2", "Speaker 3"]);
+    const named = nameSpeakers(text, [
+      { label: "Speaker 1", name: "Doug Hill" },
+      { label: "Speaker 2", name: "James Altucher" },
+      { label: "Speaker 3", name: "<b>x</b>" },
+    ]);
+    expect(named).toBe("Doug Hill: Welcome.\n\nJames Altucher: Thanks.\n\nSpeaker 3: I love it.\n\nDoug Hill: Back to you.");
+    expect(speakerSamples(text, 30)).toEqual([
+      { label: "Speaker 1", sample: "Welcome. … Back to you." },
+      { label: "Speaker 2", sample: "Thanks." },
+      { label: "Speaker 3", sample: "I love it." },
+    ]);
   });
 });
