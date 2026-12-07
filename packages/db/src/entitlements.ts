@@ -20,12 +20,15 @@ export type OrganizationEntitlementState = EntitlementInput & {
   suspended: boolean;
 };
 
-/** Platform reads of the staff override table (RLS only lets bypass_rls write it). */
-export async function platformTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+/**
+ * Platform reads of the staff override table (RLS only lets bypass_rls write it). `options.timeout` (ms) raises
+ * Prisma's 5-second limit for one long read.
+ */
+export async function platformTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, options?: { timeout?: number }): Promise<T> {
   return rawPrisma().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
     return fn(tx);
-  });
+  }, options?.timeout ? { timeout: options.timeout } : undefined);
 }
 
 export async function loadEntitlementStates(organizationIds: readonly string[]): Promise<Map<string, OrganizationEntitlementState>> {
