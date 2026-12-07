@@ -4,7 +4,7 @@
  * written back to Airtable or the sheet. Live portfolios that follow the publication are refreshed after each
  * successful sync (../live.ts).
  */
-import { rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
+import { type Prisma, rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { isoDate } from "@pubcommand/market";
 import { market } from "@/features/charts/market";
 import { syncLivePortfoliosForService } from "../live";
@@ -107,6 +107,27 @@ export async function benchmarkBars(ticker: string, from: string): Promise<Bar[]
   }
 }
 
+/** Rows per insert. Smaller batches keep each statement short; the whole swap still runs in one transaction. */
+export const TRADE_BATCH = 500;
+/**
+ * Time allowed for the delete-and-insert swap. Prisma's default of 5 s was too short for large records in
+ * production (P2028 at 7 s); the swap stays one transaction so readers never see a half-replaced record.
+ */
+export const REPLACE_TIMEOUT_MS = 120_000;
+
+/** Replace a publication's stored trades with `rows` in one transaction (all or nothing). */
+export async function replaceTrades(organizationId: string, serviceId: string, rows: Prisma.TrackRecordTradeCreateManyInput[]): Promise<void> {
+  await withOrgContext(
+    rawPrisma(),
+    organizationId,
+    async (tx) => {
+      await tx.trackRecordTrade.deleteMany({ where: { organizationId, serviceId } });
+      for (let i = 0; i < rows.length; i += TRADE_BATCH) await tx.trackRecordTrade.createMany({ data: rows.slice(i, i + TRADE_BATCH), skipDuplicates: true });
+    },
+    { timeout: REPLACE_TIMEOUT_MS, maxWait: 10_000 },
+  );
+}
+
 export type SyncResult = { ok: boolean; trades: number; issues: number; message: string };
 
 /** Read one publication's source and replace its trades. Records the outcome on the settings row. */
@@ -145,10 +166,7 @@ export async function syncService(organizationId: string, service: ServiceRow, f
     benchReturnPct: bars.length ? benchmarkReturn(bars, t.openDate, t.closeDate) : null,
     airtableId: t.airtableId,
   }));
-  await withOrgContext(rawPrisma(), organizationId, async (tx) => {
-    await tx.trackRecordTrade.deleteMany({ where: { organizationId, serviceId: service.id } });
-    for (let i = 0; i < rows.length; i += 1000) await tx.trackRecordTrade.createMany({ data: rows.slice(i, i + 1000), skipDuplicates: true });
-  });
+  await replaceTrades(organizationId, service.id, rows);
   const closed = rows.filter((r) => r.status === "CLOSED").length;
   const tabsRead = read.tabs?.filter((t) => t.read).length;
   const message = `${rows.length} trades read (${closed} closed)${tabsRead !== undefined ? ` from ${tabsRead} tab${tabsRead === 1 ? "" : "s"}` : ""}${read.issues.length ? `, ${read.issues.length} rows need a look` : ""}.`;
