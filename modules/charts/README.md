@@ -88,6 +88,10 @@ in the brand (like a person); platform agents name the organization and save onl
 `charts.read` (seeded for editors) makes, saves, exports and organizes charts. `charts.write` also deletes
 locked starter templates and anyone's projects.
 
+Template deletes are soft. The Templates page lists **Deleted templates** with **Restore**
+(`restoreTemplateForm`, audit `chart.template.restored`): the same people who may delete a template may restore it.
+Starter seeding never recreates a deleted starter, so Restore is how a starter such as Promo · Midnight comes back.
+
 ## Pages
 - `/charts` editor (`?chart=<id>` reopens, `?template=<id>` starts from a template)
 - `/charts/projects`, `/charts/projects/<id>` (ZIP of all charts)

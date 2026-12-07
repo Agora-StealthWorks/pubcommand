@@ -2,9 +2,9 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { deleteTemplateForm } from "@/features/charts/actions";
+import { deleteTemplateForm, restoreTemplateForm } from "@/features/charts/actions";
 import { canEditTemplate, chartsAccess } from "@/features/charts/context";
-import { listTemplates } from "@/features/charts/server";
+import { listDeletedTemplates, listTemplates } from "@/features/charts/server";
 import { getOrgContext } from "@/lib/org";
 import { renderChartSvg } from "../../../../../../../../../modules/charts/render";
 import { normalizeSpec } from "../../../../../../../../../modules/charts/spec";
@@ -26,7 +26,8 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
   if (ctx.kind !== "ok") notFound();
   const access = await chartsAccess(slug);
   if (!access.ok) return <Denied title={access.error} />;
-  const templates = await listTemplates(access.scope.organizationId);
+  const [templates, deletedRows] = await Promise.all([listTemplates(access.scope.organizationId), listDeletedTemplates(access.scope.organizationId)]);
+  const deleted = deletedRows.filter((row) => (row.locked ? access.canManage : row.createdById === access.scope.actorId || access.canManage));
   const bars = demoBars();
   return (
     <div className="space-y-4">
@@ -113,6 +114,26 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
           </section>
         );
       })}
+      {deleted.length ? (
+        <details className="rounded-xl border border-line bg-white p-3">
+          <summary className="cursor-pointer text-sm font-semibold text-muted">Deleted templates ({deleted.length})</summary>
+          <ul className="mt-2 divide-y divide-line">
+            {deleted.map((row) => (
+              <li key={row.id} className="flex items-center gap-2 py-2 text-sm">
+                <span className="font-semibold">{row.name}</span>
+                {row.locked ? <span className="rounded bg-canvas px-1.5 py-0.5 text-xs text-muted">Starter</span> : null}
+                <span className="text-muted">deleted {row.deletedAt.toISOString().slice(0, 10)}</span>
+                <form action={restoreTemplateForm} className="ml-auto">
+                  <input type="hidden" name="templateId" value={row.id} />
+                  <Button type="submit" variant="secondary" size="sm">
+                    Restore
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }
