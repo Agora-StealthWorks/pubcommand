@@ -34,7 +34,9 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
 - **Data source:** the footer shows "Source: {source}" unless `hideSource` is on (editor: **Show the data source**,
   API: `hideSource: true`). Then the source phrase and any `{source}` are taken out of both footers (`withoutSource`),
   and the rest of the footer (e.g. a disclaimer) stays. Templates carry the setting.
-- **Extended hours:** `data.extended` on hourly/5-minute charts adds 4:00-20:00 New York and shades it.
+- **Extended hours:** `data.extended` (off by default) on hourly/5-minute charts adds 4:00-20:00 New York and shades it.
+  On daily charts that end today it adds the latest pre-market or after-hours price (Massive 5-minute bars,
+  `extendedQuote`) as the last point (`withExtendedPoint`), with a note under the chart. Not for CSV, FRED, ratios or crypto.
 - **Performance colors:** `perfColors` = `overall` (whole line by the total move) or `segments` (each step), in
   the theme's up/down colors.
 - **Periods:** 1D (the latest New York session; the editor switches to 5-minute bars), 5D, 1M … MAX, or dates.

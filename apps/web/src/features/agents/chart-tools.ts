@@ -150,7 +150,7 @@ const chartFields = {
   to: { type: "string", description: "End day YYYY-MM-DD (default today)." },
   interval: { type: "string", enum: [...INTERVALS], description: "Bar size. Default: picked from the span (daily up to 2 years, weekly up to 8, monthly beyond)." },
   adjust: { type: "string", enum: ["split", "total"], description: "split: price only (default). total: dividends reinvested." },
-  extendedHours: { type: "boolean", description: "Intraday intervals only: include pre-market and after-hours." },
+  extendedHours: { type: "boolean", description: "Off by default. Intraday: include pre-market and after-hours. Daily charts ending today: end on the latest pre-market or after-hours price." },
   compare: { type: "array", items: { type: "string" }, description: `Up to ${MAX_COMPARE} more tickers drawn on the same axis.` },
   compareMode: { type: "string", enum: [...COMPARE_MODES], description: "pct: % change from the first bar. rebase: every line starts at 100." },
   chartType: { type: "string", enum: [...CHART_TYPES] },

@@ -79,6 +79,16 @@ Tips:
 - Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
 - This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
 
+## Show the pre-market or after-hours price
+
+1. In the editor, keep **Interval** on daily and pick a timeframe that ends today.
+2. Tick **End on the latest pre-market or after-hours price**.
+3. The chart's last point (and the gain in the headline) now uses that price. A note under the chart says which one and the time.
+
+- It is off unless you tick it.
+- On **Hourly** or **5-minute** charts the box is **Include pre-market and after-hours (shaded)** and adds those hours to the line.
+- During regular trading hours there is no pre/post-market price, so the chart ends at the last bar as usual.
+
 ## Hide the data source
 
 1. In the editor, find **Footer left** and **Footer right** under the title fields.

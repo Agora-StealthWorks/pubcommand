@@ -290,7 +290,7 @@ export type DataSpec = {
   adjust: "split" | "total";
   /** Pasted data when symbol is CSV. */
   csv: string;
-  /** Intraday only: include pre-market (from 4:00) and after-hours (to 20:00 New York), shaded. */
+  /** Intraday: include pre-market (from 4:00) and after-hours (to 20:00 New York), shaded. Daily charts ending today: end on the latest pre-market / after-hours price. */
   extended: boolean;
   /** Extra lines. When set, every line is drawn rebased (see compareMode) on one axis. */
   compare: CompareLine[];
