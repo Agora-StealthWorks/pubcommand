@@ -88,6 +88,20 @@ Use **Search**, **Publisher**, **Publication**, **Status** and the **From** / **
 | A capture link says "Page not found" | Captures belong to one brand (the extension files each one under the brand its creative code belongs to, for example Banyan Hill → Money and Markets). Opening a capture of another of your brands switches you to that brand. If you can only use one brand, you are not switched: ask your admin for access to the other brand. |
 | A publication is missing from the **Publication** list | The list shows the chosen brand's publications from Publication Setup. Pick the right **Publisher** and **Brand** first. A publication staff add in the console (**Publications**) appears here as soon as it is saved with a pub code; if it still doesn't, ask staff to check it has a pub code and a brand. |
 
+## Who is talking, and the host
+
+When two or more people speak in a video, the transcript says who is talking: each paragraph starts with the
+speaker's name, for example **Doug Hill:** or **James Altucher:**. PubCommand works the names out from the video itself
+(introductions, "I'm …", people calling each other by name). When it can't tell, the paragraph starts with
+**Speaker 1:**, **Speaker 2:** and so on.
+
+The **Extraction** box lists the promo's **Gurus** and, separately, the **Host**: someone who only introduces or
+interviews the guru. A host is not counted as the promo's guru, so the promo shows under the real guru's name. Many
+promos have no host.
+
+Tip: videos captured before this was added have no names in the transcript. Capture the video again to get them.
+Click **Run again** in the Extraction box to move a host out of the gurus.
+
 ## Good to know
 
 - The video file itself isn't kept. The transcript, screenshots and page are.

@@ -263,6 +263,33 @@ describe("extraction clean-up", () => {
     expect(normalizeExtraction({ ...extraction({ type: "editorial" }), landingLink: null }, links, "https://fallback.example").landingUrl).toBeNull();
   });
 
+  it("keeps a host out of the experts and keeps only real speaker labels", () => {
+    const result = normalizeExtraction(
+      {
+        ...extraction(),
+        experts: ["James Altucher", "Doug Hill"],
+        hosts: ["Doug Hill"],
+        speakers: [
+          { label: "Speaker 1", name: "Doug Hill", role: "host" },
+          { label: "Speaker 2", name: "James Altucher", role: "expert" },
+          { label: "Speaker 2", name: "Someone", role: "other" },
+          { label: "Narrator", name: "X", role: "other" },
+          { label: "Speaker 3", name: null, role: "boss" as never },
+        ],
+        landingLink: null,
+      },
+      [],
+      null,
+    );
+    expect(result.experts).toEqual(["James Altucher"]);
+    expect(result.hosts).toEqual(["Doug Hill"]);
+    expect(result.speakers).toEqual([
+      { label: "Speaker 1", name: "Doug Hill", role: "host" },
+      { label: "Speaker 2", name: "James Altucher", role: "expert" },
+      { label: "Speaker 3", name: null, role: "other" },
+    ]);
+  });
+
   it("writes a Brain note that labels the price as stated", () => {
     const note = emailBrainNote({
       competitorName: "Northwind",

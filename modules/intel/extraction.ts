@@ -27,6 +27,9 @@ export const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
 /** Sends that sell something. These feed the Promo Radar and teach the Brain. */
 export const COMMERCIAL_TYPES: readonly EmailType[] = ["promo", "renewal", "upsell", "event"];
 
+export const SPEAKER_ROLES = ["host", "expert", "other"] as const;
+export type SpeakerRole = (typeof SPEAKER_ROLES)[number];
+
 export const URGENCY_LEVELS = ["none", "low", "medium", "high"] as const;
 export type UrgencyLevel = (typeof URGENCY_LEVELS)[number];
 
@@ -43,6 +46,13 @@ export type EmailExtraction = {
   discount: string | null;
   guarantee: string | null;
   experts: string[];
+  /**
+   * People who only host, introduce, interview or moderate (never the promo's expert). Missing on reads made before
+   * December 2026: read with `hostsOf`.
+   */
+  hosts?: string[];
+  /** A labelled transcript's speakers ("Speaker 2" → "Doug Hill", host). Videos only; missing on older reads. */
+  speakers?: { label: string; name: string | null; role: SpeakerRole }[];
   cta: string | null;
   urgency: { level: UrgencyLevel; tactics: string[]; deadline: string | null };
   landingUrl: string | null;
@@ -57,7 +67,7 @@ const stringList = { type: "array", items: { type: "string" } };
 export const EXTRACTION_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["type", "summary", "headline", "bigIdea", "hook", "product", "offer", "priceText", "discount", "guarantee", "experts", "cta", "urgency", "landingLink", "angles", "topics", "takeaway"],
+  required: ["type", "summary", "headline", "bigIdea", "hook", "product", "offer", "priceText", "discount", "guarantee", "experts", "hosts", "speakers", "cta", "urgency", "landingLink", "angles", "topics", "takeaway"],
   properties: {
     type: { type: "string", enum: [...EMAIL_TYPES] },
     summary: { type: "string" },
@@ -70,6 +80,16 @@ export const EXTRACTION_SCHEMA = {
     discount: nullableString,
     guarantee: nullableString,
     experts: stringList,
+    hosts: stringList,
+    speakers: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["label", "name", "role"],
+        properties: { label: { type: "string" }, name: nullableString, role: { type: "string", enum: [...SPEAKER_ROLES] } },
+      },
+    },
     cta: nullableString,
     urgency: {
       type: "object",
@@ -104,7 +124,9 @@ const EXTRACTION_RULES = `How to classify the send:
 Rules:
 - Record only what the email says. Never invent a price, a discount, a result, a statistic or a name. If the email does not state something, use null (or an empty list).
 - priceText is the price exactly as written in the email, with its terms ("$49 for the first year", "3 bottles for $99"). Null if no price appears.
-- experts are the named people the email leans on: the author, editor, doctor, analyst, coach or spokesperson. Names only, as written.
+- experts are the named people the promo is built on and sells: the author, editor, guru, doctor, analyst or coach whose idea, track record or product it is. Names only, as written.
+- hosts are named people who only host, introduce, interview or moderate (a presenter or emcee who brings the expert on and asks the questions). A host is never an expert: list them only in hosts. Many promos have no host (empty list); some have a host and one or more experts.
+- speakers: only when the transcript's paragraphs start with labels such as "Speaker 1:", "Speaker 2:", one entry per label: the label as written, the person's name as the transcript gives it (introductions, "I'm …", being addressed by name, or the speaker samples), else null, and the role: host, expert, or other (a customer testimonial, a narrator or voice-over, anyone else). One person can have several labels. An empty list when there are no labels (emails always).
 - headline is the main headline or subject promise. bigIdea is the single core idea or promise the send is built on, in one sentence. hook is the opening device (a story, a question, a shocking claim, a prediction).
 - offer describes what the reader gets and on what terms. cta is the main call to action as written (the button or link text).
 - urgency.tactics names the pressure devices used (deadline, limited spots, price going up, bonus expires, countdown). urgency.deadline is the stated deadline, as written.
@@ -175,6 +197,7 @@ export function videoExtractionPrompt(input: {
   transcript: string;
   links: readonly EmailLink[];
   landing?: Parameters<typeof landingPromptBlock>[0];
+  speakerSamples?: readonly { label: string; sample: string }[];
 }): string {
   const transcript = input.transcript.length > MAX_TRANSCRIPT_TEXT ? `${input.transcript.slice(0, MAX_TRANSCRIPT_TEXT)}\n[…transcript truncated]` : input.transcript;
   const links = input.links.length
@@ -196,10 +219,31 @@ export function videoExtractionPrompt(input: {
     "",
     "Transcript:",
     transcript || "(no transcript: classify from the title and page only, and use null wherever you cannot tell)",
+    ...(input.speakerSamples?.length
+      ? ["", "Speaker samples (each label's first words, from the whole transcript):", ...input.speakerSamples.map((s) => `${s.label}: ${s.sample}`)]
+      : []),
     landingPromptBlock(input.landing ?? null),
   ]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+function cleanSpeakers(value: unknown): NonNullable<EmailExtraction["speakers"]> {
+  if (!Array.isArray(value)) return [];
+  const out: NonNullable<EmailExtraction["speakers"]> = [];
+  for (const item of value as { label?: unknown; name?: unknown; role?: unknown }[]) {
+    const label = typeof item?.label === "string" ? item.label.trim() : "";
+    if (!/^Speaker \d+$/.test(label) || out.some((s) => s.label === label)) continue;
+    const role = (SPEAKER_ROLES as readonly string[]).includes(String(item.role)) ? (item.role as SpeakerRole) : "other";
+    out.push({ label, name: cleanText(item.name, 60), role });
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+/** The hosts of a read (none on reads made before hosts were recorded). */
+export function hostsOf(extraction: Pick<EmailExtraction, "hosts">): string[] {
+  return extraction.hosts ?? [];
 }
 
 function cleanText(value: unknown, max = 600): string | null {
@@ -243,7 +287,12 @@ export function normalizeExtraction(raw: RawExtraction, links: readonly EmailLin
     priceText: cleanText(raw.priceText, 200),
     discount: cleanText(raw.discount, 200),
     guarantee: cleanText(raw.guarantee, 300),
-    experts: cleanList(raw.experts, 6),
+    ...(() => {
+      const hosts = cleanList(raw.hosts, 3);
+      const hostKeys = new Set(hosts.map((h) => h.toLowerCase()));
+      return { experts: cleanList(raw.experts, 6).filter((e) => !hostKeys.has(e.toLowerCase())), hosts };
+    })(),
+    speakers: cleanSpeakers(raw.speakers),
     cta: cleanText(raw.cta, 160),
     urgency: { level, tactics: cleanList(raw.urgency?.tactics, 6, true), deadline: cleanText(raw.urgency?.deadline, 160) },
     landingUrl: chosen ?? (commercial ? fallbackLanding : null),
@@ -286,6 +335,7 @@ export function emailBrainNote(input: {
       line("Discount", e.discount),
       line("Guarantee", e.guarantee),
       line("Expert", e.experts.join(", ") || null),
+      line("Host", hostsOf(e).join(", ") || null),
       line("Call to action", e.cta),
       line("Urgency", e.urgency.level === "none" ? null : [e.urgency.level, ...e.urgency.tactics].join(", ") + (e.urgency.deadline ? ` (deadline: ${e.urgency.deadline})` : "")),
       line("Landing page", e.landingUrl ? hostOf(e.landingUrl) : null),

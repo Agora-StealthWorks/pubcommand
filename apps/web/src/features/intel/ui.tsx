@@ -1,7 +1,7 @@
 import { Badge } from "@pubcommand/ui";
 import { AutoRefresh } from "../promos/auto-refresh";
 import Link from "next/link";
-import { EMAIL_TYPE_LABELS, ENTITY_LABELS, VIDEO_STEP_LABELS, hostOf, type EmailExtraction, type EmailType, type EntityKind, type VideoStep } from "../../../../../modules/intel/index";
+import { EMAIL_TYPE_LABELS, ENTITY_LABELS, VIDEO_STEP_LABELS, hostOf, hostsOf, type EmailExtraction, type EmailType, type EntityKind, type VideoStep } from "../../../../../modules/intel/index";
 
 export function formatDate(date: Date): string {
   return date.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" }) + " UTC";
@@ -79,6 +79,7 @@ export function ExtractionView({ extraction, source = "email" }: { extraction: E
         <Row label="Discount">{e.discount}</Row>
         <Row label="Guarantee">{e.guarantee}</Row>
         <Row label="Gurus (as written)">{e.experts.length ? e.experts.join(", ") : null}</Row>
+        <Row label="Host">{hostsOf(e).length ? hostsOf(e).join(", ") : null}</Row>
         <Row label="Call to action">{e.cta}</Row>
         <Row label="Urgency">
           {e.urgency.level !== "none" || e.urgency.tactics.length ? (
