@@ -110,6 +110,7 @@ function config(spec: ChartSpec, templates: { id: string; slug: string | null; n
     subtitle: spec.subtitle,
     footerLeft: spec.footerLeft,
     footerRight: spec.footerRight,
+    hideSource: spec.hideSource,
     headline: headline && "text" in headline ? headline.text : null,
     decimals: spec.pctDecimals,
     yRange: spec.theme.startAtZero ? "zero" : "fit",
@@ -159,6 +160,7 @@ const chartFields = {
   subtitle: { type: "string" },
   footerLeft: { type: "string" },
   footerRight: { type: "string" },
+  hideSource: { type: "boolean", description: "true leaves the data source (\"Source: …\") off the footer; other footer text stays." },
   headline: { type: "string", description: "The big headline. Write figures as tokens ({gain}, {gainRounded}, {cagr}, {span}…), never typed numbers: a typed figure is flagged as an override. \\n makes a new line." },
   decimals: { type: "integer", minimum: 0, maximum: 2, description: "Decimals in % figures." },
   yRange: { type: "string", enum: ["fit", "zero"], description: "fit: the axis fits the data. zero: the axis starts at 0." },
@@ -166,7 +168,7 @@ const chartFields = {
   project: { type: "string", description: "A project's id or name to file the chart in (\"\" takes it out of its project)." },
 };
 
-const SHORT_KEYS = ["ticker", "csv", "period", "from", "to", "interval", "adjust", "extendedHours", "compare", "compareMode", "chartType", "perfColors", "size", "title", "subtitle", "footerLeft", "footerRight", "headline", "decimals", "yRange"] as const;
+const SHORT_KEYS = ["ticker", "csv", "period", "from", "to", "interval", "adjust", "extendedHours", "compare", "compareMode", "chartType", "perfColors", "size", "title", "subtitle", "footerLeft", "footerRight", "hideSource", "headline", "decimals", "yRange"] as const;
 
 function shortRequest(args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(SHORT_KEYS.filter((key) => args[key] !== undefined).map((key) => [key, args[key]]));

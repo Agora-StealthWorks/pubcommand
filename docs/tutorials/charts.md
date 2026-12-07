@@ -79,6 +79,14 @@ Tips:
 - Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
 - This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
 
+## Hide the data source
+
+1. In the editor, find **Footer left** and **Footer right** under the title fields.
+2. Untick **Show the data source**.
+3. The "Source: …" line comes off the chart. Any other footer words, like a disclaimer, stay.
+
+- Save it as a template and every chart made from that template hides the source too.
+
 ## Bring back a deleted template
 
 1. Open **ChartBuilder** and click **Templates**.

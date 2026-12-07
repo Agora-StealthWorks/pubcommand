@@ -99,6 +99,7 @@ function finish(raw: Record<string, unknown>, spec: ChartSpec, b: Record<string,
   if (b.chartType !== undefined) raw.chartType = b.chartType;
   if (b.perfColors !== undefined) raw.perfColors = b.perfColors === true ? "overall" : b.perfColors === false ? "off" : b.perfColors;
   for (const key of ["title", "subtitle", "footerLeft", "footerRight"] as const) if (typeof b[key] === "string") raw[key] = b[key];
+  if (typeof b.hideSource === "boolean") raw.hideSource = b.hideSource;
   if (b.decimals !== undefined) raw.pctDecimals = b.decimals;
   if (b.yRange === "zero") raw.theme = { ...spec.theme, startAtZero: true };
   if (b.yRange === "fit") raw.theme = { ...spec.theme, startAtZero: false };
