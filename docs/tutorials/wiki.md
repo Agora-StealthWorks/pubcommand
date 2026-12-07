@@ -26,6 +26,8 @@ The Wiki reads everything from Publication Setup, so it's always up to date. You
 
 Click **Edit in Publication Setup** at the top of the publication page (admins only). The Wiki updates by itself.
 
+The **Pricing** box shows the retail prices, the terms, an **Order form** link, and whether the prices are confirmed. Only confirmed prices are given to your support assistant. To change them, use **Edit in Publication Setup** and look under **Pricing**.
+
 ## Add a testimonial from here
 
 On a publication page, under **Testimonials**, click **+ Add**. It goes to the Testimonials app for review. Only approved ones show here.

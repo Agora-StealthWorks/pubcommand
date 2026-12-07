@@ -123,13 +123,16 @@ export default async function PublicationPage({ params, searchParams }: { params
             <Detail label="Audience">{pub.audience}</Detail>
             <Detail label="What readers get">{pub.deliverables.length ? pub.deliverables.map((d) => `• ${d}`).join("\n") : null}</Detail>
             <Detail label="Pricing">
-              {[pub.retailPrice, pub.lifetimePrice, pub.salePrice].some(Boolean) ? (
+              {[pub.retailPrice, pub.lifetimePrice, pub.otherRetailPrice, pub.salePrice, pub.orderFormUrl].some(Boolean) ? (
                 <span className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-4">
                   {(
                     [
                       ["Retail price", pub.retailPrice],
                       ["Unlimited / lifetime", pub.lifetimePrice],
+                      ["Other retail price", pub.otherRetailPrice],
                       ["Typical sale price", pub.salePrice],
+                      ["Order form", pub.orderFormUrl],
+                      ["Retail prices", pub.priceStatus === "confirmed" ? "Confirmed" : "Not confirmed yet"],
                     ] as const
                   )
                     .filter(([, v]) => v)

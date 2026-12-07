@@ -41,6 +41,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
     [
       ["Retail price", pub.retailPrice],
       ["Unlimited / lifetime", pub.lifetimePrice],
+      ["Other retail price", pub.otherRetailPrice],
       ["Typical sale price", pub.salePrice],
     ] as const
   ).filter(([, v]) => v);
@@ -89,6 +90,7 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
           <span className="ml-auto flex flex-wrap gap-x-4 gap-y-1">
             <ExternalLink href={pub.websiteUrl}>Website</ExternalLink>
             <ExternalLink href={pub.signupUrl}>Sign-up page</ExternalLink>
+            <ExternalLink href={pub.orderFormUrl}>Order form</ExternalLink>
             <ExternalLink href={pub.archiveUrl}>Archive</ExternalLink>
             {can.editSetup ? (
               <Link href={`/settings/publication-setup/publications/${pub.id}`} className="text-accent hover:underline">
@@ -153,8 +155,14 @@ export default async function WikiPublicationPage({ params }: { params: Promise<
             <IspyEmailList emails={ispy.emails} links={can.ispy} empty="No emails from this publication in iSpy yet." />
           </Section>
 
-          {pricing.length || pub.pricingNotes || pub.offers.length ? (
+          {pricing.length || pub.pricingNotes || pub.offers.length || pub.orderFormUrl ? (
             <Section title="Pricing">
+              <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span className={pub.priceStatus === "confirmed" ? "font-medium text-emerald-700" : "text-muted"}>
+                  {pub.priceStatus === "confirmed" ? "Retail prices confirmed: support agents quote them" : "Retail prices not confirmed yet: support agents do not quote them"}
+                </span>
+                {pub.orderFormUrl ? <ExternalLink href={pub.orderFormUrl}>Order form</ExternalLink> : null}
+              </p>
               {pricing.length ? (
                 <dl className="grid gap-3 sm:grid-cols-3">
                   {pricing.map(([label, v]) => (

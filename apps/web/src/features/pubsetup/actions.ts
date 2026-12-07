@@ -1,6 +1,7 @@
 "use server";
 
 import { assertAgentMay } from "@/lib/auth";
+import { can } from "@pubcommand/core";
 import { appendOrgAudit, syncBrandLook, tenantDb, type Prisma } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -22,7 +23,7 @@ function withNote(text: string, note: string | null): string {
 }
 
 function scopeOf(ctx: PubsetupCtx): PubsetupScope {
-  return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId };
+  return { organizationId: ctx.resolved.id, brandId: ctx.brand.id, actorId: ctx.actorId, canConfirmPrices: can(ctx.subject, "support.publish", ctx.scope) };
 }
 
 function audit(ctx: PubsetupCtx, action: string, targetType: string, targetId: string, metadata?: Prisma.InputJsonValue) {

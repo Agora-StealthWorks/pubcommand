@@ -179,7 +179,19 @@ export function SetupEditForm({ publicationId, setup }: { publicationId: string;
         <Field name="positioning" title="Positioning" value={setup.positioning} area />
         <Field name="audience" title="Audience" value={setup.audience} area />
         <Field name="websiteUrl" title="Website" value={setup.websiteUrl} />
-        <Field name="signupUrl" title="Sign-up / order page" value={setup.signupUrl} />
+        <Field name="signupUrl" title="Sign-up page" value={setup.signupUrl} />
+        <Field name="retailPrice" title="Retail price (annual)" value={setup.retailPrice} />
+        <Field name="lifetimePrice" title="Unlimited / lifetime price" value={setup.lifetimePrice} />
+        <Field name="otherRetailPrice" title="Other retail price" value={setup.otherRetailPrice} />
+        <Field name="orderFormUrl" title="Order form URL" value={setup.orderFormUrl} />
+        <Field name="pricingNotes" title="Pricing notes (terms, guarantee)" value={setup.pricingNotes} area wide />
+        <label className={label}>
+          Retail prices
+          <select name="priceStatus" defaultValue={setup.priceStatus} className={input}>
+            <option value="draft">Not confirmed yet (support agents do not quote them)</option>
+            <option value="confirmed">Confirmed (support agents quote them)</option>
+          </select>
+        </label>
         <fieldset className="md:col-span-2">
           <legend className="text-xs font-semibold text-muted">Offers (offer, price, term)</legend>
           <div className="mt-1 flex flex-col gap-2">

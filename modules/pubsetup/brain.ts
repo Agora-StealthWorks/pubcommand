@@ -146,7 +146,10 @@ export function publicationNote(facts: Facts): { title: string; body: string } {
     ...section("Editors", f.editors),
     ...section(
       "Pricing",
-      (["retailPrice", "lifetimePrice", "salePrice"] as const).flatMap((key) => (f[key] ? [`${labelOf(PUBLICATION_FIELDS, key)}: ${String(f[key])}`] : [])),
+      [
+        ...(["retailPrice", "lifetimePrice", "otherRetailPrice", "salePrice", "orderFormUrl"] as const).flatMap((key) => (f[key] ? [`${labelOf(PUBLICATION_FIELDS, key)}: ${String(f[key])}`] : [])),
+        ...(f.priceStatus === "confirmed" ? ["Retail prices: confirmed"] : []),
+      ],
     ),
     ...section("Pricing notes", f.pricingNotes),
     ...section("Price points and offers", f.offers),

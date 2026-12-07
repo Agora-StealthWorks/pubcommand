@@ -516,6 +516,12 @@ export type SetupRecord = {
   audience: string | null;
   websiteUrl: string | null;
   signupUrl: string | null;
+  retailPrice: string | null;
+  lifetimePrice: string | null;
+  otherRetailPrice: string | null;
+  pricingNotes: string | null;
+  orderFormUrl: string | null;
+  priceStatus: string;
   frequency: string | null;
   status: string;
   deleted: boolean;
@@ -565,7 +571,7 @@ export async function loadPublicationProfile(id: string, opts: ProfileOptions = 
         ? tx.calendarPublication.findUnique({
             where: { id: p.linkedCalendarPublicationId },
             select: {
-              id: true, name: true, code: true, dedicatedCode: true, slug: true, tagline: true, description: true, longDescription: true, positioning: true, audience: true, websiteUrl: true, signupUrl: true, frequency: true, status: true, offers: true, deletedAt: true, organizationId: true, brandId: true,
+              id: true, name: true, code: true, dedicatedCode: true, slug: true, tagline: true, description: true, longDescription: true, positioning: true, audience: true, websiteUrl: true, signupUrl: true, retailPrice: true, lifetimePrice: true, otherRetailPrice: true, pricingNotes: true, orderFormUrl: true, priceStatus: true, frequency: true, status: true, offers: true, deletedAt: true, organizationId: true, brandId: true,
               editorLinks: { orderBy: { sortOrder: "asc" }, select: { role: true, editor: { select: { id: true, name: true, slug: true, deletedAt: true } } } },
             },
           })
@@ -593,6 +599,12 @@ export async function loadPublicationProfile(id: string, opts: ProfileOptions = 
           audience: cal.audience,
           websiteUrl: cal.websiteUrl,
           signupUrl: cal.signupUrl,
+          retailPrice: cal.retailPrice,
+          lifetimePrice: cal.lifetimePrice,
+          otherRetailPrice: cal.otherRetailPrice,
+          pricingNotes: cal.pricingNotes,
+          orderFormUrl: cal.orderFormUrl,
+          priceStatus: cal.priceStatus,
           frequency: cal.frequency,
           status: cal.status,
           deleted: Boolean(cal.deletedAt),

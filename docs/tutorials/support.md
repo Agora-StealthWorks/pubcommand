@@ -71,6 +71,7 @@ status filter to list them. Open one and click **Still correct: mark as checked*
 ## Good to know
 
 - Internal material is blocked from reaching an assistant.
-- Prices need someone with publish rights to confirm them.
-- Finance brands: a members-only agent with **Track record** can look up closed trades from the official record on the Track Record page, with the same returns.
+- Prices come from Publication Setup. They reach your assistant once the publication's **Retail prices** is set to **Confirmed** there (or someone with publish rights confirms the price record here). The order form link goes with them. If you edited a price record here by hand, it keeps your text: unlock it to take Publication Setup's prices again.
+- Finance brands: a members-only agent with **Track record** can look up closed trades from the official record on the Track Record page, with the same returns. It can also answer "what closed recently?".
+- If an agent's tools did not reach ElevenLabs (for example the agent key was never pasted), its instructions leave those tools out, and the push tells you which are missing. Paste the key and push again.
 - Keep API keys private. They're shown only once.

@@ -3,8 +3,9 @@
  * (Track Record → Overview, synced from Airtable or the publication's sheet), never copied in.
  * The result is the record's own return, so the agent says the same number the record shows.
  * Rules: closed trades only; only the brand's active, tracked publications; never a ranked or
- * "worst trades" list; at least one filter (ticker, publication or dates) so the agent
- * cannot dump the record; results ordered by close date, never by gain.
+ * "worst trades" list; no filter means "recent": closes in the last RECENT_DAYS days, so the
+ * agent can answer "what closed lately?" without dumping the record; at most MAX_TRADES rows,
+ * ordered by close date, never by gain.
  */
 
 export type TradeRow = {
@@ -29,6 +30,8 @@ export type TradeRow = {
 export type TradeQuery = { ticker?: string; publication?: string; from?: string; to?: string; q?: string };
 
 export const MAX_TRADES = 10;
+/** With no ticker, publication or dates, a lookup returns trades closed in this many days. */
+export const RECENT_DAYS = 90;
 
 const RANKING = /\b(worst|best|biggest|largest|top|bottom|losers?|losing|winners?|winning|most\s+(money|lost)|rank(ed|ing)?)\b/i;
 
@@ -41,7 +44,7 @@ function day(value: string | undefined): Date | null | "bad" {
   return Number.isNaN(d.getTime()) ? "bad" : d;
 }
 
-export function checkTradeQuery(query: TradeQuery): TradeCheck {
+export function checkTradeQuery(query: TradeQuery, now: Date = new Date()): TradeCheck {
   const text = [query.q, query.ticker, query.publication].filter(Boolean).join(" ");
   if (RANKING.test(text)) return { ok: false, message: "The track record can be looked up by ticker, publication or date, not ranked. Ask about a specific trade." };
   const ticker = query.ticker?.trim().toUpperCase().replace(/[^A-Z0-9.:-]/g, "").slice(0, 20) || null;
@@ -49,7 +52,10 @@ export function checkTradeQuery(query: TradeQuery): TradeCheck {
   const from = day(query.from);
   const to = day(query.to);
   if (from === "bad" || to === "bad") return { ok: false, message: "Dates must be YYYY-MM-DD." };
-  if (!ticker && !publication && !from && !to) return { ok: false, message: "Give a ticker, a publication or a date range to look up." };
+  if (!ticker && !publication && !from && !to) {
+    const recent = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - RECENT_DAYS * 86_400_000);
+    return { ok: true, filters: { ticker, publication, from: recent, to: null } };
+  }
   return { ok: true, filters: { ticker, publication, from, to } };
 }
 

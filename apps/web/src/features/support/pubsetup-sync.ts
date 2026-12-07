@@ -6,7 +6,7 @@ import { gatedStatus, saveRecord } from "./records";
 /**
  * Publication Setup → Support Knowledge. Public-safe fields only (see modules/support/sources.ts).
  * Create-or-update by sourceRef; a record a person edited here is locked and skipped; prices
- * always land as drafts until someone confirms them. Idempotent: unchanged sources are skipped.
+ * are published only when confirmed in Publication Setup (resolvePriceStatus limits that to Support publishers). Idempotent: unchanged sources are skipped.
  */
 
 export type PubsetupSyncResult = { created: number; updated: number; unchanged: number; locked: number; held: number; errors: number };
@@ -38,13 +38,15 @@ export async function syncFromPubsetup(organizationId: string, brandId: string, 
       result.locked += 1;
       continue;
     }
-    const gated = draft.category === "pricing" ? { status: draft.status, hits: [] } : gatedStatus(draft.status, draft);
+    // Every record, prices included, passes the content gate: a hit keeps it a draft instead of failing the save.
+    const gated = gatedStatus(draft.status, draft);
     if (gated.status !== draft.status) result.held += 1;
     const saved = await saveRecord(
       scope,
       row?.id ?? null,
       { ...draft, status: gated.status, summary: "", gateOverrides: [] },
-      { source: "pubsetup", sourceRef: draft.sourceRef, sourceHash: draft.sourceHash, lock: false, note: "Publication Setup sync" },
+      // A price confirmed in Publication Setup (by someone with Support publish rights) is published as confirmed.
+      { source: "pubsetup", sourceRef: draft.sourceRef, sourceHash: draft.sourceHash, lock: false, note: "Publication Setup sync", confirmPrice: draft.category === "pricing" && gated.status === "published" },
     );
     if (!saved.ok) result.errors += 1;
     else if (row) result.updated += 1;

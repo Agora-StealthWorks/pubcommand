@@ -103,6 +103,19 @@ fix the guru in Publications; nothing is created from the editor's name.
   **Co-editor** to another role, Publications is updated the same way. (Links the platform team set by hand stay.)
 - If the platform team renames the guru in Publications, the editor's name here changes to match.
 
+## Add retail prices and the order form
+
+Your customer support assistant quotes these, so keep them right.
+
+1. Open the publication and click **Edit details**.
+2. Under **Pricing**, fill in **Retail price** (annual), **Unlimited / lifetime price** and **Other retail price** (another tier, for example "Gold - $6,000/yr").
+3. Paste the retail **Order form URL**: the page people buy from.
+4. Put the terms and guarantee in **Pricing notes**.
+5. When the prices are right, set **Retail prices** to **Confirmed**. (Only people who can publish in Support Knowledge can do this. If you change a price without that right, it goes back to **Not confirmed yet** until someone confirms it.)
+6. Click **Save publication**.
+
+Tip: support assistants only quote prices that are **Confirmed**. They never quote the **Typical sale price**.
+
 ## Control the order on your website
 
 Use the **Categories** tab. Websites list publications by category.

@@ -65,6 +65,12 @@ model CalendarPublication {
   lifetimePrice       String?                @map("lifetime_price")
   salePrice           String?                @map("sale_price")
   pricingNotes        String?                @map("pricing_notes")
+  /// Another retail price or tier ("Gold - $6,000/yr"), as people type it.
+  otherRetailPrice    String?                @map("other_retail_price")
+  /// The retail order form people buy from. Support agents share it.
+  orderFormUrl        String?                @map("order_form_url")
+  /// "draft" | "confirmed". Support agents quote retail prices only once confirmed.
+  priceStatus         String                 @default("draft") @map("price_status")
   /// The logo for DARK backgrounds (light artwork).
   logoOnDarkFilename  String?                @map("logo_on_dark_filename")
   logoOnDarkMime      String?                @map("logo_on_dark_mime")

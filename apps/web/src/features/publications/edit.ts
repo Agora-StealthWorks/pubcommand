@@ -141,7 +141,7 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
 }
 
 /** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). Frequency follows the publishing schedule. */
-export const SETUP_EDIT_KEYS = ["tagline", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "offers"] as const;
+export const SETUP_EDIT_KEYS = ["tagline", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "retailPrice", "lifetimePrice", "otherRetailPrice", "pricingNotes", "orderFormUrl", "priceStatus", "offers"] as const;
 export const EDITOR_EDIT_KEYS = ["title", "shortBio", "longBio", "specialties"] as const;
 
 const selectOf = (defs: readonly FieldDef[]) => Object.fromEntries(defs.map((d) => [d.key, true])) as Record<string, true>;
@@ -170,7 +170,7 @@ export async function editPublicationSetup(actorId: string, id: string, v: Value
       if (v["offers.sent"] !== undefined) sent.offers = offersFrom(v);
     } else if (v[key] !== undefined) sent[key] = str(v, key, 8000);
   }
-  const result = await savePublicationRecord({ organizationId: stored.organizationId, brandId: stored.brandId, actorId }, formFrom(PUBLICATION_FIELDS, stored, sent), stored.id);
+  const result = await savePublicationRecord({ organizationId: stored.organizationId, brandId: stored.brandId, actorId, canConfirmPrices: true }, formFrom(PUBLICATION_FIELDS, stored, sent), stored.id);
   if (!result.ok) return { ok: false, error: result.error };
   await appendPlatformAudit({ actorId, action: "pubsetup.publication.updated", targetType: "calendar_publication", targetId: stored.id, metadata: { via: "publications_profile", ispyPublicationId: id, fields: Object.keys(sent) } });
   return { ok: true, notice: ["Publication Setup details saved.", ...(result.warnings ?? [])].join(" ") };
