@@ -349,6 +349,14 @@ export function isExtendedBar(t: number, interval: ChartInterval): boolean {
 
 const ET_HM = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hourCycle: "h23" });
 
+/** Footer text with the data source taken out ("Source: {source}." and any bare {source}), for `hideSource`. */
+export function withoutSource(text: string): string {
+  return text
+    .replace(/(data\s+)?source:?\s*\{source\}[.;,]?\s*/gi, "")
+    .replace(/\{source\}/gi, "")
+    .trim();
+}
+
 /** Runs of consecutive extended-hours bars, as [firstIndex, lastIndex]. */
 export function extendedRuns(bars: readonly ChartBar[], interval: ChartInterval): Array<[number, number]> {
   const runs: Array<[number, number]> = [];
@@ -626,8 +634,8 @@ export function renderChart(input: RenderInput): RenderResult {
   const H = spec.size.h;
   const title = show(spec.title).trim();
   const subtitle = show(spec.subtitle).trim();
-  const footerLeft = show(spec.footerLeft || "Source: {source}").trim();
-  const footerRight = show(spec.footerRight).trim();
+  const footerLeft = show(spec.hideSource ? withoutSource(spec.footerLeft) : spec.footerLeft || "Source: {source}").trim();
+  const footerRight = show(spec.hideSource ? withoutSource(spec.footerRight) : spec.footerRight).trim();
   const tickLabel = comparing ? (value: number, step: number) => compareTick(value, step, mode) : priceTickLabel(spec, meta, Boolean(growth));
   const layout = chartLayout(spec, drawn, meta, { title, subtitle, footer: Boolean(footerLeft || footerRight) }, comparing
     ? { extraValues: lines.flatMap((line) => line.values.filter((value): value is number => value != null)), tickLabel, legend: true }

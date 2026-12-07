@@ -31,6 +31,9 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
   forward), drawn rebased to 100 or as % change from its own first value, with a legend. Each line's gain comes
   from its own closes (`{gain2}`...`{gain5}`, `{name2}`...); compare bars are stored with the chart (`compare_bars`).
 - **Crypto:** `BTC-USD`, `X:BTCUSD` (Tiingo crypto first, Massive `X:` pairs as fallback; intraday is 24/7).
+- **Data source:** the footer shows "Source: {source}" unless `hideSource` is on (editor: **Show the data source**,
+  API: `hideSource: true`). Then the source phrase and any `{source}` are taken out of both footers (`withoutSource`),
+  and the rest of the footer (e.g. a disclaimer) stays. Templates carry the setting.
 - **Extended hours:** `data.extended` on hourly/5-minute charts adds 4:00-20:00 New York and shades it.
 - **Performance colors:** `perfColors` = `overall` (whole line by the total move) or `segments` (each step), in
   the theme's up/down colors.

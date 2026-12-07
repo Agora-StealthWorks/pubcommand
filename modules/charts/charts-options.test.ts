@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { autoInterval } from "./bot";
 import { familyOf, fontFileFor, snapWeight } from "./font-catalog";
-import { applyPerfColors, barIndex, dateTicks, measureText, niceTicks, renderChart } from "./render";
+import { applyPerfColors, barIndex, dateTicks, measureText, niceTicks, renderChart, withoutSource } from "./render";
 import { SIZE_PRESETS, normalizeSpec, normalizeTheme, type ArrowOverlay, type SizePreset } from "./spec";
 import { fromOxfordHub } from "./oxfordhub";
 import { STARTER_TEMPLATES, defaultSpec, startersFor } from "./templates";
@@ -121,6 +121,18 @@ describe("every OxfordHub customization option", () => {
     expect(result.layout.yMax).toBeGreaterThan(20_000);
     // Tokens still come from the real closes.
     expect(result.tokens.start).toBe("$40.00");
+  });
+
+  it("leaves out the data source when hideSource is on, and keeps a typed footer", () => {
+    const base = defaultSpec("2024-01-01");
+    expect(renderChart({ spec: base, bars, meta }).svg).toContain("Source: ");
+    const hidden = normalizeSpec({ ...base, hideSource: true }, "2024-01-01");
+    expect(hidden.hideSource).toBe(true);
+    expect(renderChart({ spec: hidden, bars, meta }).svg).not.toContain("Source: ");
+    expect(renderChart({ spec: hidden, bars, meta }).svg).toContain("Past performance does not guarantee future results.");
+    const typed = normalizeSpec({ ...base, hideSource: true, footerLeft: "Chart by MTA" }, "2024-01-01");
+    expect(renderChart({ spec: typed, bars, meta }).svg).toContain("Chart by MTA");
+    expect(withoutSource("Source: {source}")).toBe("");
   });
 
   it("hides dates, or shows only the first and last", () => {

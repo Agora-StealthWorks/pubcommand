@@ -167,7 +167,7 @@ export default async function ChartsApiPage({ params, searchParams }: { params: 
           <code className="font-mono">interval</code>: {INTERVALS.join(", ")} (picked from the span if left out). <code className="font-mono">extendedHours</code>: true adds pre-market and after-hours to intraday
           charts, shaded. <code className="font-mono">chartType</code>: {CHART_TYPES.join(", ")}. <code className="font-mono">size</code>: {Object.keys(SIZE_PRESETS).join(", ")}.{" "}
           <code className="font-mono">title</code>, <code className="font-mono">subtitle</code>, <code className="font-mono">headline</code> (tokens, <code className="font-mono">\n</code> for a new line),{" "}
-          <code className="font-mono">footerLeft</code>, <code className="font-mono">footerRight</code>, <code className="font-mono">adjust</code> (split or total), <code className="font-mono">decimals</code> (0-2),{" "}
+          <code className="font-mono">footerLeft</code>, <code className="font-mono">footerRight</code>, <code className="font-mono">hideSource</code> (true leaves the data source off), <code className="font-mono">adjust</code> (split or total), <code className="font-mono">decimals</code> (0-2),{" "}
           <code className="font-mono">perfColors</code> ({PERF_COLORS.join(", ")}), <code className="font-mono">compare</code> (up to {MAX_COMPARE} tickers or {"{ ticker, label, color }"}),{" "}
           <code className="font-mono">compareMode</code> ({COMPARE_MODES.join(" or ")}), <code className="font-mono">projectName</code> or <code className="font-mono">projectId</code>. Or send a full{" "}
           <code className="font-mono">spec</code> (the editor&apos;s JSON).

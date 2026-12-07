@@ -887,11 +887,15 @@ export function ChartEditor(props: Props) {
                   id="chart-footer-left"
                   label="Footer left"
                   value={spec.footerLeft}
-                  placeholder="Source: {source}"
+                  placeholder={spec.hideSource ? "" : "Source: {source}"}
                   onChange={(value) => update((draft) => void (draft.footerLeft = value))}
                 />
                 <TextField id="chart-footer-right" label="Footer right" value={spec.footerRight} onChange={(value) => update((draft) => void (draft.footerRight = value))} />
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!spec.hideSource} onChange={(event) => update((draft) => void (draft.hideSource = !event.target.checked))} />
+                Show the data source
+              </label>
             </div>
             <DesignSections spec={spec} update={update} />
           </Panel>

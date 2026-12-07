@@ -268,6 +268,8 @@ export type StyleSpec = {
   subtitle: string;
   footerLeft: string;
   footerRight: string;
+  /** Leave out the automatic "Source: …" line when Footer left is empty. */
+  hideSource: boolean;
 };
 
 /** Another line on the same chart. Its numbers come from its own bars, like the main line's. */
@@ -671,6 +673,7 @@ export function normalizeStyle(value: unknown): StyleSpec {
     subtitle: str(o.subtitle, "", 200),
     footerLeft: str(o.footerLeft, "", 200),
     footerRight: str(o.footerRight, "", 200),
+    hideSource: bool(o.hideSource, false),
   };
 }
 
