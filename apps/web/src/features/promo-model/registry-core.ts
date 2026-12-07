@@ -38,6 +38,8 @@ export type RegistryPublication = {
   guruIds: string[];
   /** Of those, the editors (ispy_guru_publications.role editor). */
   editorIds?: string[];
+  /** Its brand / franchise (ispy_brands), when set. */
+  brandId?: string | null;
 };
 
 export type RegistryGuru = {

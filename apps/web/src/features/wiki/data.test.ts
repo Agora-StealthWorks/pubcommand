@@ -15,7 +15,7 @@ process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubc
 const suffix = randomBytes(4).toString("hex");
 const S = suffix.toUpperCase().slice(0, 5);
 const CODE = `W${S}`;
-const ids = { plan: "", org: "", brand: "", cal: "", other: "", publisher: "", ispyPub: "", ispyOther: "", linked: "", stale: "", legacy: "", unrelated: "" };
+const ids = { plan: "", org: "", brand: "", cal: "", other: "", publisher: "", ispyPub: "", ispyOther: "", linked: "", stale: "", legacy: "", unrelated: "", elsewhereOrg: "", elsewhere: "", platformOnly: "" };
 
 describe("wiki publication promos", () => {
   beforeAll(async () => {
@@ -38,17 +38,28 @@ describe("wiki publication promos", () => {
     ids.stale = await promo(`Stale text ${S}`, { product: CODE, publicationRefId: ids.ispyOther });
     ids.legacy = await promo(`Legacy text ${S}`, { product: CODE });
     ids.unrelated = await promo(`Unrelated ${S}`, { product: "NOPE" });
+    // Kept in another organization (as a console capture is): still this publication's promo; never "Platform admins only".
+    const elsewhere = await db.organization.create({ data: { name: `Wiki elsewhere ${suffix}`, slug: `wk-else-${suffix}`, planId: plan.id, seatLimit: 5 } });
+    const elsewhereBrand = await db.brand.create({ data: { organizationId: elsewhere.id, name: "Else", slug: `wk-else-${suffix}`, niche: "finance" } });
+    ids.elsewhereOrg = elsewhere.id;
+    const kept = (title: string, data: Record<string, unknown> = {}) =>
+      tenantDb(elsewhere.id).promo.create({ data: { organizationId: elsewhere.id, brandId: elsewhereBrand.id, title, publicationRefId: ids.ispyPub, ...data } }).then((p) => p.id);
+    ids.elsewhere = await kept(`Elsewhere ${S}`);
+    ids.platformOnly = await kept(`Platform only ${S}`, { visibility: "platform", visibilitySource: "staff" });
   });
 
   afterAll(async () => {
-    await rawPrisma().organization.deleteMany({ where: { id: ids.org } });
+    await rawPrisma().organization.deleteMany({ where: { id: { in: [ids.org, ids.elsewhereOrg] } } });
     await rawPrisma().plan.deleteMany({ where: { id: ids.plan } });
     await platformTx((tx) => tx.ispyPublisher.deleteMany({ where: { id: ids.publisher } }));
   });
 
   it("shows linked promos by id and unlinked promos by product text", async () => {
     const data = await wikiPublication(ids.org, ids.brand, CODE, { calendar: false, promos: true });
-    expect(new Set(data?.promos.map((p) => p.id))).toEqual(new Set([ids.linked, ids.legacy]));
+    expect(new Set(data?.promos.map((p) => p.id))).toEqual(new Set([ids.linked, ids.legacy, ids.elsewhere]));
+    // Its own promo opens the record; one kept elsewhere opens read-only.
+    expect(data?.promos.find((p) => p.id === ids.linked)?.href).toBe(`/promo-studio/${ids.linked}`);
+    expect(data?.promos.find((p) => p.id === ids.elsewhere)?.href).toBe(`/promo-studio/shared/${ids.elsewhere}`);
   });
 
   it("leaves out a promo whose registry publication is removed", async () => {

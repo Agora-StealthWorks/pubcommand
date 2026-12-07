@@ -77,7 +77,9 @@ afterAll(async () => {
 describe("listDirectory", () => {
   it("Ours lists this brand's promos only, without merged or deleted ones, with tier, mail date and prediction", async () => {
     const result = await query("ours");
-    expect(result.rows.map((r) => r.id).sort()).toEqual([promo.live, promo.noCode].sort());
+    // The market promo (captured by staff) is listed too, marked market; another organization's unshared promo is not.
+    expect(result.rows.map((r) => r.id).sort()).toEqual([promo.live, promo.noCode, promo.external].sort());
+    expect(result.rows.find((r) => r.id === promo.external)!.scope).toBe("market");
     const live = result.rows.find((r) => r.id === promo.live)!;
     expect(live).toMatchObject({
       publisher: "Oxford", gurus: ["McCall"], publication: "QZ" + suffix.toUpperCase().slice(0, 1), creativeCode: `${code}-1`, bucket: "front_end",
@@ -85,7 +87,7 @@ describe("listDirectory", () => {
     });
     expect(result.rows.find((r) => r.id === promo.noCode)!.mailDate).toEqual({ value: "2025-02-10", source: "run_start" });
     // Newest mail date first: the March 2025 mail month before the February run date.
-    expect(result.rows[0]!.id).toBe(promo.live);
+    expect(result.rows.filter((r) => r.id !== promo.external)[0]!.id).toBe(promo.live);
   });
 
   it("the other organization sees only its own promos (its market promo included), none of ours", async () => {

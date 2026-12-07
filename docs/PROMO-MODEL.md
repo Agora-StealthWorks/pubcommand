@@ -309,11 +309,16 @@ drafts and Copy tools") are not in the Promo Model at all: the directory, collec
 performers, market views and dedupe all leave them out, and nothing from them is taught to the Brain. Their visibility
 is fixed at Organization only (source `draft`) until launch; the console shows it read-only and refuses a change.
 
-- **Organization only** (`organization`): only the owning organization sees it (and the console).
+- **Organization only** (`organization`): only the owning organization sees it (and the console), plus the
+  organization its publication (else its publisher) is linked to in Publications, when that is another one: a promo
+  of Paradigm Press's publication captured in the console workspace is Paradigm Press's promo too. It is in that
+  organization's Promo Directory list (opening on `/promo-studio/shared/<id>` with its copy) and its wiki, even with
+  the platform sharing switch off (`CollectionRow.linkedToViewer`).
 - **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked
   with an eye icon) and on
- `/promo-studio/shared/<id>` (market promos in the **Market** tab
-  instead): no money, and the copy only when the owner shares it (**Include the copy**).
+ `/promo-studio/shared/<id>`: no money, and the copy only when the owner shares it (**Include the copy**). Market
+  promos (`ownership` external, captured by staff) are in the one list too, marked market, opening on
+  `/promo-studio/market/<id>`; the **Market** tab shows only them.
 - **Platform admins only** (`platform`): only the console sees it. It is hidden from every organization, **the owner
   included**: its own directory, the promo's page (and its Word export, files, live analysis and Package pages), the
   Analyzer list, Publishers & gurus, lessons, the best-performers gallery, Copy lab, the head-to-head group, the wiki's

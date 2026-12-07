@@ -171,9 +171,11 @@ describe("one list: own promos and other organizations' shared promos", () => {
   it("mixes the organization's own promos with promos other organizations share, marked with the owner's name, without money", async () => {
     const result = await list(ids.viewer, "ours");
     expect(result.scope).toBe("ours");
-    expect(idsOf(result.rows)).toEqual([promo.viewerOwn, promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    // Market promos (captured by staff, shared with all) are in the one list too, marked market.
+    expect(idsOf(result.rows)).toEqual([promo.viewerOwn, promo.sentByPull, promo.sentByMonth, promo.noCopy, promo.external].sort());
     expect(result.rows.find((r) => r.id === promo.viewerOwn)!.scope).toBe("ours");
-    for (const row of result.rows.filter((r) => r.id !== promo.viewerOwn)) {
+    expect(result.rows.find((r) => r.id === promo.external)!.scope).toBe("market");
+    for (const row of result.rows.filter((r) => r.id !== promo.viewerOwn && r.id !== promo.external)) {
       expect(row.scope).toBe("shared");
       expect(row.organizationName).toBe(`Owner ${suffix}`);
       expect(row.brandName).toBeTruthy();
@@ -329,6 +331,43 @@ describe("the collection's default visibility", () => {
         await tx.ispyPublication.deleteMany({ where: { publisherId: { in: regIds } } });
         await tx.ispyPublisher.deleteMany({ where: { id: { in: regIds } } });
       });
+    }
+  });
+});
+
+describe("promos of an organization's own publication kept elsewhere", () => {
+  it("are listed for that organization (even organization-only), open read-only with their copy, and carry the publication's brand", async () => {
+    const t = `Lnk${suffix}`;
+    // A publisher linked to the viewer organization, with a brand and a publication of that brand.
+    const reg = await platformTx(async (tx) => {
+      const publisher = await tx.ispyPublisher.create({ data: { name: `Lnk publisher ${suffix}`, type: "INTERNAL", linkedOrganizationId: ids.viewer } });
+      const brand = await tx.ispyBrand.create({ data: { publisherId: publisher.id, name: `Lnk brand ${suffix}` } });
+      const publication = await tx.ispyPublication.create({ data: { publisherId: publisher.id, brandId: brand.id, name: `Lnk letter ${suffix}`, code: `LK${suffix.toUpperCase()}` } });
+      return { publisher: publisher.id, brand: brand.id, publication: publication.id };
+    });
+    clearRegistryCache();
+    // Kept in another organization (as a console capture is): no creative code, so "Organization only" by default.
+    const kept = await make(ids.owner, ids.ownerA, { title: `${t} kept elsewhere`, publicationRefId: reg.publication });
+    const hidden = await make(ids.owner, ids.ownerA, { title: `${t} platform only`, publicationRefId: reg.publication, visibility: "platform", visibilitySource: "staff" });
+    try {
+      const result = await list(ids.viewer, "ours", { filters: { q: t } });
+      expect(idsOf(result.rows)).toEqual([kept]);
+      const row = result.rows[0]!;
+      expect(row.scope).toBe("shared");
+      expect(row.brandName).toBe(`Lnk brand ${suffix}`);
+      const opened = await loadSharedPromo({ organizationId: ids.viewer, console: false }, kept);
+      expect(opened?.copyShared).toBe(true);
+      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, hidden)).toBeNull();
+      // A third organization does not see it: it is not shared with everyone.
+      expect(idsOf((await list(ids.optOut, "ours", { filters: { q: t } })).rows)).toEqual([]);
+    } finally {
+      await platformTx(async (tx) => {
+        await tx.promo.deleteMany({ where: { id: { in: [kept, hidden] } } });
+        await tx.ispyPublication.deleteMany({ where: { id: reg.publication } });
+        await tx.ispyBrand.deleteMany({ where: { id: reg.brand } });
+        await tx.ispyPublisher.deleteMany({ where: { id: reg.publisher } });
+      });
+      clearRegistryCache();
     }
   });
 });
