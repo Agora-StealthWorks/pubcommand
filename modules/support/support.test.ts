@@ -263,9 +263,9 @@ describe("gaps", () => {
 describe("track record", () => {
   const row = (over: Partial<TradeRow>): TradeRow => ({ symbol: "ABC", name: "", direction: "LONG", status: "CLOSED", entryDate: new Date("2026-01-02"), entryPrice: 10, exitDate: new Date("2026-02-02"), exitPrice: 12, portfolio: "Model", publication: "TDE", ...over });
 
-  it("refuses rankings and unfiltered dumps", () => {
+  it("refuses rankings; no filter means recent closes only", () => {
     expect(checkTradeQuery({ q: "worst trades this year" }).ok).toBe(false);
-    expect(checkTradeQuery({}).ok).toBe(false);
+    expect(checkTradeQuery({}, new Date("2026-12-07T15:00:00Z"))).toMatchObject({ ok: true, filters: { ticker: null, publication: null, from: new Date("2026-09-08T00:00:00Z"), to: null } });
     expect(checkTradeQuery({ ticker: "abc" })).toMatchObject({ ok: true, filters: { ticker: "ABC" } });
   });
 
@@ -315,9 +315,31 @@ describe("sources", () => {
     expect(publicationDraft({ ...pub, archived: true }).status).toBe("archived");
   });
 
-  it("prices always start as drafts", () => {
+  it("prices stay drafts until confirmed", () => {
     expect(pricingDraft(pub)).toMatchObject({ category: "pricing", status: "draft" });
     expect(pricingDraft({ ...pub, offers: [], signupUrl: null })).toBeNull();
+  });
+
+  it("confirmed retail prices, terms and the order form reach agents; the sale price never does", () => {
+    const draft = pricingDraft({
+      ...pub,
+      offers: [],
+      retailPrice: "$7,500/yr",
+      lifetimePrice: "$25,000 one-time",
+      otherRetailPrice: "Gold - $9,000/yr",
+      pricingNotes: "60-day guarantee.",
+      orderFormUrl: "https://secure.example.com/order",
+      priceStatus: "confirmed",
+      salePrice: "$1,995",
+    } as PubInput & { salePrice: string });
+    expect(draft).toMatchObject({ status: "published", url: "https://secure.example.com/order" });
+    expect(draft!.body).toContain("Annual retail price: $7,500/yr");
+    expect(draft!.body).toContain("Unlimited (lifetime) retail price: $25,000 one-time");
+    expect(draft!.body).toContain("Gold - $9,000/yr");
+    expect(draft!.body).toContain("60-day guarantee.");
+    expect(draft!.body).toContain("Order form for");
+    expect(draft!.body).not.toContain("1,995");
+    expect(pricingDraft({ ...pub, priceStatus: "confirmed", archived: true })).toMatchObject({ status: "archived" });
   });
 
   it("editors map to public bios", () => {

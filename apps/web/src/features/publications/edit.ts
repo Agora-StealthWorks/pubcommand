@@ -141,7 +141,7 @@ export async function editPublicationIdentity(actorId: string, id: string, v: Va
 }
 
 /** The Publication Setup fields a profile edits (the rest of the record keeps its stored values). Frequency follows the publishing schedule. */
-export const SETUP_EDIT_KEYS = ["tagline", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "offers"] as const;
+export const SETUP_EDIT_KEYS = ["tagline", "status", "description", "longDescription", "positioning", "audience", "websiteUrl", "signupUrl", "retailPrice", "lifetimePrice", "otherRetailPrice", "pricingNotes", "orderFormUrl", "priceStatus", "offers"] as const;
 export const EDITOR_EDIT_KEYS = ["title", "shortBio", "longBio", "specialties"] as const;
 
 const selectOf = (defs: readonly FieldDef[]) => Object.fromEntries(defs.map((d) => [d.key, true])) as Record<string, true>;

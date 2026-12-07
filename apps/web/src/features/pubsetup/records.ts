@@ -138,6 +138,9 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     lifetimePrice: str(v, "lifetimePrice"),
     salePrice: str(v, "salePrice"),
     pricingNotes: str(v, "pricingNotes"),
+    otherRetailPrice: str(v, "otherRetailPrice"),
+    orderFormUrl: str(v, "orderFormUrl"),
+    priceStatus: str(v, "priceStatus") === "confirmed" ? "confirmed" : "draft",
     offers: json(v.offers),
     websiteUrl: str(v, "websiteUrl"),
     signupUrl: str(v, "signupUrl"),
@@ -185,6 +188,13 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     });
   }
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));
+  // Support Knowledge reads prices, terms and the order form from here: a brand using Support gets them at once.
+  after(async () => {
+    const usesSupport = await db.supportSettings.count({ where: { brandId: scope.brandId } }).catch(() => 0);
+    if (!usesSupport) return;
+    const { syncFromPubsetup } = await import("../support/pubsetup-sync");
+    await syncFromPubsetup(scope.organizationId, scope.brandId, scope.actorId).catch(() => null);
+  });
   return { ok: true, id: publicationId, name: data.name, created: !existing, ...(warnings.length ? { warnings } : {}) };
 }
 

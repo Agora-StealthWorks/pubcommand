@@ -35,6 +35,8 @@ export type FieldValue = string | number | string[] | Pair[] | null;
 export type FieldValues = Record<string, FieldValue>;
 
 export const PUBLICATION_STATUSES = ["active", "launching", "paused", "retired"] as const;
+export const PRICE_STATUSES = ["draft", "confirmed"] as const;
+export const PRICE_STATUS_LABELS: Record<string, string> = { draft: "Not confirmed yet", confirmed: "Confirmed" };
 export const PUBLICATION_STATUS_LABELS: Record<string, string> = {
   active: "Active",
   launching: "Launching",
@@ -118,6 +120,9 @@ export const PUBLICATION_FIELDS: readonly FieldDef[] = [
   { key: "deliverables", label: "What readers get", kind: "list", group: "Description", max: 200, hint: "One per line." },
   { key: "retailPrice", label: "Retail price", kind: "text", group: "Pricing", max: 80, hint: "Annual list price, as you would write it, e.g. $7,500/yr." },
   { key: "lifetimePrice", label: "Unlimited / lifetime price", kind: "text", group: "Pricing", max: 80, hint: "e.g. $25,000 one-time." },
+  { key: "otherRetailPrice", label: "Other retail price", kind: "text", group: "Pricing", max: 160, hint: "Another tier or term at retail, e.g. Gold - $6,000/yr." },
+  { key: "orderFormUrl", label: "Order form URL", kind: "url", group: "Pricing", hint: "The retail order form. Support agents share this link." },
+  { key: "priceStatus", label: "Retail prices", kind: "select", group: "Pricing", options: PRICE_STATUSES, hint: "Support agents quote the retail prices only once they are confirmed. The sale price is never quoted." },
   { key: "salePrice", label: "Typical sale price", kind: "text", group: "Pricing", max: 80, hint: "What it usually sells for in promotions." },
   { key: "pricingNotes", label: "Pricing notes", kind: "textarea", group: "Pricing", max: 2000, rows: 2, hint: "Renewals, payment plans, who may offer what." },
   {
@@ -133,7 +138,7 @@ export const PUBLICATION_FIELDS: readonly FieldDef[] = [
     ],
   },
   { key: "websiteUrl", label: "Website", kind: "url", group: "Links" },
-  { key: "signupUrl", label: "Sign-up / order page", kind: "url", group: "Links" },
+  { key: "signupUrl", label: "Sign-up page", kind: "url", group: "Links" },
   { key: "archiveUrl", label: "Archive", kind: "url", group: "Links" },
   {
     key: "sampleIssues",
@@ -214,6 +219,7 @@ export function fieldGroups(defs: readonly FieldDef[]): { group: string; fields:
 }
 
 export function optionLabel(def: FieldDef, value: string): string {
+  if (def.key === "priceStatus") return PRICE_STATUS_LABELS[value] ?? value;
   if (def.key === "status") return PUBLICATION_STATUS_LABELS[value] ?? (value === "inactive" ? "Inactive" : value.charAt(0).toUpperCase() + value.slice(1));
   return value;
 }

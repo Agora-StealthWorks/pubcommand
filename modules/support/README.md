@@ -10,7 +10,8 @@ What a brand's customer support assistants (ElevenLabs chat, member chat, phone)
   **promos** (what editors said in promos, as written), website directory, and track record (live, never stored).
 - One write path (`features/support/records.ts`): validate → content gate (`gate.ts`: internal material,
   marketing metrics, copywriters, discounts, card numbers, secrets) → revision → save → search index.
-  Nothing internal can be published; prices stay drafts until a publisher confirms the retail list price.
+  Nothing internal can be published; prices stay drafts until the retail list price is confirmed (the publication's
+  **Retail prices: Confirmed** in Publication Setup, or confirming the record here).
 - **Needs a check**: a published record not changed or checked for 180 days shows a badge and is listed by the
   Records filter "Needs a check". "Still correct: mark as checked" on the record resets it.
 - The list can be filtered by source (`?source=faq-import`, `promo`, `gap`, …).
@@ -45,8 +46,21 @@ What a brand's customer support assistants (ElevenLabs chat, member chat, phone)
 Read live from the **official publication records** (Track Record → Overview, `track_record_trades`, synced from
 the shared Airtable or each publication's Google Sheet): active publications with a source, closed trades only,
 the record's own return (so the agent says the number the record shows). A ticker matches the symbol or an
-option's underlying; a publication matches its pub code exactly or its name. At least one filter is required, no
-ranking or "worst trades", newest close first, at most 10 (`trades.ts`).
+option's underlying; a publication matches its pub code exactly or its name. With no filter it returns the most
+recent closes (last 90 days), so "what closed recently?" works; no ranking or "worst trades", newest close first, at
+most 10 (`trades.ts`).
+
+The pushed prompt names only tools that are really attached on ElevenLabs: when `lookup_trades` (or any tool) was not
+pushed, for example because the agent key was never pasted, the prompt leaves it out (and its track-record section
+and category), and the push result says which tools are missing. This stops an agent promising lookups it cannot make.
+
+## Prices and the order form
+Each publication's pricing record comes from Publication Setup (also edited from the wiki and the console's
+Publications page): annual retail price, unlimited (lifetime) retail price, other retail price, pricing notes (terms
+and guarantee), price points, and the **order form URL** (falls back to the sign-up page). The typical sale price
+never comes across. The record is **published** only when the publication's **Retail prices** field is
+**Confirmed**; otherwise it stays a draft that agents never read. Saving a publication in Publication Setup re-syncs
+Support Knowledge for brands that use it, so agents get changes at once.
 
 ## Gaps
 Questions an agent could not answer (ElevenLabs post-call webhook, or pasted by hand), most asked first.

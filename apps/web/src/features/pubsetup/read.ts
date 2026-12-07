@@ -55,6 +55,11 @@ export type Publication = {
   lifetimePrice: string | null;
   salePrice: string | null;
   pricingNotes: string | null;
+  otherRetailPrice: string | null;
+  /** The retail order form support agents share. */
+  orderFormUrl: string | null;
+  /** "draft" | "confirmed": support agents quote retail prices only once confirmed. */
+  priceStatus: string;
   offers: { label: string; price: string; term: string }[];
   websiteUrl: string | null;
   signupUrl: string | null;
@@ -137,6 +142,9 @@ const PUB_SELECT = {
   lifetimePrice: true,
   salePrice: true,
   pricingNotes: true,
+  otherRetailPrice: true,
+  orderFormUrl: true,
+  priceStatus: true,
   offers: true,
   websiteUrl: true,
   signupUrl: true,
@@ -210,6 +218,11 @@ type PubRow = {
   lifetimePrice: string | null;
   salePrice: string | null;
   pricingNotes: string | null;
+  otherRetailPrice: string | null;
+  /** The retail order form support agents share. */
+  orderFormUrl: string | null;
+  /** "draft" | "confirmed": support agents quote retail prices only once confirmed. */
+  priceStatus: string;
   offers: unknown;
   websiteUrl: string | null;
   signupUrl: string | null;

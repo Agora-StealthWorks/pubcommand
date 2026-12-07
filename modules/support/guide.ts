@@ -68,15 +68,18 @@ function surfaceStyle(surface: string): string {
 export function renderGuide(input: { profile: GuideProfile; brand: BrandProfile; tools: ToolDef[] }): string {
   const { profile, brand, tools } = input;
   const persona = profile.personaName.trim() || "the support assistant";
-  const kinds = profile.scope.categories.map((key) => `- ${CATEGORIES[key].label}`).join("\n") || "- (none: answer only that you cannot help with that here)";
+  // The track record is reachable only through lookup_trades: when that tool is not attached, the prompt never mentions it,
+  // so the agent does not promise trade lookups it cannot make (ElevenLabs Architect flagged exactly that).
+  const tradeTool = tradesAllowed(profile.scope, brand.niche) && tools.some((tool) => tool.name === "lookup_trades");
+  const kinds = profile.scope.categories.filter((key) => key !== "trades" || tradeTool).map((key) => `- ${CATEGORIES[key].label}`).join("\n") || "- (none: answer only that you cannot help with that here)";
   const audiences = profile.scope.audiences.map((a) => AUDIENCE_LABELS[a]).join(" and ") || "nobody";
   const toolList = tools.length ? tools.map((tool) => `- \`${tool.name}\`: ${tool.description}`).join("\n") : "- None. Answer only from your attached knowledge documents.";
   const escalation = profile.escalation.trim() || `Offer to connect them with ${brand.name}'s customer service team.`;
-  const trades = tradesAllowed(profile.scope, brand.niche)
+  const trades = tradeTool
     ? [
         "",
         "## Track record questions",
-        "Use `lookup_trades` for questions about a past trade. Say what the official record shows (opened, closed, result) in a neutral tone, including when a trade lost money. Only closed trades are in the record. Never rank trades, never list the worst or losing trades, and never say what someone should do about a position.",
+        "Use `lookup_trades` for questions about past trades. For \"recent trades\" or \"what closed lately\", call it with no filters: it returns the latest closed trades. For a stock or a publication, pass its ticker or publication name. Say what the official record shows (opened, closed, result) in a neutral tone, including when a trade lost money. Only closed trades are in the record. Never rank trades, never list the worst or losing trades, and never say what someone should do about a position.",
       ]
     : [];
   const extra = lines(profile.instructions);
@@ -103,7 +106,7 @@ export function renderGuide(input: { profile: GuideProfile; brand: BrandProfile;
     "",
     "## Answering",
     "- Products and publications: say what it is, who writes it and what members get.",
-    "- Prices: only state a retail list price that your knowledge shows. Never offer, invent or hint at a discount. If no price is shown, say you do not have it and point them to the order page or customer service.",
+    "- Prices: only state a retail list price that your knowledge shows, with its terms or guarantee when asked. Never offer, invent or hint at a discount. When the knowledge has an order form link, share it for joining. If no price is shown, say you do not have it and point them to the order page or customer service.",
     ...(profile.pricingScript?.trim() && profile.scope.categories.includes("pricing")
       ? [`  When you give a price, answer in this shape ({service} = the publication, {price} = its list price, {signup} = how to join, from your knowledge): "${profile.pricingScript.trim().replace(/\s+/g, " ")}"`]
       : []),

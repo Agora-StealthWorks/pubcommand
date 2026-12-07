@@ -5,6 +5,7 @@
  */
 import { searchableCategories, tradesAllowed, type Scope } from "./scope";
 import { CATEGORIES } from "./taxonomy";
+import { MAX_TRADES, RECENT_DAYS } from "./trades";
 
 export type ToolParam = { name: string; type: "string" | "integer"; description: string; required?: boolean };
 
@@ -58,7 +59,7 @@ export function toolsFor(scope: Scope, brand: { name: string; niche: string }): 
   if (tradesAllowed(scope, brand.niche)) {
     tools.push({
       name: "lookup_trades",
-      description: `Look up CLOSED trades in ${brand.name}'s official track record: when a position was opened and closed and its result. Members only. Give at least a ticker or a publication.`,
+      description: `Look up CLOSED trades in ${brand.name}'s official track record: when a position was opened and closed and its result. Members only. Leave every filter empty for the most recent closed trades (last ${RECENT_DAYS} days, newest first, at most ${MAX_TRADES}); add a ticker, publication or dates to narrow it.`,
       path: "/trades",
       params: [
         { name: "ticker", type: "string", description: "Ticker symbol, e.g. ABC." },

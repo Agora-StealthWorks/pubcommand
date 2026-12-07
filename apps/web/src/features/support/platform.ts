@@ -21,7 +21,7 @@ import { decryptSecret, keyMatches } from "../../../../../modules/support/keys";
 import { buildDocs, contentHash, docFileName, type Doc } from "../../../../../modules/support/render";
 import { normalizeScope } from "../../../../../modules/support/scope";
 import { planPush, planSummary, pullDecision } from "../../../../../modules/support/sync";
-import { toolsFor } from "../../../../../modules/support/tools";
+import { toolsFor, type ToolDef } from "../../../../../modules/support/tools";
 import { authSecret, brandOf } from "./guard";
 
 /**
@@ -59,8 +59,10 @@ export async function agentMaterial(organizationId: string, profile: ProfileRow,
     scope,
   );
   const tools = toolsFor(scope, brandProfile);
-  const guide = renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation, tone: profile.tone, avoidTopics: profile.avoidTopics, pricingScript: profile.pricingScript }, brand: brandProfile, tools });
-  return { docs, tools, guide, scope, brand: brandProfile, apiBase: origin };
+  /** The guide for a set of tools: the push renders it with only the tools actually attached on the platform. */
+  const guideFor = (withTools: ToolDef[]) =>
+    renderGuide({ profile: { name: profile.name, personaName: profile.personaName, surface: profile.surface, scope, instructions: profile.instructions, escalation: profile.escalation, tone: profile.tone, avoidTopics: profile.avoidTopics, pricingScript: profile.pricingScript }, brand: brandProfile, tools: withTools });
+  return { docs, tools, guide: guideFor(tools), guideFor, scope, brand: brandProfile, apiBase: origin };
 }
 
 export type PushResult = { create: number; update: number; remove: number; unchanged: number; held: number; tools: number; agentConfigured: boolean; warnings: string[]; errors: string[] };
@@ -184,7 +186,12 @@ export async function pushProfile(input: { organizationId: string; profileId: st
       const promptHeld = await db.supportProposal.count({ where: { profileId: profile.id, kind: "platform-edit", sourceRef: "prompt", status: "pending" } });
       const attached = await db.supportPlatformDoc.findMany({ where: { profileId: profile.id, kind: "doc", remoteId: { not: null }, status: { in: ["synced", "remote_changed"] } } });
       const ownTools = await db.supportPlatformDoc.findMany({ where: { profileId: profile.id, kind: "tool", remoteId: { not: null } } });
-      let prompt = material.guide;
+      // The prompt names only the tools ElevenLabs really has: a tool that failed to push (or has no key secret yet)
+      // is left out, so the agent never promises a lookup it cannot make.
+      const attachedNames = new Set(ownTools.map((r) => r.docKey));
+      const missing = material.tools.filter((tool) => !attachedNames.has(tool.name)).map((tool) => tool.name);
+      if (missing.length) result.warnings.push(`Not attached in ElevenLabs, so left out of the prompt: ${missing.join(", ")}.${secretId ? "" : " Paste the agent key once and push again."}`);
+      let prompt = material.guideFor(material.tools.filter((tool) => attachedNames.has(tool.name)));
       if (promptHeld && !input.force) {
         prompt = (await getAgent(client, profile.remoteAgentId)).prompt || material.guide;
         result.warnings.push("The prompt was edited in ElevenLabs and is waiting for review, so it was left as it is there.");

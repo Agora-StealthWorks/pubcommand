@@ -6,7 +6,7 @@ import { checkTradeQuery, selectTrades, tradeAnswer, type TradeQuery, type Trade
  * Track-record lookups for finance brands, read live from the official publication records
  * (Track Record → Overview: track_record_trades, synced from Airtable or the publication's sheet).
  * Active, tracked publications of the brand only; closed trades only; the record's own return.
- * Filtered in the database; the rules (no ranking, a filter required, ordered by close date) live in
+ * Filtered in the database; the rules (no ranking, recent closes when unfiltered, ordered by close date) live in
  * modules/support/trades.ts.
  */
 export async function lookupTrades(organizationId: string, brandId: string, query: TradeQuery): Promise<{ ok: true; trades: ReturnType<typeof tradeAnswer> } | { ok: false; message: string }> {

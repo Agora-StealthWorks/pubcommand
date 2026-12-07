@@ -3,8 +3,10 @@
  *
  * Publication Setup: public-safe fields only. Positioning, target audience, voice notes,
  * compliance notes, tier, internal email and editor track-record claims never come across.
- * Offers become a pricing record that always starts as a draft: a person confirms the
- * retail list price before an agent may say it.
+ * Retail prices, pricing notes (terms, guarantee), offers and the order form become one
+ * pricing record. It is published only when the publication's retail prices are marked
+ * confirmed in Publication Setup (or the wiki); otherwise it stays a draft that agents
+ * never read. The typical sale price never comes across.
  *
  * Brain notes: copied only after the gate passes and a person approves (features side).
  */
@@ -38,6 +40,13 @@ export type PubInput = {
   offers: { label: string; price: string; term: string }[];
   websiteUrl: string | null;
   signupUrl: string | null;
+  retailPrice?: string | null;
+  lifetimePrice?: string | null;
+  otherRetailPrice?: string | null;
+  pricingNotes?: string | null;
+  orderFormUrl?: string | null;
+  /** "confirmed" publishes the pricing record; anything else keeps it a draft. */
+  priceStatus?: string | null;
   archived: boolean;
   editors: { name: string; role: string; title: string | null }[];
 };
@@ -91,22 +100,34 @@ export function publicationDraft(pub: PubInput): SourceDraft {
   });
 }
 
-/** Retail list prices from the publication's offers. Always a draft until a person confirms it. */
+/** Retail list prices, terms and the order form. Published only once the prices are confirmed. */
 export function pricingDraft(pub: PubInput): SourceDraft | null {
   const offers = pub.offers.filter((o) => o.price.trim());
-  if (!offers.length && !pub.signupUrl) return null;
+  const retail = (
+    [
+      ["Annual retail price", pub.retailPrice],
+      ["Unlimited (lifetime) retail price", pub.lifetimePrice],
+      ["Other retail price", pub.otherRetailPrice],
+    ] as const
+  ).flatMap(([label, value]) => (value?.trim() ? [`- ${label}: ${value.trim()}`] : []));
+  const orderUrl = pub.orderFormUrl?.trim() || pub.signupUrl?.trim() || null;
+  const notes = pub.pricingNotes?.trim() || null;
+  if (!retail.length && !offers.length && !orderUrl && !notes) return null;
   const body = lines(
-    offers.length ? `Retail list prices for ${pub.name} (${pub.code}):\n${offers.map((o) => `- ${[o.label, o.price, o.term].filter((x) => x.trim()).join(", ")}`).join("\n")}` : null,
-    pub.signupUrl ? `How to join ${pub.name}: use the order page at ${pub.signupUrl}` : null,
+    retail.length ? `Retail list prices for ${pub.name} (${pub.code}):\n${retail.join("\n")}` : null,
+    offers.length ? `${retail.length ? "Other price points" : `Retail list prices for ${pub.name} (${pub.code})`}:\n${offers.map((o) => `- ${[o.label, o.price, o.term].filter((x) => x.trim()).join(", ")}`).join("\n")}` : null,
+    notes ? `Terms and guarantee:\n${notes}` : null,
+    pub.orderFormUrl?.trim() ? `Order form for ${pub.name}: ${pub.orderFormUrl.trim()}` : pub.signupUrl ? `How to join ${pub.name}: use the order page at ${pub.signupUrl}` : null,
   );
+  const gone = pub.archived || pub.status === "retired";
   return finish({
     sourceRef: `pubsetup:price:${pub.id}`,
     category: "pricing",
     audience: "public",
-    status: pub.archived || pub.status === "retired" ? "archived" : "draft",
+    status: gone ? "archived" : pub.priceStatus === "confirmed" ? "published" : "draft",
     title: `${pub.name}: price and how to join`,
     body,
-    url: pub.signupUrl,
+    url: orderUrl,
     publicationCodes: [pub.code.toUpperCase()],
     tags: [pub.code.toUpperCase(), "price"],
   });
