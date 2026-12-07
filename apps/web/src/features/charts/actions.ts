@@ -160,6 +160,22 @@ export async function deleteTemplateForm(formData: FormData) {
   redirect("/charts/templates?notice=Template deleted.");
 }
 
+/** Bring back a deleted template (a starter like Promo · Midnight, or a team one). Same permission as deleting it. */
+export async function restoreTemplateForm(formData: FormData) {
+  await assertAgentMay("write", "charts");
+  const access = await chartsAccess();
+  if (!access.ok) redirect(`/charts/templates?error=${encodeURIComponent(access.error)}`);
+  const id = field(formData, "templateId", 40);
+  const db = tenantDb(access.scope.organizationId);
+  const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: { not: null } } }) : null;
+  if (!row) redirect("/charts/templates?error=That template is not deleted.");
+  const mine = row.createdById === access.scope.actorId;
+  if (row.locked ? !access.canManage : !(mine || access.canManage)) redirect("/charts/templates?error=Only a ChartBuilder admin (charts.write) can restore that template.");
+  await db.chartTemplate.updateMany({ where: { id }, data: { deletedAt: null } });
+  await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.restored", targetType: "chart_template", targetId: id });
+  redirect(`/charts/templates?notice=${encodeURIComponent(`${row.name} restored.`)}`);
+}
+
 export async function uploadImageAction(formData: FormData): Promise<{ ok: true; id: string; aspect: number } | { ok: false; error: string }> {
   const access = await chartsAccess();
   if (!access.ok) return { ok: false, error: access.error };

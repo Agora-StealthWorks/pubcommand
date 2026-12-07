@@ -58,6 +58,17 @@ export async function listTemplates(organizationId: string): Promise<TemplateRow
   return sorted.map((row) => ({ id: row.id, slug: row.slug, name: row.name, description: row.description, category: row.category, locked: row.locked, style: normalizeStyle(row.style), createdById: row.createdById }));
 }
 
+export type DeletedTemplate = { id: string; name: string; locked: boolean; createdById: string | null; deletedAt: Date };
+
+/** Deleted templates, newest first, so they can be restored. */
+export async function listDeletedTemplates(organizationId: string): Promise<DeletedTemplate[]> {
+  return tenantDb(organizationId).chartTemplate.findMany({
+    where: { deletedAt: { not: null } },
+    orderBy: { deletedAt: "desc" },
+    select: { id: true, name: true, locked: true, createdById: true, deletedAt: true },
+  }) as Promise<DeletedTemplate[]>;
+}
+
 // ----------------------------------------------------------------------------- charts
 
 export function firstHeadline(spec: ChartSpec): HeadlineOverlay | null {

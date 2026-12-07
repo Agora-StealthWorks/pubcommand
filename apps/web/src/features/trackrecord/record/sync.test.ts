@@ -2,7 +2,7 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
-import { syncService } from "./sync";
+import { replaceTrades, syncService, TRADE_BATCH } from "./sync";
 
 /**
  * Publication track records: a sync reads the source and replaces the stored trades; a failed read keeps the
@@ -113,5 +113,31 @@ describe("publication record sync", () => {
     const other = await db.organization.findFirst({ where: { id: { not: ids.org } }, select: { id: true } });
     if (!other) return;
     expect(await tenantDb(other.id).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(0);
+  });
+  it("replaces a large record in batches inside one transaction (the hourly job hit Prisma's 5 s limit)", async () => {
+    const trade = (i: number) => ({
+      organizationId: ids.org,
+      brandId: ids.brand,
+      serviceId: ids.service,
+      sourceKey: `big-${i}`,
+      name: `Trade ${i}`,
+      symbol: `T${i}`,
+      underlying: `T${i}`,
+      status: "CLOSED",
+      openDate: new Date("2026-01-02T00:00:00Z"),
+      closeDate: new Date("2026-02-02T00:00:00Z"),
+      returnPct: 0.01,
+    });
+    const count = TRADE_BATCH * 5 + 7;
+    await replaceTrades(ids.org, ids.service, Array.from({ length: count }, (_, i) => trade(i)));
+    expect(await tenantDb(ids.org).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(count);
+
+    // A failure in a later batch rolls the whole swap back: the stored record is never half-replaced.
+    const broken = [...Array.from({ length: TRADE_BATCH + 1 }, (_, i) => trade(i)), { ...trade(-1), status: null as unknown as string }];
+    await expect(replaceTrades(ids.org, ids.service, broken)).rejects.toThrow();
+    expect(await tenantDb(ids.org).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(count);
+
+    await replaceTrades(ids.org, ids.service, [trade(1)]);
+    expect(await tenantDb(ids.org).trackRecordTrade.count({ where: { serviceId: ids.service } })).toBe(1);
   });
 });

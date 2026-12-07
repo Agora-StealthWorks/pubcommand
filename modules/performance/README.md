@@ -41,7 +41,8 @@ checks and Settings:
   - **Not tracked**: hidden from Track Record.
   "Match unassigned to Airtable by pub code" links every unassigned publication whose code is in the Airtable.
 - **Sync.** Saving settings, "Sync now" and the hourly job `performance.record-sync` re-read the source and
-  replace the publication's stored trades (`track_record_trades`) in one transaction: the source is the record,
+  replace the publication's stored trades (`track_record_trades`) in one transaction (`record/sync.ts
+  replaceTrades`: inserts in batches of 500, up to 2 minutes, all or nothing): the source is the record,
   so a row fixed or removed there is fixed or removed here. A failed read keeps the trades and records why.
   Nothing is ever written back to Airtable or a sheet. **Sync & data checks** (`/performance/sync`) shows each
   publication's last sync and the rows that need a look.
