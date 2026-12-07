@@ -187,7 +187,7 @@ promos shown to all organizations, and never their revenue, orders or any other 
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. They are already in the list, marked with a small **eye** icon next to the title. Click **Ours only** to hide them.
 3. Search and filter the same way as for your own promos.
-4. Click a promo to open its read-only page. The top shows the organization's name and **read-only**.
+4. Click a promo to open its read-only page. The top shows the organization's name and **read-only** (or **Captured by the PubCommand team · read-only** for a promo our team captured, for example with VidRipper).
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
    **Result** (grade and tier) and the **Predicted** grade, and, when the promo has sales in Reporting, a **Real-world
    results** box with its grade, percentile, lists, mail dates and first and last sale (never orders or revenue). If the other organization shares its copy, the page also shows
