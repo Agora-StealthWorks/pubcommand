@@ -108,7 +108,9 @@ export default async function SharedPromoPage({
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium text-muted">
-        {owner ? (
+        {owner && shared.capturedByStaff && !inConsole ? (
+          "Captured by the PubCommand team · read-only"
+        ) : owner ? (
           <>
             {owner.organizationName} · {owner.brandName} · read-only
             {ownerHref ? (

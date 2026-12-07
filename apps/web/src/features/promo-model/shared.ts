@@ -27,6 +27,8 @@ export type SharedPromo = {
   view: PromoModelView | null;
   /** Who owns it (organizations see the owner's name: promos are shared openly; the slug is set for the console only). */
   owner: { organizationId: string; organizationName: string; organizationSlug: string; brandName: string } | null;
+  /** Captured by PubCommand staff (ownership external): the page says so instead of naming the console workspace. */
+  capturedByStaff?: boolean;
   /** Results from Reporting (no money), or null. */
   reporting: PromoReportingResult | null;
   /** The console only: no registry publisher or no guru yet ("Add publisher and guru"). */
@@ -103,6 +105,8 @@ export async function loadSharedPromo(viewer: { organizationId: string; console:
     copyShared,
     view,
     owner: { organizationId: source.organizationId, organizationName: source.organizationName, organizationSlug: viewer.console ? source.organizationSlug : "", brandName: source.brandName },
+    // Captured by PubCommand staff (kept in the console workspace, whose name is a placeholder): said so, not named.
+    capturedByStaff: source.ownership === "external",
     // Real results from Reporting: grades, lists, dates; never money for anyone but the owner (this is never the owner).
     // The console sees all of Reporting: orders and revenue over every sales row of the codes, with the details.
     reporting: await loadPromoReporting(source.organizationId, promoId, viewer.console ? { moneyFor: null, moneyAll: true } : { moneyFor: null, detail: false }),
