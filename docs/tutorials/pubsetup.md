@@ -111,7 +111,7 @@ Your customer support assistant quotes these, so keep them right.
 2. Under **Pricing**, fill in **Retail price** (annual), **Unlimited / lifetime price** and **Other retail price** (another tier, for example "Gold - $6,000/yr").
 3. Paste the retail **Order form URL**: the page people buy from.
 4. Put the terms and guarantee in **Pricing notes**.
-5. When the prices are right, set **Retail prices** to **Confirmed**.
+5. When the prices are right, set **Retail prices** to **Confirmed**. (Only people who can publish in Support Knowledge can do this. If you change a price without that right, it goes back to **Not confirmed yet** until someone confirms it.)
 6. Click **Save publication**.
 
 Tip: support assistants only quote prices that are **Confirmed**. They never quote the **Typical sale price**.

@@ -193,7 +193,7 @@ export async function pushProfile(input: { organizationId: string; profileId: st
       if (missing.length) result.warnings.push(`Not attached in ElevenLabs, so left out of the prompt: ${missing.join(", ")}.${secretId ? "" : " Paste the agent key once and push again."}`);
       let prompt = material.guideFor(material.tools.filter((tool) => attachedNames.has(tool.name)));
       if (promptHeld && !input.force) {
-        prompt = (await getAgent(client, profile.remoteAgentId)).prompt || material.guide;
+        prompt = (await getAgent(client, profile.remoteAgentId)).prompt || prompt;
         result.warnings.push("The prompt was edited in ElevenLabs and is waiting for review, so it was left as it is there.");
       }
       await configureAgent(client, profile.remoteAgentId, {

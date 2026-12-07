@@ -134,6 +134,24 @@ describe("Support Knowledge (database)", () => {
     expect(rows.every((r) => !r.body.includes("SECRET POSITIONING"))).toBe(true);
     const second = await syncFromPubsetup(ids.org, ids.a, null);
     expect(second).toMatchObject({ created: 0, updated: 0, unchanged: 2 });
+
+    // Confirmed in Publication Setup: the price record is published, with the order form and never the sale price.
+    await tenantDb(ids.org).calendarPublication.updateMany({
+      where: { brandId: ids.a, code: "TDE" },
+      data: { retailPrice: "$499/yr", salePrice: "$99", orderFormUrl: "https://secure.example.com/tde", pricingNotes: "60-day guarantee.", priceStatus: "confirmed" },
+    });
+    const third = await syncFromPubsetup(ids.org, ids.a, null);
+    expect(third).toMatchObject({ updated: 1, errors: 0 });
+    const price = await tenantDb(ids.org).supportRecord.findFirst({ where: { brandId: ids.a, source: "pubsetup", category: "pricing" } });
+    expect(price).toMatchObject({ status: "published", url: "https://secure.example.com/tde" });
+    expect(price!.priceConfirmedAt).not.toBeNull();
+    expect(price!.body).toContain("$499/yr");
+    expect(price!.body).not.toContain("$99");
+
+    // Back to not confirmed: agents stop reading it.
+    await tenantDb(ids.org).calendarPublication.updateMany({ where: { brandId: ids.a, code: "TDE" }, data: { priceStatus: "draft" } });
+    await syncFromPubsetup(ids.org, ids.a, null);
+    expect((await tenantDb(ids.org).supportRecord.findFirst({ where: { brandId: ids.a, source: "pubsetup", category: "pricing" } }))!.status).toBe("draft");
   });
 
   it("gaps collapse by question and count repeats", async () => {

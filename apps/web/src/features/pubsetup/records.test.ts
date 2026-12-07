@@ -26,3 +26,16 @@ describe("agent fields as Publication Setup form values", () => {
     }
   });
 });
+
+describe("retail price confirmation", () => {
+  const prices = { retailPrice: "$499/yr", lifetimePrice: null, otherRetailPrice: null, pricingNotes: null, orderFormUrl: "https://secure.example.com/x" };
+  it("only Support publishers confirm; others keep a confirmation only while prices are unchanged", async () => {
+    const { resolvePriceStatus } = await import("./records");
+    expect(resolvePriceStatus("confirmed", prices, null, true)).toEqual({ status: "confirmed", downgraded: false });
+    expect(resolvePriceStatus("confirmed", prices, null, false)).toEqual({ status: "draft", downgraded: true });
+    const confirmed = { ...prices, priceStatus: "confirmed" };
+    expect(resolvePriceStatus("confirmed", prices, confirmed, false)).toEqual({ status: "confirmed", downgraded: false });
+    expect(resolvePriceStatus("confirmed", { ...prices, retailPrice: "$599/yr" }, confirmed, false)).toEqual({ status: "draft", downgraded: true });
+    expect(resolvePriceStatus("draft", prices, confirmed, true)).toEqual({ status: "draft", downgraded: false });
+  });
+});

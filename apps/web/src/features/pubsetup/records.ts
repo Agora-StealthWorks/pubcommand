@@ -13,7 +13,26 @@ import { setSetupRecordType } from "../publication-types/setup-type";
  * Images (logos, covers, photos) are uploads and are only set from the settings pages.
  */
 
-export type PubsetupScope = { organizationId: string; brandId: string; actorId: string };
+/** canConfirmPrices: the actor has Support publish rights, so may mark retail prices confirmed (support agents quote them). */
+export type PubsetupScope = { organizationId: string; brandId: string; actorId: string; canConfirmPrices?: boolean };
+
+const PRICE_KEYS = ["retailPrice", "lifetimePrice", "otherRetailPrice", "pricingNotes", "orderFormUrl"] as const;
+
+/**
+ * Retail prices stay confirmed only when someone with Support publish rights confirms them. Without those rights a save
+ * can keep an existing confirmation only if no price field changed; anything else saves as not confirmed.
+ */
+export function resolvePriceStatus(
+  requested: string | null,
+  next: Record<(typeof PRICE_KEYS)[number], string | null>,
+  existing: (Record<(typeof PRICE_KEYS)[number], string | null> & { priceStatus: string }) | null,
+  canConfirm: boolean,
+): { status: "draft" | "confirmed"; downgraded: boolean } {
+  if (requested !== "confirmed") return { status: "draft", downgraded: false };
+  if (canConfirm) return { status: "confirmed", downgraded: false };
+  const unchanged = Boolean(existing && existing.priceStatus === "confirmed" && PRICE_KEYS.every((key) => (existing[key] ?? null) === (next[key] ?? null)));
+  return unchanged ? { status: "confirmed", downgraded: false } : { status: "draft", downgraded: true };
+}
 export type SaveResult = { ok: true; id: string; name: string; created: boolean; warnings?: string[] } | { ok: false; error: string };
 
 type ImageColumns = Record<string, string | boolean | Uint8Array | null>;
@@ -140,7 +159,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     pricingNotes: str(v, "pricingNotes"),
     otherRetailPrice: str(v, "otherRetailPrice"),
     orderFormUrl: str(v, "orderFormUrl"),
-    priceStatus: str(v, "priceStatus") === "confirmed" ? "confirmed" : "draft",
+    priceStatus: "draft" as string,
     offers: json(v.offers),
     websiteUrl: str(v, "websiteUrl"),
     signupUrl: str(v, "signupUrl"),
@@ -152,8 +171,11 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     updatedById: scope.actorId,
   };
 
+  const priced = resolvePriceStatus(str(v, "priceStatus"), data, existing, scope.canConfirmPrices === true);
+  data.priceStatus = priced.status;
+
   let publicationId: string;
-  let warnings: string[] = [];
+  let warnings: string[] = priced.downgraded ? ["Retail prices were saved as not confirmed: only people with Support publish rights can confirm them."] : [];
   if (existing) {
     // Issues, list mappings and calendar promos point at a publication by code: a code change moves them with it,
     // in the same transaction as the save.
@@ -167,7 +189,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
     // A failure says so in the notice; the nightly job ispy.sync-publication-setup repairs it.
     // Pub type first: it clears the old Tier, so the push below never fills a type from it.
     const typed = publicationType !== null ? await setSetupRecordType(existing.id, publicationType, scope) : null;
-    warnings = warningText((await pushSetupToRegistry(existing.id, scope.actorId)).warnings);
+    warnings = [...warnings, ...warningText((await pushSetupToRegistry(existing.id, scope.actorId)).warnings)];
     if (typed && !typed.ok) warnings = [...warnings, typed.error];
   } else {
     const created = await db.calendarPublication.create({ data: { organizationId: scope.organizationId, brandId: scope.brandId, ...data, ...images, createdById: scope.actorId }, select: { id: true } });
@@ -190,7 +212,7 @@ export async function savePublicationRecord(scope: PubsetupScope, formData: Reco
   scheduleRefresh(scope, [publicationId], await linkedEditorIds(scope.organizationId, publicationId));
   // Support Knowledge reads prices, terms and the order form from here: a brand using Support gets them at once.
   after(async () => {
-    const usesSupport = await db.supportSettings.count({ where: { brandId: scope.brandId } }).catch(() => 0);
+    const usesSupport = await db.supportSettings.count({ where: { brandId: scope.brandId, pubsetupSync: true } }).catch(() => 0);
     if (!usesSupport) return;
     const { syncFromPubsetup } = await import("../support/pubsetup-sync");
     await syncFromPubsetup(scope.organizationId, scope.brandId, scope.actorId).catch(() => null);

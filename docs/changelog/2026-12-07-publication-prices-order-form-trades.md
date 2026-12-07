@@ -1,7 +1,7 @@
 ---
 title: Retail prices, order forms and recent trades for support agents
 date: 2026-12-07
-summary: Each publication now has an Order Form URL and an Other retail price, and you can mark its retail prices as confirmed. Confirmed prices, terms and the order form go straight to your support assistant. The assistant can now answer "what trades closed recently?" from the track record.
+summary: Each publication now has an Order Form URL and an Other retail price, and Support publishers can mark its retail prices as confirmed. Confirmed prices, terms and the order form go straight to your support assistant. The assistant can now answer "what trades closed recently?" from the track record.
 apps: [pubsetup, wiki, support]
 ---
 
@@ -19,5 +19,9 @@ apps: [pubsetup, wiki, support]
   agent key stored as a secret, or a push error), the prompt leaves out the track-record section and category, and the
   push result lists the missing tools. ElevenLabs' Architect had flagged an agent whose prompt promised trade
   lookups with no tool attached.
-- MTA's retail prices, terms and order forms were copied from MERLIN (only prices MERLIN had published, so they
-  arrive confirmed).
+- Only people with Support publish rights can set **Retail prices** to **Confirmed**
+  (`resolvePriceStatus`, `features/pubsetup/records.ts`); anyone else's save keeps a confirmation only if no price
+  field changed, and otherwise saves as not confirmed with a notice. AI agents (MCP tools) cannot confirm prices.
+- The Publication Setup sync now runs the content gate on price records too (a hit keeps it a draft) and publishes a
+  confirmed price as confirmed. A price record someone edited or confirmed by hand in Support is locked, so it keeps
+  its own text: unlock it to take Publication Setup's prices.

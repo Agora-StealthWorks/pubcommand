@@ -124,7 +124,7 @@ export const PUBLICATION_FIELDS: readonly FieldDef[] = [
   { key: "orderFormUrl", label: "Order form URL", kind: "url", group: "Pricing", hint: "The retail order form. Support agents share this link." },
   { key: "priceStatus", label: "Retail prices", kind: "select", group: "Pricing", options: PRICE_STATUSES, hint: "Support agents quote the retail prices only once they are confirmed. The sale price is never quoted." },
   { key: "salePrice", label: "Typical sale price", kind: "text", group: "Pricing", max: 80, hint: "What it usually sells for in promotions." },
-  { key: "pricingNotes", label: "Pricing notes", kind: "textarea", group: "Pricing", max: 2000, rows: 2, hint: "Renewals, payment plans, who may offer what." },
+  { key: "pricingNotes", label: "Pricing notes", kind: "textarea", group: "Pricing", max: 2000, rows: 2, hint: "Customer-facing terms: renewal, guarantee, refunds. Support agents read this once prices are confirmed, so nothing internal." },
   {
     key: "offers",
     label: "Price points and offers",

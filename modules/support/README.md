@@ -53,13 +53,18 @@ most 10 (`trades.ts`).
 The pushed prompt names only tools that are really attached on ElevenLabs: when `lookup_trades` (or any tool) was not
 pushed, for example because the agent key was never pasted, the prompt leaves it out (and its track-record section
 and category), and the push result says which tools are missing. This stops an agent promising lookups it cannot make.
+The guide shown on the agent page and in the bundle lists every tool the agent's scope allows; the pushed prompt is
+that guide minus any tool not attached.
 
 ## Prices and the order form
 Each publication's pricing record comes from Publication Setup (also edited from the wiki and the console's
 Publications page): annual retail price, unlimited (lifetime) retail price, other retail price, pricing notes (terms
 and guarantee), price points, and the **order form URL** (falls back to the sign-up page). The typical sale price
 never comes across. The record is **published** only when the publication's **Retail prices** field is
-**Confirmed**; otherwise it stays a draft that agents never read. Saving a publication in Publication Setup re-syncs
+**Confirmed** (only people with `support.publish` can set it; a save by anyone else that changes a price drops it to
+not confirmed); otherwise it stays a draft that agents never read. Price records pass the content gate like any
+other. A price record edited or confirmed by hand in Support is locked and keeps its own text: unlock it to take
+Publication Setup's prices. Saving a publication in Publication Setup re-syncs
 Support Knowledge for brands that use it, so agents get changes at once.
 
 ## Gaps
