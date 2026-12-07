@@ -2,7 +2,7 @@ import { CRYPTO_NAMES, cryptoCoin, cryptoName } from "./crypto";
 import { addDays, isIsoDate, isoDate } from "./dates";
 import { fredSeries } from "./fred";
 import { defaultFetch } from "./http";
-import { createMassive, massiveEarliest } from "./massive";
+import { createMassive, inSession, massiveEarliest } from "./massive";
 import { ratioBars, resample } from "./resample";
 import { createTiingo } from "./tiingo";
 import { MarketError, type Adjust, type Bar, type FetchLike, type Interval, type IntradayInterval, type MarketCache, type Quote, type Series, type SymbolHit } from "./types";
@@ -331,6 +331,23 @@ export function createMarket(options: MarketOptions = {}) {
       if (bars.length < 2) throw new MarketError("not_found", `No ${opts.interval} data for ${ticker} in that range.`);
       warnings.push(`${opts.interval === "hour" ? "Hourly" : "5-minute"} bars, ${extended ? "including pre-market and after-hours" : "regular trading hours"} (New York time).`);
       return { symbol: symbolUpper, resolved: ticker, name: aliasName ?? (await companyName(ticker)), bars, source: "Massive", unit: "$", adjust: "split", warnings };
+    },
+
+    /**
+     * The latest pre-market or after-hours price (Massive 5-minute bars, 4:00-20:00 New York), or null when the
+     * newest bar is in the regular session, the ticker is crypto/FRED/a ratio, or Massive is not connected.
+     */
+    async extendedQuote(symbol: string): Promise<{ price: number; at: number; session: "pre" | "post" } | null> {
+      const route = classifySymbol(symbol);
+      if (route.kind !== "ticker" || !massive) return null;
+      const { ticker } = alias(route.parts[0] as string, []);
+      const to = today();
+      const from = addDays(to, -5);
+      const bars = await cached(`massive:5min:${ticker}:${from}:${to}:x`, 5 * 60 * 1000, () => massive.intraday(ticker, from, to, "5min", true));
+      const last = bars.at(-1);
+      if (!last || inSession(last.t, "5min", false)) return null;
+      const [hour = 0] = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(last.t).split(":").map(Number);
+      return { price: last.c, at: last.t, session: hour < 12 ? "pre" : "post" };
     },
 
     /** Latest available price (previous close on Massive, last EOD on Tiingo). */

@@ -110,6 +110,25 @@ export async function loadSeries(data: DataSpec): Promise<SeriesResult> {
   return { ok: true, series: { ...main.series, source: sources.join(" + "), warnings, compare } };
 }
 
+const NY_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+const NY_TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+
+/**
+ * Daily charts with pre/post-market on: add the latest extended-hours price as the last point. After-hours on the
+ * last bar's day sits just after that bar; pre-market (or after-hours of a newer day) gets its own day.
+ */
+export function withExtendedPoint(bars: Bar[], quote: { price: number; at: number; session: "pre" | "post" } | null): { bars: Bar[]; note: string | null } {
+  const last = bars.at(-1);
+  if (!quote || !last || !(quote.price > 0)) return { bars, note: null };
+  const quoteDay = NY_DATE.format(quote.at);
+  const lastDay = isoDate(last.t);
+  if (quoteDay < lastDay) return { bars, note: null };
+  const t = quoteDay === lastDay ? last.t + 12 * 3_600_000 : Date.parse(`${quoteDay}T00:00:00Z`);
+  const point: Bar = { t, o: last.c, h: Math.max(last.c, quote.price), l: Math.min(last.c, quote.price), c: quote.price };
+  const label = quote.session === "pre" ? "pre-market" : "after-hours";
+  return { bars: [...bars, point], note: `The last point is the ${label} price at ${NY_TIME.format(quote.at)} New York time.` };
+}
+
 async function loadMain(data: DataSpec): Promise<SeriesResult> {
   const { from, to } = rangeOf(data);
   try {
@@ -134,8 +153,18 @@ async function loadMain(data: DataSpec): Promise<SeriesResult> {
     } else {
       series = await m.dailyBars(data.symbol, from, to, { adjust: data.adjust, interval: data.interval });
     }
-    const bars = (oneSession(data) ? lastSession(series.bars) : series.bars).slice(-MAX_BARS);
+    let bars = (oneSession(data) ? lastSession(series.bars) : series.bars).slice(-MAX_BARS);
     const warnings = [...series.warnings];
+    if (data.extended && data.interval === "day" && to >= todayIso()) {
+      try {
+        const extended = withExtendedPoint(bars, await m.extendedQuote(data.symbol));
+        bars = extended.bars;
+        if (extended.note) warnings.push(extended.note);
+      } catch (error) {
+        console.warn("[charts] extended-hours price failed", error);
+        warnings.push("The pre-market / after-hours price could not be loaded, so the chart ends at the last close.");
+      }
+    }
     if (series.bars.length > MAX_BARS) warnings.push(`Showing the last ${MAX_BARS.toLocaleString("en-US")} bars; pick a longer timeframe for the full range.`);
     return { ok: true, series: { symbol: series.symbol, name: series.name, source: series.source, unit: series.unit, warnings, from, to, bars } };
   } catch (error) {

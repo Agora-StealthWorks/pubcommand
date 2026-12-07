@@ -190,3 +190,22 @@ describe("helpers", () => {
     expect(cleanCompanyName("Alphabet Inc. Class A Common Stock")).toBe("Alphabet");
   });
 });
+
+describe("extended-hours price", () => {
+  // 2026-11-13 (a Friday): 15:55, 16:00 and 18:40 New York (EST, UTC-5).
+  const at = (hh: number, mm: number) => Date.UTC(2026, 10, 13, hh + 5, mm);
+  const bars = (times: number[]) => JSON.stringify({ results: times.map((t, i) => ({ t, o: 100 + i, h: 100 + i, l: 100 + i, c: 100 + i })) });
+
+  it("returns the latest after-hours price", async () => {
+    const { fetcher } = fakeFetch([{ match: /aggs\/ticker\/AAPL\/range\/5\/minute/, body: bars([at(15, 55), at(16, 0), at(18, 40)]) }]);
+    const quote = await createMarket({ massiveKey: "m", fetch: fetcher, today: TODAY }).extendedQuote("aapl");
+    expect(quote).toEqual({ price: 102, at: at(18, 40), session: "post" });
+  });
+
+  it("is null in the regular session, for crypto, and without Massive", async () => {
+    const { fetcher } = fakeFetch([{ match: /aggs\/ticker\/AAPL\/range\/5\/minute/, body: bars([at(15, 50), at(15, 55)]) }]);
+    expect(await createMarket({ massiveKey: "m", fetch: fetcher, today: TODAY }).extendedQuote("AAPL")).toBeNull();
+    expect(await createMarket({ massiveKey: "m", fetch: fetcher, today: TODAY }).extendedQuote("BTC-USD")).toBeNull();
+    expect(await createMarket({ fetch: fetcher, today: TODAY }).extendedQuote("AAPL")).toBeNull();
+  });
+});

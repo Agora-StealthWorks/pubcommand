@@ -768,6 +768,11 @@ export function ChartEditor(props: Props) {
                 <input type="checkbox" checked={spec.data.extended} onChange={(event) => setData({ extended: event.target.checked })} />
                 Include pre-market and after-hours (shaded)
               </label>
+            ) : spec.data.interval === "day" && spec.data.symbol.trim().toUpperCase() !== "CSV" ? (
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={spec.data.extended} onChange={(event) => setData({ extended: event.target.checked })} />
+                End on the latest pre-market or after-hours price
+              </label>
             ) : null}
             <CompareEditor
               lines={spec.data.compare}
