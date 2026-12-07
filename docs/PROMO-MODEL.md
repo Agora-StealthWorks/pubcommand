@@ -346,9 +346,12 @@ dropdown, and a stored staff choice is kept.
 chooses; then `visibility` holds the choice and `visibility_source` is `staff` (a CHECK constraint keeps the two in
 step). The default is **computed at read time** by the SQL function `promo_default_visibility(promo_id)` (migration
 `20261201200000_promo_visibility`), so it follows every change of links, creative codes and a registry publisher's
-organization link at once, with no cached value to recompute and no job to forget. Every read joins it: the
-collection read (`collection.ts#readCollection`) for the directory, the shared profile and the market tab;
-`readPromoVisibility(id)` for one promo. Organization reads of their own promos filter on the stored column
+organization link at once, with no cached value to recompute and no job to forget. `readPromoVisibility(id)` calls
+the function for one promo. The collection read (`collection.ts#readCollection`, for the directory, the shared profile
+and the market tab) writes the same rules out over its own joins instead, because calling the function once per row
+made the Promo Directory time out with thousands of promos; `collection.test.ts` checks the two agree on every rule,
+so **a change to the function must be made in `readCollection` too**. That read also gets 20 seconds instead of
+Prisma's 5 (`platformTx(fn, { timeout })`). Organization reads of their own promos filter on the stored column
 (`OWNER_VISIBLE`), because only a staff choice can make an organization's promo "Platform admins only".
 
 **Changing it.** Platform admins (super admin, admin: the same people who own the Sharing switch) see a **Visibility**

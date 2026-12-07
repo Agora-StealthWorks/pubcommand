@@ -99,6 +99,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   // organization's own promos never need it: the default is never "platform", so the stored column decides
   // (OWNER_VISIBLE), and the function is not run once per promo of the platform on every directory view.
   const needDefault = !orgView || sharedFor !== null || market || q.withDefault === true;
+  // One read of the whole collection: more time than the 5-second default on a busy server.
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
       SELECT p.id::text AS "id", p.organization_id::text AS "organizationId", o.name AS "organizationName", o.slug AS "organizationSlug",
@@ -122,12 +123,28 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
       LEFT JOIN promo_predictions pr ON pr.id = p.current_prediction_id
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
       LEFT JOIN org_settings s ON s.organization_id = p.organization_id
+      LEFT JOIN ispy_publications rpub ON rpub.id = p.publication_ref_id AND rpub.deleted_at IS NULL
+      LEFT JOIN ispy_publishers rpp ON rpp.id = rpub.publisher_id AND rpp.deleted_at IS NULL
+      LEFT JOIN ispy_publishers rpr ON rpr.id = p.publisher_ref_id AND rpr.deleted_at IS NULL
       -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
-      -- OFFSET 0 keeps the subquery from being inlined, so the function runs at most once per row, and the CASE runs it
-      -- only when it is needed (see needDefault) on rows that already passed the cheap filters below. An own-promo
-      -- read with no staff choice counts as "organization" (never "platform").
+      -- The default is promo_default_visibility() written out over the joins above (the function, called once per
+      -- row, made the Promo Directory time out once there were thousands of promos). Its rules, in order, must stay
+      -- the same as the function's: collection.test.ts compares the two. c.code is the promo's first creative code.
+      -- Computed only when needed (see needDefault). An own-promo read with no staff choice counts as "organization".
       CROSS JOIN LATERAL (
-        SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN promo_default_visibility(p.id) END AS d OFFSET 0
+        SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN
+          CASE
+            WHEN p.ownership = 'external' THEN 'all'
+            WHEN c.code IS NOT NULL THEN 'all'
+            WHEN (p.publication_ref_id IS NOT NULL AND (rpub.id IS NULL OR rpp.id IS NULL))
+              OR (p.publication_ref_id IS NULL AND p.publisher_ref_id IS NOT NULL AND rpr.id IS NULL) THEN 'organization'
+            WHEN p.source LIKE 'intel-video:%' OR p.source LIKE 'intel-email:%' OR p.source LIKE 'ispy-%' THEN 'all'
+            WHEN p.publication_ref_id IS NULL AND p.publisher_ref_id IS NULL THEN 'organization'
+            WHEN (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END) IS NOT NULL
+              THEN 'organization'
+            ELSE 'all'
+          END
+        END AS d
       ) dv
       CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d, 'organization') AS v, COALESCE(dv.d, p.visibility, 'organization') AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL AND p.lifecycle <> 'draft'
@@ -146,6 +163,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         ))
       ORDER BY p.created_at DESC, p.id
       LIMIT ${MAX_COLLECTION}`,
+    { timeout: 20_000 },
   );
 }
 

@@ -282,3 +282,53 @@ describe("what another organization never sees", () => {
     expect(await loadSharedPromo(viewer(), promo.unsent)).toBeNull();
   });
 });
+
+describe("the collection's default visibility", () => {
+  it("is the same as promo_default_visibility() for every rule", async () => {
+    const { readCollection } = await import("./collection");
+    const t = `Def${suffix}`;
+    const made: string[] = [];
+    const regIds: string[] = [];
+    const cases = await platformTx(async (tx) => {
+      const linked = await tx.ispyPublisher.create({ data: { name: `Def linked ${suffix}`, type: "INTERNAL", linkedOrganizationId: ids.owner } });
+      const outside = await tx.ispyPublisher.create({ data: { name: `Def outside ${suffix}`, type: "EXTERNAL" } });
+      const gone = await tx.ispyPublisher.create({ data: { name: `Def gone ${suffix}`, type: "EXTERNAL", deletedAt: new Date() } });
+      regIds.push(linked.id, outside.id, gone.id);
+      const linkedPub = await tx.ispyPublication.create({ data: { publisherId: linked.id, name: `Def linked letter ${suffix}`, code: `DL${suffix.toUpperCase()}` } });
+      const outsidePub = await tx.ispyPublication.create({ data: { publisherId: outside.id, name: `Def outside letter ${suffix}`, code: `DO${suffix.toUpperCase()}` } });
+      const goneParentPub = await tx.ispyPublication.create({ data: { publisherId: gone.id, name: `Def orphan letter ${suffix}`, code: `DG${suffix.toUpperCase()}` } });
+      return [
+        { ownership: "external" },
+        { promoCode: "x" }, // gets a creative code below
+        { publicationRefId: goneParentPub.id }, // its publisher is deleted: fail closed
+        { publisherRefId: gone.id },
+        { source: "intel-video:abc" },
+        { source: "ispy-promo:abc", publicationRefId: linkedPub.id },
+        {},
+        { publicationRefId: linkedPub.id },
+        { publisherRefId: linked.id },
+        { publicationRefId: outsidePub.id },
+        { publisherRefId: outside.id },
+      ] as Record<string, unknown>[];
+    });
+    for (const [i, data] of cases.entries()) made.push(await make(ids.owner, ids.ownerA, { title: `${t} ${i}`, ...data }));
+    await tenantDb(ids.owner).promoCode.create({ data: { organizationId: ids.owner, promoId: made[1]!, kind: "creative", code: `DEF${suffix}`, codeKey: `DEF${suffix.toUpperCase()}` } });
+    try {
+      const rows = (await readCollection({ organizationId: ids.owner })).filter((r) => made.includes(r.id));
+      expect(rows).toHaveLength(made.length);
+      const fromFunction = await platformTx((tx) =>
+        tx.$queryRaw<{ id: string; d: string }[]>`SELECT id::text AS id, promo_default_visibility(id) AS d FROM promos WHERE id = ANY(${made}::uuid[])`,
+      );
+      const expected = new Map(fromFunction.map((r) => [r.id, r.d]));
+      for (const r of rows) expect([made.indexOf(r.id), r.defaultVisibility]).toEqual([made.indexOf(r.id), expected.get(r.id)]);
+      // Every rule's outcome is covered.
+      expect(new Set(rows.map((r) => r.defaultVisibility))).toEqual(new Set(["all", "organization"]));
+    } finally {
+      await platformTx(async (tx) => {
+        await tx.promo.deleteMany({ where: { id: { in: made } } });
+        await tx.ispyPublication.deleteMany({ where: { publisherId: { in: regIds } } });
+        await tx.ispyPublisher.deleteMany({ where: { id: { in: regIds } } });
+      });
+    }
+  });
+});
