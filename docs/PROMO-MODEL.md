@@ -309,9 +309,10 @@ drafts and Copy tools") are not in the Promo Model at all: the directory, collec
 performers, market views and dedupe all leave them out, and nothing from them is taught to the Brain. Their visibility
 is fixed at Organization only (source `draft`) until launch; the console shows it read-only and refuses a change.
 
-- **Organization only** (`organization`): only the owning organization sees it (and the console), plus the
-  organization its publication (else its publisher) is linked to in Publications, when that is another one: a promo
-  of Paradigm Press's publication captured in the console workspace is Paradigm Press's promo too. It is in that
+- **Organization only** (`organization`): only the owning organization sees it (and the console), plus, for a
+  promo captured by staff (`ownership` external), the organization its publication (else its publisher) is linked to
+  in Publications: a promo of Paradigm Press's publication captured in the console workspace is Paradigm Press's
+  promo too. Another organization's own promo is never shown this way (its sharing settings decide). It is in that
   organization's Promo Directory list (opening on `/promo-studio/shared/<id>` with its copy) and its wiki, even with
   the platform sharing switch off (`CollectionRow.linkedToViewer`).
 - **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked

@@ -346,9 +346,11 @@ describe("promos of an organization's own publication kept elsewhere", () => {
       return { publisher: publisher.id, brand: brand.id, publication: publication.id };
     });
     clearRegistryCache();
-    // Kept in another organization (as a console capture is): no creative code, so "Organization only" by default.
-    const kept = await make(ids.owner, ids.ownerA, { title: `${t} kept elsewhere`, publicationRefId: reg.publication });
-    const hidden = await make(ids.owner, ids.ownerA, { title: `${t} platform only`, publicationRefId: reg.publication, visibility: "platform", visibilitySource: "staff" });
+    // Captured by staff in another organization (ownership external, as a console capture is), set "Organization only".
+    const kept = await make(ids.owner, ids.ownerA, { title: `${t} kept elsewhere`, publicationRefId: reg.publication, ownership: "external", visibility: "organization", visibilitySource: "staff" });
+    const hidden = await make(ids.owner, ids.ownerA, { title: `${t} platform only`, publicationRefId: reg.publication, ownership: "external", visibility: "platform", visibilitySource: "staff" });
+    // That organization's own organization-only promo linked to the viewer's publication: never shown to the viewer.
+    const theirs = await make(ids.owner, ids.ownerA, { title: `${t} their own`, publicationRefId: reg.publication });
     try {
       const result = await list(ids.viewer, "ours", { filters: { q: t } });
       expect(idsOf(result.rows)).toEqual([kept]);
@@ -358,11 +360,12 @@ describe("promos of an organization's own publication kept elsewhere", () => {
       const opened = await loadSharedPromo({ organizationId: ids.viewer, console: false }, kept);
       expect(opened?.copyShared).toBe(true);
       expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, hidden)).toBeNull();
+      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, theirs)).toBeNull();
       // A third organization does not see it: it is not shared with everyone.
       expect(idsOf((await list(ids.optOut, "ours", { filters: { q: t } })).rows)).toEqual([]);
     } finally {
       await platformTx(async (tx) => {
-        await tx.promo.deleteMany({ where: { id: { in: [kept, hidden] } } });
+        await tx.promo.deleteMany({ where: { id: { in: [kept, hidden, theirs] } } });
         await tx.ispyPublication.deleteMany({ where: { id: reg.publication } });
         await tx.ispyBrand.deleteMany({ where: { id: reg.brand } });
         await tx.ispyPublisher.deleteMany({ where: { id: reg.publisher } });

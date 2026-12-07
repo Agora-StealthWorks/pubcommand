@@ -119,7 +119,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         vis.v AS "visibility", p.visibility AS "staffVisibility", vis.d AS "defaultVisibility", p.visibility_source AS "visibilitySource",
         (p.publisher_ref_id IS NULL OR NOT EXISTS (SELECT 1 FROM promo_gurus lg WHERE lg.promo_id = p.id AND lg.role = 'guru')) AS "missingLinks",
         COALESCE(s.share_sent_promos, true) AS "shares", COALESCE(s.share_sent_promo_copy, true) AS "sharesCopy",
-        COALESCE(${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END), false) AS "linkedToViewer"
+        COALESCE(p.ownership = 'external' AND ${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END), false) AS "linkedToViewer"
       FROM promos p
       JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
       JOIN brands b ON b.id = p.brand_id
@@ -166,9 +166,10 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
           AND (
             -- Another organization's promo, or one PubCommand staff captured (ownership external), shared with all.
             ((p.visibility IS NULL OR p.visibility = 'all') AND vis.v = 'all' AND (p.ownership = 'external' OR COALESCE(s.share_sent_promos, true)))
-            -- A promo of this organization's own publication (else publisher) kept elsewhere, e.g. captured in the
-            -- console: the organization always sees it, unless a platform admin made it "Platform admins only".
-            OR (vis.v <> 'platform' AND ${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END))
+            -- A promo of this organization's own publication (else publisher) captured by PubCommand staff (ownership
+            -- external): the organization always sees it, unless a platform admin made it "Platform admins only".
+            -- Another organization's own promo never qualifies: that organization's sharing settings decide it.
+            OR (p.ownership = 'external' AND vis.v <> 'platform' AND ${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END))
           )
         ))
       ORDER BY p.created_at DESC, p.id
