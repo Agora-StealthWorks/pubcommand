@@ -284,6 +284,13 @@ describe("track record", () => {
     if (!best.ok) throw new Error(best.message);
     expect(selectTrades(rows, { ...best.filters, from: null, limit: 2 }).map((r) => r.symbol)).toEqual(["UP", "FLAT"]);
     expect(checkTradeQuery({ order: "best" }, now).ok).toBe(false);
+    const order = (q: Parameters<typeof checkTradeQuery>[0]) => { const c = checkTradeQuery(q, now, ranked); return c.ok ? c.filters.order : c.message; };
+    expect(order({ q: "biggest losses this year" })).toBe("worst");
+    expect(order({ q: "largest loss" })).toBe("worst");
+    expect(order({ q: "top winners" })).toBe("best");
+    expect(order({ q: "top", order: "recent" })).toBe("recent");
+    expect(order({ publication: "Top Stock Picks" })).toBe("recent");
+    expect(checkTradeQuery({ publication: "Top Stock Picks" }, now, ranked)).toMatchObject({ ok: true, filters: { publication: "Top Stock Picks" } });
     expect(toolsFor({ categories: ["trades"], audiences: ["member"] }, { name: "X", niche: "finance" }, ranked)[0]!.params.map((p) => p.name)).toContain("order");
   });
 

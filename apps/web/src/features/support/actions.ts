@@ -459,6 +459,6 @@ export async function saveTradeRulesAction(formData: FormData) {
     where: { brandId: ctx.brand.id },
     data: { tradesRecentDays: rules.recentDays, tradesMaxResults: rules.maxResults, tradesAllowRanking: rules.allowRanking },
   });
-  await audit(ctx, "support.trade_rules.updated", "support_settings", ctx.brand.id, rules);
+  await audit(ctx, "support.trade_rules.updated", "brand", ctx.brand.id, rules);
   redirect(withMessage("/support/agents", "notice", "Track record lookup settings saved. Push each ElevenLabs agent (or wait for its auto-sync) so its tool and instructions match."));
 }

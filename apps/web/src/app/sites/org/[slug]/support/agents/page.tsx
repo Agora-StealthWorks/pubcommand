@@ -19,7 +19,7 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
   if (access.kind === "denied") return <Denied title={access.title} />;
   const { ctx } = access;
   const db = tenantDb(ctx.resolved.id);
-  const trades = await brandTradeRules(ctx.resolved.id, ctx.brand.id);
+  const trades = ctx.profile.niche === "finance" ? await brandTradeRules(ctx.resolved.id, ctx.brand.id) : null;
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [profiles, connection] = await Promise.all([
     db.supportAgentProfile.findMany({ where: { brandId: ctx.brand.id, deletedAt: null }, orderBy: { name: "asc" } }),
@@ -70,7 +70,7 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
         )}
       </Section>
 
-      {ctx.profile.niche === "finance" ? (
+      {trades ? (
         <Section
           title="Track record lookups"
           description="How member agents with Track record answer trade questions. Changes reach an ElevenLabs agent when it is pushed next."
@@ -100,7 +100,7 @@ export default async function SupportAgentsPage({ params, searchParams }: { para
             </form>
           ) : (
             <p className="text-sm text-muted">
-              Recent trades cover the last {trades.recentDays || "(a filter is required)"} days · at most {trades.maxResults} per answer · best/worst lists {trades.allowRanking ? "allowed" : "off"}.
+              {trades.recentDays ? `Recent trades cover the last ${trades.recentDays} days` : "A ticker, publication or date is required"} · at most {trades.maxResults} per answer · best/worst lists {trades.allowRanking ? "allowed" : "off"}.
             </p>
           )}
         </Section>

@@ -63,7 +63,7 @@ export type TradeOrder = "recent" | "best" | "worst";
 export type TradeFilters = { ticker: string | null; publication: string | null; from: Date | null; to: Date | null; order: TradeOrder; limit: number };
 export type TradeCheck = { ok: true; filters: TradeFilters } | { ok: false; message: string };
 
-const WORST = /\b(worst|bottom|losers?|losing|most\s+(money\s+)?lost)\b/i;
+const WORST = /\b(worst|bottom|losers?|losing|loss(es)?|down|most\s+(money\s+)?lost)\b/i;
 
 function day(value: string | undefined): Date | null | "bad" {
   if (!value?.trim()) return null;
@@ -75,12 +75,16 @@ function day(value: string | undefined): Date | null | "bad" {
 export function checkTradeQuery(query: TradeQuery, now: Date = new Date(), rules: TradeRules = DEFAULT_TRADE_RULES): TradeCheck {
   const text = [query.q, query.ticker, query.publication].filter(Boolean).join(" ");
   const asked = query.order?.trim().toLowerCase();
-  const wantsRank = asked === "best" || asked === "worst" || RANKING.test(text);
-  if (wantsRank && !rules.allowRanking) return { ok: false, message: "The track record can be looked up by ticker, publication or date, not ranked. Ask about a specific trade." };
-  const order: TradeOrder = !wantsRank ? "recent" : asked === "worst" || (asked !== "best" && WORST.test(text)) ? "worst" : "best";
-  // Ranking words are instructions, not part of a name.
-  const clean = (value: string | undefined) => (rules.allowRanking ? value?.replace(RANKING, " ").replace(/\s+/g, " ") : value);
-  query = { ...query, ticker: clean(query.ticker), publication: clean(query.publication) };
+  const explicit = asked === "best" || asked === "worst" || asked === "recent" ? asked : null;
+  if (!rules.allowRanking) {
+    // Ranking off: any ranking request, in the order or in any words, is refused (as it always was).
+    if (explicit === "best" || explicit === "worst" || RANKING.test(text)) return { ok: false, message: "The track record can be looked up by ticker, publication or date, not ranked. Ask about a specific trade." };
+  }
+  // Ranking on: an explicit order wins; otherwise only the question text (never a ticker or a publication name such as
+  // "Top Stock Picks") can ask for a ranked list.
+  const order: TradeOrder = !rules.allowRanking
+    ? "recent"
+    : explicit ?? (query.q && RANKING.test(query.q) ? (WORST.test(query.q) ? "worst" : "best") : "recent");
   const ticker = query.ticker?.trim().toUpperCase().replace(/[^A-Z0-9.:-]/g, "").slice(0, 20) || null;
   const publication = query.publication?.trim().slice(0, 120) || null;
   const from = day(query.from);
