@@ -58,6 +58,22 @@ describe("module data stays inside its organization", () => {
     expect(updated.count).toBe(0);
   });
 
+  it("grouped counts and totals see only the organization's own rows", async () => {
+    const [a, b] = orgs as [{ id: string; brandId: string }, { id: string; brandId: string }];
+    const title = `Grouped ${suffix}`;
+    await tenantDb(a.id).promo.create({ data: { organizationId: a.id, brandId: a.brandId, title, effectivenessScore: 4 } });
+    await tenantDb(b.id).promo.create({ data: { organizationId: b.id, brandId: b.brandId, title, effectivenessScore: 9 } });
+    await tenantDb(b.id).promo.create({ data: { organizationId: b.id, brandId: b.brandId, title, effectivenessScore: 7 } });
+
+    const groups = await tenantDb(a.id).promo.groupBy({ by: ["brandId"], where: { title }, _count: { _all: true } });
+    expect(groups).toEqual([{ brandId: a.brandId, _count: { _all: 1 } }]);
+    // Even a where naming another organization's rows finds nothing.
+    expect(await tenantDb(a.id).promo.groupBy({ by: ["brandId"], where: { title, organizationId: b.id }, _count: { _all: true } })).toEqual([]);
+    const totals = await tenantDb(b.id).promo.aggregate({ where: { title }, _count: { _all: true }, _max: { effectivenessScore: true } });
+    expect(totals._count._all).toBe(2);
+    expect(totals._max.effectivenessScore).toBe(9);
+  });
+
   it("publication types are platform only: an organization's transaction sees none and cannot add one", async () => {
     const [a] = orgs as [{ id: string; brandId: string }];
     const role = `iso_pt_${suffix}`;

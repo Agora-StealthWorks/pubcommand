@@ -31,6 +31,9 @@ const READ_WRITE = new Set([
   "findUnique",
   "findUniqueOrThrow",
   "count",
+  // Grouped counts and totals take a where like the reads above: it gets the same organization filter.
+  "groupBy",
+  "aggregate",
   "create",
   "updateMany",
   "deleteMany",
