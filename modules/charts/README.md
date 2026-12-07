@@ -94,6 +94,10 @@ locked starter templates and anyone's projects.
 Template deletes are soft. The Templates page lists **Deleted templates** with **Restore**
 (`restoreTemplateForm`, audit `chart.template.restored`): the same people who may delete a template may restore it.
 Starter seeding never recreates a deleted starter, so Restore is how a starter such as Promo · Midnight comes back.
+Starters that were edited can be put back with **Reset** on the Templates page (`resetStarterTemplateForm`, admins,
+audit `chart.template.reset`): it rewrites the row's name, description, type and look from `STARTER_TEMPLATES`.
+Promo · Midnight is built on OxfordHub's Midnight Navy look (radial navy, cyan line, Open Sans, endpoint dates) with
+its own yellow gain box, arrow and end dot.
 
 ## Pages
 - `/charts` editor (`?chart=<id>` reopens, `?template=<id>` starts from a template)

@@ -224,7 +224,7 @@ describe("QA follow-ups", () => {
     for (const slug of ["promo-midnight", "promo-green"]) {
       const style = STARTER_TEMPLATES.find((tpl) => tpl.slug === slug)!.style;
       const spec = normalizeSpec({ ...defaultSpec("2024-01-01", style) }, "2024-01-01");
-      expect(spec.theme.bgKind).toBe("linear");
+      expect(["linear", "radial"]).toContain(spec.theme.bgKind);
       expect(renderChart({ spec, bars, meta }).svg).toContain('fill="url(#c-bg)"');
     }
   });

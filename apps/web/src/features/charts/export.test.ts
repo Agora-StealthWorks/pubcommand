@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { renderChartSvg } from "../../../../../modules/charts/render";
 import { normalizeSpec } from "../../../../../modules/charts/spec";
-import { defaultSpec } from "../../../../../modules/charts/templates";
+import { STARTER_TEMPLATES, defaultSpec } from "../../../../../modules/charts/templates";
+
+/** An all-Inter starter, so the font assertions do not follow Promo · Midnight's design. */
+const INTER_STYLE = STARTER_TEMPLATES.find((starter) => starter.slug === "publication-card")!.style;
 import { embedSvgFonts, glyphsByFace, glyphsByWeight, pdfFontFamilies, svgToPdf, svgToPng } from "./export";
 
 const DAY = 86_400_000;
@@ -12,7 +15,7 @@ const bars = Array.from({ length: 60 }, (_v, i) => {
 const meta = { ticker: "AMD", name: "Advanced Micro Devices", source: "Test data", unit: "$" };
 
 function chartSvg(chartType: "area" | "candle" = "area") {
-  const spec = normalizeSpec({ ...defaultSpec("2025-03-01"), chartType, size: { preset: "social" } }, "2025-03-01");
+  const spec = normalizeSpec({ ...defaultSpec("2025-03-01", INTER_STYLE), chartType, size: { preset: "social" } }, "2025-03-01");
   return { spec, svg: renderChartSvg({ spec, bars, meta }) };
 }
 
