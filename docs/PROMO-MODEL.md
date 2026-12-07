@@ -470,6 +470,17 @@ run) creates **one promo per such creative code**:
   never scores and never calls an LLM. Same-title promos in the organization are flagged in `promo_duplicate_flags`
   (never merged). Audited: `promo.created` on the owning organization (metadata `source: results_records`, code key,
   ownership) and a platform summary `promo_model.results_records` with the counts and promo ids.
+- **When the real promo arrives later** (a VidRipper capture, a promo email, an upload) with the same creative code
+  (spaces and punctuation ignored, e.g. `SEIELONAUG-1` and `SEI ELON AUG - 1`), the placeholder is folded into it
+  (`code-placeholders.ts`): right after the promo's codes are saved, and nightly (job `promo-model.fold-placeholders`).
+  Only an untouched placeholder folds (source results_records, no copy, no versions, no analyses, no files), and only
+  when exactly one other live promo has that creative code. Same organization: folded with `foldPromo` (merged_into_id
+  and deleted_at; its results and links follow; old links resolve). A placeholder in the console workspace (no
+  organization was found for it) also folds into another organization's promo, but only when their publications agree
+  (or one has none). Anything else is flagged in `promo_duplicate_flags` (rule `same_code_placeholder`) for Console →
+  Promo model → Duplicates. Both promos are checked again inside the fold's transaction; a placeholder being saved by a
+  person is left for the nightly job. Audited: `promo.placeholder_folded` (platform audit with the winner and every
+  moved row, and an org audit on the winner), `promo.duplicate_flagged` for flags.
 
 ## Jev's role in the Promo Model
 

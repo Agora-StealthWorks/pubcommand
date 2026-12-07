@@ -59,6 +59,7 @@ import { promoModelPull } from "./promo-model-pull";
 import { promoModelReteachNotes } from "./promo-model-reteach-notes";
 import { promoModelScoreUnscored } from "./promo-model-score-unscored";
 import { publicationsAutoMap } from "./publications-auto-map";
+import { promoModelFoldPlaceholders } from "./promo-model-fold-placeholders";
 import { promoModelResultsRecords } from "./promo-model-results-records";
 import { publicationsBrainSync } from "./publications-brain-sync";
 import { reportingMailDateBackfill } from "./reporting-mail-date-backfill";
@@ -144,6 +145,7 @@ export const JOBS: JobDefinition[] = [
   promoModelReteachNotes,
   promoModelScoreUnscored,
   promoModelResultsRecords,
+  promoModelFoldPlaceholders,
   promoSheetsSync,
   reportingMailDateBackfill,
   reportingPubSizes,
