@@ -35,10 +35,11 @@ Your captures are private to your brand. Other organizations never see them.
 ## Look at a capture
 
 1. Click a video in the list.
-2. Read the **Transcript (the promo)**. Click **Download .docx** for a Word document with the headline on top, or **.txt** for plain text.
-3. See the **Screenshots**. Click one to see it full size, or **Download all (.zip)**.
-4. Captured with the Chrome extension? See the **Full page**, the whole sales page top to bottom. Click **Download PDF** to save it.
-5. The **Extraction** box shows the AI summary (prices, names and claims, as stated). Click **Extract** or **Run again** to make it.
+2. Watch it under **The video**, at the top of the page. It plays in its own player (Wistia, YouTube, Vimeo or Brightcove). Some hosts, such as Vidalytics, have no player we can show: click **Watch it on the original page** instead.
+3. Read the **Transcript (the promo)**. Click **Download .docx** for a Word document with the headline on top, or **.txt** for plain text.
+4. See the **Screenshots**. Click one to see it full size, or **Download all (.zip)**.
+5. Captured with the Chrome extension? See the **Full page**, the whole sales page top to bottom. Click **Download PDF** to save it.
+6. The **Extraction** box shows the AI summary (prices, names and claims, as stated). Click **Extract** or **Run again** to make it.
 
 ## Capture a transcript page
 

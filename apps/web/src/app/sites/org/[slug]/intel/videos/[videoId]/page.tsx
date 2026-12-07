@@ -19,7 +19,8 @@ import { loadVideo, videoHome } from "@/features/intel/video-data";
 import { shouldSwitchBrandForVideo, videoBrandId } from "@/features/intel/video-brand";
 import { publisherPicker } from "@/features/intel/video-publisher";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, videoPromoName, type VideoStep } from "../../../../../../../../../../modules/intel/index";
+import { VideoPlayer } from "@/features/intel/video-player";
+import { VIDEO_STEPS, VIDEO_STEP_LABELS, formatDuration, isCommercial, videoEmbed, videoPromoName, type VideoStep } from "../../../../../../../../../../modules/intel/index";
 
 const SOURCE_LABELS: Record<string, string> = { captions: "the platform's captions", whisper: "Whisper speech-to-text", revai: "Rev AI speech-to-text" };
 
@@ -201,6 +202,12 @@ export default async function IntelVideoPage({ params, searchParams }: { params:
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <section className="min-w-0 space-y-4">
+          {video.captureKind !== "page" && (video.mediaUrl || video.url) ? (
+            <div className="rounded-xl border border-line bg-white p-4">
+              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">The video</h3>
+              <VideoPlayer embed={videoEmbed(video.mediaUrl ?? video.url)} pageUrl={video.url} title={videoPromoName(video) ?? "Captured video"} />
+            </div>
+          ) : null}
           {video.pageScreenshotSize ? (
             <div className="rounded-xl border border-line bg-white p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">

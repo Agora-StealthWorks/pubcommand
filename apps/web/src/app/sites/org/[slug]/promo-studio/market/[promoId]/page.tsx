@@ -4,6 +4,7 @@ import { loadMarketPromoView } from "@/features/promo-model/market";
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { promoPage } from "@/features/promos/guard";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
+import { capturedVideoFor, VideoPlayer } from "@/features/intel/video-player";
 
 /** Market promos are read-only here: the record's forms are never shown, so these never post. */
 async function readOnly(): Promise<void> {
@@ -28,11 +29,20 @@ export default async function MarketPromoPage({
   const market = await loadMarketPromoView(promoId, query.version, { viewerOrgId: access.ctx.resolved.id });
   if (!market) notFound();
   const { tab } = resolveRecordTab(query.tab);
+  const video = await capturedVideoFor(promoId, null);
   const actions = { addDraft: readOnly, scoreNow: readOnly, updateBreakdown: readOnly, setPromoModelFields: readOnly };
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-muted">Market promo · captured by PubCommand staff · read-only</p>
+      <p className="text-sm font-medium text-muted">Captured by the PubCommand team from another company's marketing · read-only</p>
+      {video ? (
+        <details className="rounded-xl border border-line bg-white p-4">
+          <summary className="cursor-pointer text-sm font-semibold">Watch the video</summary>
+          <div className="mt-3">
+            <VideoPlayer embed={video.embed} pageUrl={video.pageUrl} title={market.title} />
+          </div>
+        </details>
+      ) : null}
       <PromoRecord
         view={market.view}
         title={market.title}
