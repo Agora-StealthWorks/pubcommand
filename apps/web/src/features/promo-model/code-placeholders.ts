@@ -104,11 +104,11 @@ export async function foldCodePlaceholders(options: { codeKeys?: string[]; actor
         // merge) is still where it was decided.
         const recheck = async (tx: Prisma.TransactionClient) => {
           const ph = await tx.promo.findFirst({
-            where: { id: p.id, source: PLACEHOLDER_SOURCE, sourceText: "", deletedAt: null, mergedIntoId: null, versions: { none: {} }, analyses: { none: {} }, files: { none: {} } },
+            where: { ...NOT_DRAFT_PROMO, id: p.id, source: PLACEHOLDER_SOURCE, sourceText: "", deletedAt: null, mergedIntoId: null, versions: { none: {} }, analyses: { none: {} }, files: { none: {} } },
             select: { id: true },
           });
           if (!ph) throw new Error("the placeholder changed; left as it is");
-          const w = await tx.promo.findFirst({ where: { id: winner.id, deletedAt: null, mergedIntoId: null }, select: { organizationId: true } });
+          const w = await tx.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: winner.id, deletedAt: null, mergedIntoId: null }, select: { organizationId: true } });
           if (!w || w.organizationId !== winner.organizationId) throw new Error("the promo with the code changed; left as it is");
         };
         const { change, result: moved } = await foldPromo(p.id, winner.id, recheck);

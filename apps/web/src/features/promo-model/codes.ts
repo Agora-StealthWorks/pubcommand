@@ -86,6 +86,7 @@ export async function syncCodesFromPromoCode(organizationId: string, promoId: st
  */
 async function foldPlaceholdersFor(organizationId: string, promoId: string, codeKey: string): Promise<void> {
   try {
+    // draft-promos: by id, only to read its source (a draft is never a results_records placeholder)
     const self = await tenantDb(organizationId).promo.findFirst({ where: { id: promoId }, select: { source: true } });
     if (self?.source === "results_records") return;
     const { foldCodePlaceholders } = await import("./code-placeholders");
