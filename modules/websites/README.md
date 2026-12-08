@@ -35,10 +35,24 @@ FreeMarketSociety.org runs as a separate Next.js app (its own GitHub repo and Ra
 - Site settings → **Site address** (`web_sites.public_url`): sign-in emails link there, and publish refreshes are sent there.
 - Site settings → **Make API key**: `pcw_<orgIdHex>_<siteIdHex>_<secret>`; only its SHA-256 and a short fingerprint are stored, the key is shown once. Replacing it stops the old one.
 - `GET/POST /api/websites/v1/…` (`app/api/websites/v1/[...path]/route.ts`), `Authorization: Bearer <key>`, reader session in `x-member-session`:
-  `site` · `posts?publication=&publications=&term=&type=&access=&featured=1&exclude=&take=&skip=` · `posts/<slug>` (full text or teaser + decision) · `terms/<category|tag>/<slug>` · `me` · `testimonials?publication=<id>&take=` · `media/<id>`, `logo?bg=`, `pub-logo/<id>?bg=`, `editor-photo/<id>` · POST `subscribe`, `auth/password`, `auth/link`, `auth/verify`, `auth/set-password`, `auth/sign-out`.
+  `site` · `posts?publication=&publications=&term=&type=&access=&featured=1&exclude=&take=&skip=` · `posts/<slug>` (full text or teaser + decision) · `terms/<category|tag>/<slug>` · `me` · `testimonials?publication=<id>&take=` · `media/<id>`, `logo?bg=`, `pub-logo/<id>?bg=`, `editor-photo/<id>` · POST `subscribe`, `auth/signup`, `auth/password`, `auth/link`, `auth/verify`, `auth/set-password`, `auth/sign-out`.
 - Every save that changes the public site (`refreshPublic` in `actions.ts`) also POSTs `<site address>/api/revalidate` after the response, signed with `x-pubcommand-signature` = HMAC-SHA256(body) using the webhook secret shown with the key (derived from `AUTH_SECRET`, the site id and the key, so it changes with the key).
 
 The `/w/<site>` pages below keep working as a preview of the same content.
+
+### `POST auth/signup`: a free sign-up as a member (2026-12-08)
+
+For a separate app that wants free sign-ups and paid members in **one user database** (`web_members`), e.g. Webinar Rooms. Body `{ email, firstName, publicationIds?, source?, ip? }`.
+
+- Finds the site's member for the email or creates one (no password, no paid access). One member per site + email (unique index; a race keeps one), so the same id later gets a password, products and entitlements. An existing name is kept; an empty one is filled with `firstName`.
+- `publicationIds` (optional) must be the brand's free publications (else 400 `unknown_publication`); each gets a `web_signups` row linked to the member, like `subscribe`.
+- Returns `{ memberId, created, session, maxAge, mustSetPassword, signIn, signups }`. `session` (for `x-member-session`, 60 days, method `signup`) is opened **only** for an account a free sign-up could have made: no password and no entitlement. For a member with a password, `session` is null and `signIn` is `"password"`; for a member with paid access but no password, `signIn` is `"link"`. So knowing an email never opens someone's account.
+- A signup session proves nothing about the email, so: it reads as signed out for members-only posts; it **cannot set a password** (`auth/set-password` answers 400: the reader uses the emailed link, `auth/link`); and it stops working (`me` → `member: null`) as soon as the member has a password or any entitlement. Only the newest 5 signup sessions per member stay live.
+- `created` and `signIn` tell whether an email is a member and whether it has paid access: keep them on the server, never show them to the reader.
+- 409 `site_not_live` while the site is not live; 403 `disabled` for a disabled member; 429 `rate_limited` after 10 calls in 10 minutes per email or per `ip` (per server; send `ip`), or 1,000 new members per site in 10 minutes (all servers).
+- Audited: `websites.member.signed_up` (new) or `websites.member.signup_returned` (existing), target `web_member`, with the site, publication ids and `source` only when it is a plain tag or path (`webinar:room-1`); never the email.
+
+`POST subscribe` stays an email subscription only: it records `web_signups` and links them to a member only if one already exists. It never creates a member.
 
 ### API contract change (2026-11-22): members log in with a password
 
@@ -91,7 +105,7 @@ Post slugs cannot take these first segments, nor the public prefixes `f p l b t 
 - Website members are readers, **not** staff users (`web_members`, one per site + email). They **log in with email + password** (`passwordSignIn`: bcrypt, rate limited, one answer for every failure). An emailed one-time link (30 min, hash stored) only sets or resets the password: redeeming it opens a short "link" session (`web_member_sessions.method = 'link'`) and goes straight to `/my/set-password`. A member without a password reads as signed out (`viewerFor`) and every members page redirects to set one (`membersGate`), so a link never gives content access by itself. The session is an httpOnly per-site cookie `pc_wm_<site>` (60 days once a password is set, hash stored). Changing a password needs the current one unless the session came from a link in the last 30 minutes; other sessions are signed out.
 - Reader emails (`setPasswordEmail`) name only the site and are sent from the site's name at the configured address (`senderWithName(site.name, EMAIL_FROM)`).
 - Admins (`websites.members`): Members → a member → "Send set-password link", or "Set a password for them" (audited `websites.member.password_set`; signs the member out everywhere; nothing is emailed).
-- A free sign-up creates a member (no paid access) and a `web_signups` row per newsletter.
+- A free newsletter sign-up (the site's `/subscribe` form, API `subscribe`) is an email subscription, **not** an account: a `web_signups` row per newsletter, linked to a member only if the email already is one. A separate app that needs the reader as a member (Webinar Rooms) calls API `auth/signup`, which finds or creates the member (no paid access, no password) and records the same `web_signups` rows.
 - **Products** unlock publications (or everything, incl. future ones). **Entitlements** connect members to products: `active`, `past_due` (keeps access until its end date = grace) or `cancelled`, with optional start/end dates, source (`manual`, `comp`, `import`, `purchase`) and an order reference.
 - `canRead(post, viewer)` (pure, `content.ts`) decides: `public` → everyone; `free` → any signed-in member; `members` → members whose products include the post's publication (or any paying member if the post has no publication). Staff signed in to PubCommand see everything (preview).
 - Automatic excerpts of locked posts are made from the teaser only, so paid text never leaks into cards or meta tags.

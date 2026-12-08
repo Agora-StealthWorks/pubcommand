@@ -44,3 +44,5 @@ summary: "Publish articles and pages on your brand's public site, and control wh
 - Publications, editors and logos come from Publication Setup. An editor added from Publications shows on the website once it has a **Short bio** in Publication Setup.
 - **Homepage**, **Menus** and **Settings** control how the site looks and works.
 - **Members**, **Products & access** and **Free sign-ups** control who reads what.
+- A free newsletter sign-up on your site is just an email subscription: it shows under **Free sign-ups**, not **Members**.
+- Apps connected with the site's API key (for example Webinar Rooms) can sign people up as **members** without a password. They appear under **Members** with no products, and paid access added later goes on the same member. Nobody can open an account that has a password or paid access just by typing its email, and a reader sets their password only from the link emailed to them.

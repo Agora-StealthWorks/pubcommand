@@ -138,8 +138,8 @@ export async function redeemSignInToken(organizationId: string, siteId: string, 
   return { ...(await openSession(organizationId, siteId, member.id, "link")), hasPassword: Boolean(member.passwordHash) };
 }
 
-/** Open a session for a member (after a password login, or a set-password link). */
-async function openSession(organizationId: string, siteId: string, memberId: string, method: "password" | "link") {
+/** Open a session for a member (after a password login, a set-password link, or a free sign-up). */
+async function openSession(organizationId: string, siteId: string, memberId: string, method: "password" | "link" | "signup") {
   const db = tenantDb(organizationId);
   const value = newToken();
   // A link session only needs to live long enough to set a password; it is extended once one is set.
@@ -163,6 +163,75 @@ function tooMany(key: string, now: number): boolean {
 function recordFailure(key: string, now: number) {
   failures.set(key, [...(failures.get(key) ?? []), now]);
   if (failures.size > 50_000) failures.clear();
+}
+
+// Free sign-ups (auth/signup) per site+email and per site+IP, in memory (per server). 10 per 10 minutes.
+const SIGNUP_WINDOW_MS = 10 * 60_000;
+const SIGNUP_LIMIT = 10;
+const signupHits = new Map<string, number[]>();
+const SIGNUP_SITE_LIMIT = 1000;
+/** Live signup sessions kept per member; older ones are signed out when a new one opens. */
+const SIGNUP_SESSIONS_KEPT = 5;
+
+export type FreeSignup =
+  | { ok: true; memberId: string; created: boolean; session: { value: string; maxAge: number } | null; signIn: "password" | "link" | null }
+  | { ok: false; reason: "limited" | "disabled" };
+
+/**
+ * A free sign-up (webinar room, lead form) as a member: find the site's member for the email or
+ * create one (no password, no paid access). One member per site + email, so a later paid
+ * purchase, password or entitlement lands on the same record.
+ *
+ * A session is opened only for an account a free sign-up could have made: no password and no
+ * entitlement. A member with a password (or paid access) must sign in (`signIn`), so knowing
+ * someone's email never opens their account. A signup session proves nothing about the email, so
+ * it reads as signed out for members-only posts, cannot set a password (that needs the emailed
+ * link, auth/link), and stops working once the member has a password or any entitlement.
+ */
+export async function freeSignup(
+  organizationId: string,
+  site: Pick<SiteRow, "id">,
+  input: { email: string; firstName: string; ipHash: string | null },
+  now = Date.now(),
+): Promise<FreeSignup> {
+  const keys = [`${site.id}|e|${input.email}`, ...(input.ipHash ? [`${site.id}|i|${input.ipHash}`] : [])];
+  for (const key of keys) {
+    const recent = (signupHits.get(key) ?? []).filter((at) => now - at < SIGNUP_WINDOW_MS);
+    signupHits.set(key, recent);
+    if (recent.length >= SIGNUP_LIMIT) return { ok: false, reason: "limited" };
+  }
+  for (const key of keys) signupHits.set(key, [...(signupHits.get(key) ?? []), now]);
+  if (signupHits.size > 50_000) {
+    // Drop only expired entries, so a spray of new emails cannot wipe everyone's counters.
+    for (const [key, hits] of signupHits) if (!hits.some((at) => now - at < SIGNUP_WINDOW_MS)) signupHits.delete(key);
+  }
+
+  const db = tenantDb(organizationId);
+  const name = input.firstName.trim().slice(0, 120);
+  let created = false;
+  let member = await db.webMember.findFirst({ where: { siteId: site.id, email: input.email } });
+  if (!member) {
+    // Across servers: at most SIGNUP_SITE_LIMIT new members per site per 10 minutes.
+    if ((await db.webMember.count({ where: { siteId: site.id, createdAt: { gte: new Date(now - SIGNUP_WINDOW_MS) } } })) >= SIGNUP_SITE_LIMIT) return { ok: false, reason: "limited" };
+    try {
+      member = await db.webMember.create({ data: { organizationId, siteId: site.id, email: input.email, name } });
+      created = true;
+    } catch (error) {
+      // Two sign-ups for one email at once: the unique (site, email) keeps one record; use it.
+      if ((error as { code?: string }).code !== "P2002") throw error;
+      member = await db.webMember.findFirst({ where: { siteId: site.id, email: input.email } });
+      if (!member) throw error;
+    }
+  } else if (!member.name && name) {
+    await db.webMember.updateMany({ where: { id: member.id, name: "" }, data: { name } });
+  }
+  if (member.status !== "active") return { ok: false, reason: "disabled" };
+  const paid = await db.webEntitlement.count({ where: { memberId: member.id } });
+  if (member.passwordHash || paid > 0) return { ok: true, memberId: member.id, created, session: null, signIn: member.passwordHash ? "password" : "link" };
+  const older = await db.webMemberSession.findMany({ where: { memberId: member.id, method: "signup" }, orderBy: { createdAt: "desc" }, skip: SIGNUP_SESSIONS_KEPT - 1, select: { id: true } });
+  if (older.length) await db.webMemberSession.deleteMany({ where: { id: { in: older.map((row) => row.id) } } });
+  const opened = await openSession(organizationId, site.id, member.id, "signup");
+  return { ok: true, memberId: member.id, created, session: { value: opened.value, maxAge: opened.maxAge }, signIn: null };
 }
 
 export type PasswordLogin = { ok: true; session: { cookie: string; value: string; maxAge: number; memberId: string } } | { ok: false; reason: "invalid" | "limited" };
@@ -200,6 +269,8 @@ export async function setMemberPassword(
   if (!session || session.expiresAt <= new Date()) return { ok: false, error: "Sign in again first." };
   const member = await db.webMember.findFirst({ where: { id: session.memberId, siteId, status: "active" } });
   if (!member) return { ok: false, error: "Sign in again first." };
+  // A free sign-up never proved the email: setting a password needs the emailed link.
+  if (session.method === "signup") return { ok: false, error: "Use the link we email you to set your password." };
   const problem = passwordProblem(input.password);
   if (problem) return { ok: false, error: problem };
   const freshLink = session.method === "link" && Date.now() - session.createdAt.getTime() < LINK_MINUTES * 60_000;
@@ -250,5 +321,7 @@ export async function readMemberByToken(organizationId: string, siteId: string, 
     db.webEntitlement.findMany({ where: { memberId: member.id }, select: { id: true, productId: true, status: true, startsAt: true, endsAt: true, source: true } }),
     db.webProduct.findMany({ where: { siteId }, select: { id: true, publicationIds: true, allPublications: true, active: true } }),
   ]);
+  // A signup session only stands for an account a free sign-up could have made.
+  if (session.method === "signup" && (member.passwordHash || entitlements.length)) return null;
   return { id: member.id, email: member.email, name: member.name, hasPassword: Boolean(member.passwordHash), createdAt: member.createdAt, entitlements, access: memberAccess(entitlements, products, now) };
 }
