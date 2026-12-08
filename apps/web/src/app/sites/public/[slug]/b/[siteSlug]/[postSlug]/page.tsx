@@ -44,7 +44,7 @@ export default async function MiniBlogPostPage({ params, searchParams }: { param
   ]);
   const archives = others.map((item) => ({ href: `${base}/${item.slug}`, title: item.title, date: formatZonedDate(item.publishAt, timeZone) }));
   return (
-    <BlogShell site={site} branding={branding} base={base} preview={loaded.preview} archives={archives} pixel={`${base}/px?p=${post.id}`}>
+    <BlogShell site={site} branding={branding} base={base} preview={loaded.preview} archives={archives} pixel={`${base}/px`} postId={post.id}>
       {loaded.preview && post.status !== "published" ? <p className="text-xs font-semibold text-[#b54708]">Draft preview.</p> : null}
       <TopAd post={post} site={site} hrefs={hrefs} />
       <PostBody post={post} site={site} branding={branding} timeZone={timeZone} hrefs={hrefs} />

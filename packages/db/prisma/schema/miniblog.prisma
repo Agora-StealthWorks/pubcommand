@@ -1,5 +1,5 @@
 // Mini-Blog tables: a small public blog per brand (latest post, archive, post
-// pages, SMS subscribe page). These were the Funnels "text-letter site" tables;
+// pages, an email sign-up page for Email Mini-Blogs). These were the Funnels "text-letter site" tables;
 // the models moved here unchanged and the table names are kept, so no data moved.
 //
 // Phone numbers are PII: they stay in text_optins and leave only through an
@@ -9,7 +9,7 @@
 // those tables are in migration 20261117040800_funnels_launch_and_text_sites.
 // Logos are stored in funnel_assets (owner_id = the site id).
 
-/// A Mini-Blog: subscribe page (SMS opt-in), archive and posts. Table name kept from
+/// A Mini-Blog: latest post, archive and posts (and an email sign-up for Email Mini-Blogs). Table name kept from
 /// when it was a "text-letter site" inside Funnels.
 model TextSite {
   id               String       @id @default(uuid()) @db.Uuid
@@ -45,7 +45,7 @@ model TextSite {
   /// How readers get it: one of the organization's mediums (Mini-Blog settings;
   /// Email, SMS, Push Notification by default). It picks the subscribe form and
   /// is the issue type of the Calendar issues its posts create.
-  medium           String       @default("SMS")
+  medium           String       @default("Email")
   /// Look preset (modules/miniblog/themes.ts). Header and button colors and the
   /// logo size are customized on top of it.
   theme            String       @default("classic")
@@ -140,7 +140,7 @@ model TextOptin {
   @@map("text_optins")
 }
 
-/// First-party page views on a Mini-Blog. No visitor id is kept.
+/// First-party page views on a Mini-Blog. The visitor id is an anonymous random cookie value.
 model TextView {
   id             String    @id @default(uuid()) @db.Uuid
   organizationId String    @map("organization_id") @db.Uuid
@@ -149,13 +149,25 @@ model TextView {
   postId         String?   @map("post_id") @db.Uuid
   /// Anonymous random id from the first-party `mb_vid` cookie (unique views). Null = counts on its own.
   visitorId      String?   @map("visitor_id")
+  /// The visitor's tracked URL parameters (the organization's list in Funnels → Settings,
+  /// utm_* by default), e.g. {"utm_source":"fb"}. Null = none.
+  params         Json?
+  /// Host of the page the reader came from ("google.com"); null = direct or unknown.
+  referrerHost   String?   @map("referrer_host")
+  /// mobile | tablet | desktop
+  device         String?
+  /// Time the reader spent on the page with it visible and in use, in milliseconds
+  /// (sent by the page when the reader leaves it). Null = not measured.
+  activeMs       Int?      @map("active_ms")
+  /// How far down the page the reader scrolled, 0–100. Null = not measured.
+  scrollPct      Int?      @map("scroll_pct")
   createdAt      DateTime  @default(now()) @map("created_at")
   site           TextSite  @relation(fields: [siteId], references: [id], onDelete: Cascade)
   post           TextPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, siteId, createdAt])
   @@index([postId])
-  @@index([postId, visitorId])
+  @@index([postId, visitorId, createdAt])
   @@map("text_views")
 }
 
@@ -169,7 +181,8 @@ model TextLink {
   url            String
   /// The link text (or "Button") the first time it was seen.
   label          String          @default("")
-  /// content (in the body) | cta (the action button) | ad (a text ad)
+  /// content (in the body) | cta (the action button) | ad (a text ad, or an ad zone:
+  /// url "adzone:<top|content>:<zone id>", counted when a reader clicks inside the zone; never redirected to)
   kind           String          @default("content")
   createdAt      DateTime        @default(now()) @map("created_at")
   site           TextSite        @relation(fields: [siteId], references: [id], onDelete: Cascade)
@@ -181,7 +194,7 @@ model TextLink {
   @@map("text_links")
 }
 
-/// One click on a tracked link. No visitor id or IP is kept.
+/// One click on a tracked link. No IP is kept; the visitor id is the anonymous cookie value.
 model TextLinkClick {
   id             String   @id @default(uuid()) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
@@ -192,6 +205,8 @@ model TextLinkClick {
   botReason      String?  @map("bot_reason")
   /// Same anonymous cookie as TextView, so unique clicks and CTR line up.
   visitorId      String?  @map("visitor_id")
+  /// The visitor's tracked URL parameters at the time of the click (same as TextView.params).
+  params         Json?
   createdAt      DateTime @default(now()) @map("created_at")
   link           TextLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
 

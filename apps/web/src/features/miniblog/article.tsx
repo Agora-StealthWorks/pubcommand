@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { AdCodeRunner } from "./tracker";
 import { contrastText, safeColor } from "../../../../../modules/miniblog/site";
 import { FONT_STACKS, themeById, type MiniBlogTheme } from "../../../../../modules/miniblog/themes";
 
@@ -190,9 +191,9 @@ export function TextAd({ text, href }: { text: string; href: string | null }) {
   );
 }
 
-/** An ad network snippet, live on public pages. */
+/** An ad network snippet, live on public pages (its scripts run: see AdCodeRunner). */
 export function AdCodeSlot({ html, label }: { html: string; label: string }) {
-  return <div className="mb-adcode" data-ad-zone={label} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <AdCodeRunner html={html} zone={label} />;
 }
 
 /** What the admin preview shows instead of running an ad network's script. */

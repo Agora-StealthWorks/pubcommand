@@ -1,16 +1,18 @@
 /**
  * Mini-Blog ad zones. PURE.
  *
- * A Mini-Blog keeps a list of ad network codes (AdSense, Taboola, Kevel or any
- * custom snippet). Each post then picks what fills its two zones:
+ * A Mini-Blog keeps a list of saved ad zones: ad network codes (AdSense, Taboola,
+ * Kevel or any custom snippet), called "ad zones" in the app. Each post then picks
+ * what fills its two slots:
  *  - the top ad, above the post card;
  *  - the content ad, wherever the writer typed the [content ad] shortcode.
- * A zone holds nothing, a text ad (text + optional tracked link, the T-Letter
- * top ad) or one of the Mini-Blog's ad codes.
+ * A slot holds nothing, a custom ad set on the post itself (text + optional
+ * tracked link, the T-Letter top ad) or one of the Mini-Blog's saved ad zones.
  *
  * Ad codes are raw HTML/script from an ad network. They are only editable with
- * miniblog.manage, never pass through the post sanitizer, and are rendered only
- * on public pages (never in the admin preview, which shows a placeholder).
+ * miniblog.manage, never pass through the post sanitizer, and run on public
+ * pages (their scripts re-created so they execute) and, in the admin, only
+ * inside a sandboxed preview frame with no access to PubCommand.
  */
 
 export const AD_NETWORKS = [
@@ -81,7 +83,7 @@ export function acceptAdChoice(value: string | null | undefined, codes: readonly
 
 /** The options a post's zone dropdown offers. */
 export function adChoiceOptions(codes: readonly AdCode[]): { value: string; label: string }[] {
-  return [{ value: "none", label: "No ad" }, { value: "text", label: "Text ad (text + link)" }, ...codes.map((code) => ({ value: `code:${code.id}`, label: `${code.name} · ${networkLabel(code.network)}` }))];
+  return [{ value: "none", label: "No ad" }, { value: "text", label: "Custom ad for this post (text + link)" }, ...codes.map((code) => ({ value: `code:${code.id}`, label: `${code.name} · ${networkLabel(code.network)}` }))];
 }
 
 export type ResolvedAd = { kind: "text"; text: string; link: string | null } | { kind: "code"; code: AdCode } | null;

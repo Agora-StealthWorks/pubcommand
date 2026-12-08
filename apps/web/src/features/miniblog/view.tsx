@@ -7,6 +7,7 @@ import { emailComplianceLines } from "../../../../../modules/miniblog/sms";
 import { formatZonedDate } from "../../../../../modules/miniblog/time";
 import { AdCodeSlot, ArchiveCard, BlogHeader, LookRoot, PostArticle, SubscribeBox, TLetterFooter, TextAd, type ArchiveLink } from "./article";
 import type { Branding, PostRow, SiteRow } from "./data";
+import { MiniBlogTracker } from "./tracker";
 import { sanitizeRich } from "./sanitize";
 
 /** Typography for sanitized rich text on the subscribe page intro. */
@@ -23,7 +24,27 @@ function legalLines(site: SiteRow): string[] {
  * theme (T-Letter row with the archive folded under it, or the classic footer).
  * `archives` only feeds the T-Letter footer; classic pages show <ArchiveCard> in the content.
  */
-export function BlogShell({ site, branding, base, children, preview, archives = [], pixel }: { site: SiteRow; branding: Branding; base: string; children: ReactNode; preview?: boolean; archives?: ArchiveLink[]; pixel?: string | null }) {
+export function BlogShell({
+  site,
+  branding,
+  base,
+  children,
+  preview,
+  archives = [],
+  pixel,
+  postId = null,
+}: {
+  site: SiteRow;
+  branding: Branding;
+  base: string;
+  children: ReactNode;
+  preview?: boolean;
+  archives?: ArchiveLink[];
+  /** The view pixel (`<base>/px`); null = do not count this page. */
+  pixel?: string | null;
+  /** The post on the page: its views, time on page, scroll and ad-zone clicks are counted. */
+  postId?: string | null;
+}) {
   const lines = legalLines(site);
   const year = new Date().getFullYear();
   const links = (
@@ -74,9 +95,14 @@ export function BlogShell({ site, branding, base, children, preview, archives = 
           </p>
         </footer>
       ) : null}
-      {/* First-party view pixel: counts views and unique visitors; previews never count. */}
+      {/* First-party tracker: views, unique visitors, time on page, scroll, UTMs and ad-zone clicks; previews never count. */}
       {pixel && !preview ? (
-        <img src={pixel} alt="" width={1} height={1} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        <>
+          <MiniBlogTracker pixel={pixel} postId={postId} />
+          <noscript>
+            <img src={`${pixel}${postId ? `?p=${postId}` : ""}`} alt="" width={1} height={1} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+          </noscript>
+        </>
       ) : null}
     </LookRoot>
   );

@@ -37,7 +37,7 @@ export default async function MiniBlogSettingsPage({ params, searchParams }: { p
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted">A medium with “email” or “newsletter” in its name gets the email sign-up form. Every other medium, SMS included, publishes posts with no sign-up form: Mini-Blogs never collect phone numbers.</p>
+          <p className="text-xs text-muted">A medium with “email” or “newsletter” in its name gets the email sign-up form. Every other medium publishes posts with no sign-up form: readers get posts by link. Mini-Blogs never collect phone numbers.</p>
           <Button type="submit">Save</Button>
         </Section>
       </form>
