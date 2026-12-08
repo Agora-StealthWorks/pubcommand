@@ -59,6 +59,20 @@ describe("theme form", () => {
     expect(parseThemeForm(form({ ...full, name: "x", logoUrl: "http://x.com/a.png" })).ok).toBe(false);
     expect(parseThemeForm(form({ ...full, name: "" })).ok).toBe(false);
   });
+  it("logo size is a whole number of pixels from 24 to 160, sent to the API as a number", () => {
+    const parsed = parseThemeForm(form({ ...full, name: "x", logoHeight: "96" }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(themeApiBody(parsed.values).logoHeight).toBe(96);
+    for (const bad of ["23", "161", "40.5", "", "big", "-30"]) expect(parseThemeForm(form({ ...full, name: "x", logoHeight: bad })).ok).toBe(false);
+    expect(parseThemeForm(form({ ...full, name: "x", logoHeight: "24" })).ok).toBe(true);
+    expect(parseThemeForm(form({ ...full, name: "x", logoHeight: "160" })).ok).toBe(true);
+  });
+  it("resetting to the brand's branding puts the logo size back to 56 px", () => {
+    const theme = themeFromBranding({ brand: { primaryColor: "#1f2a44" }, logos: { dark: "https://x.example/logo.svg" } });
+    expect(theme.logoHeight).toBe("56");
+    expect(themeApiBody(theme).logoHeight).toBe(56);
+  });
 });
 
 describe("room form", () => {

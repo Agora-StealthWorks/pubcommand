@@ -24,6 +24,8 @@ export type RemoteTheme = {
   logoUrl: string | null;
   logoLightUrl: string | null;
   iconUrl: string | null;
+  /** Logo height in the room header, px (24–160). Missing on Webinar Rooms builds before it existed. */
+  logoHeight?: number;
   colorPrimary: string;
   colorPanel: string;
   colorDeep: string;

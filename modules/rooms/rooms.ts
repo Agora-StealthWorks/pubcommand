@@ -59,14 +59,26 @@ export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 // Theme ---------------------------------------------------------------------------------------
 
-export type ThemeFieldKind = "image" | "color" | "font" | "text";
-export type ThemeField = { key: string; label: string; kind: ThemeFieldKind; help?: string; fallback: string };
+export type ThemeFieldKind = "image" | "size" | "color" | "font" | "text";
+export type ThemeField = { key: string; label: string; kind: ThemeFieldKind; help?: string; fallback: string; min?: number; max?: number };
+
+/** Logo height in the room's header, in pixels (Webinar Rooms accepts 24–160, default 56). */
+export const LOGO_HEIGHT = { min: 24, max: 160, fallback: 56 } as const;
 
 /** Every editable part of a room's look, with the Webinar Rooms default. */
 export const THEME_FIELDS: readonly ThemeField[] = [
   { key: "logoUrl", label: "Logo for dark backgrounds", kind: "image", fallback: "" },
   { key: "logoLightUrl", label: "Logo for light backgrounds", kind: "image", fallback: "" },
   { key: "iconUrl", label: "Square icon", kind: "image", help: "Browser tab icon and small mark.", fallback: "" },
+  {
+    key: "logoHeight",
+    label: "Logo size",
+    kind: "size",
+    help: `How tall the logo is in the room's header, in pixels (${LOGO_HEIGHT.min} to ${LOGO_HEIGHT.max}).`,
+    fallback: String(LOGO_HEIGHT.fallback),
+    min: LOGO_HEIGHT.min,
+    max: LOGO_HEIGHT.max,
+  },
   { key: "colorPrimary", label: "Main background", kind: "color", fallback: "#10213a" },
   { key: "colorPanel", label: "Cards and sidebars", kind: "color", fallback: "#18304f" },
   { key: "colorDeep", label: "Page behind the stage", kind: "color", fallback: "#0b1729" },
@@ -210,6 +222,11 @@ export function parseThemeForm(form: FormLike): Parsed<ThemeValues & { name: str
       const font = cleanFont(raw);
       if (!font) return { ok: false, error: `${field.label}: use a Google Fonts family name, like Inter.` };
       values[field.key] = font;
+    } else if (field.kind === "size") {
+      const n = Number(raw);
+      const [min, max] = [field.min ?? 0, field.max ?? Number.MAX_SAFE_INTEGER];
+      if (!/^\d+$/.test(raw) || n < min || n > max) return { ok: false, error: `${field.label}: use a whole number from ${min} to ${max}.` };
+      values[field.key] = String(n);
     } else if (field.kind === "image") {
       if (!IMAGE(raw)) return { ok: false, error: `${field.label}: use an https:// link.` };
       values[field.key] = raw;
@@ -218,12 +235,13 @@ export function parseThemeForm(form: FormLike): Parsed<ThemeValues & { name: str
   return { ok: true, values };
 }
 
-/** Image fields go to the API as null when empty. */
-export function themeApiBody(values: ThemeValues): Record<string, string | null> {
-  const out: Record<string, string | null> = {};
+/** Image fields go to the API as null when empty; sizes go as whole numbers. */
+export function themeApiBody(values: ThemeValues): Record<string, string | number | null> {
+  const out: Record<string, string | number | null> = {};
   for (const [key, value] of Object.entries(values)) {
     const field = THEME_FIELDS.find((f) => f.key === key);
-    out[key] = field?.kind === "image" && value === "" ? null : value;
+    if (field?.kind === "size") out[key] = Number(value);
+    else out[key] = field?.kind === "image" && value === "" ? null : value;
   }
   return out;
 }
