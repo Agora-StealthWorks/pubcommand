@@ -1,8 +1,8 @@
-import { tenantDb, type Prisma } from "@pubcommand/db";
+import { appendOrgAudit, tenantDb, type Prisma } from "@pubcommand/db";
 import { getEditors, getImage, getPublications } from "@/features/pubsetup/read";
 import { authenticate, bodyForSite, cardJson, memberJson, minutes, siteJson, type ApiSite } from "@/features/websites/api";
 import { CARD_SELECT } from "@/features/websites/public";
-import { endSession, passwordSignIn, readMemberByToken, redeemSignInToken, sendSetPasswordLink, setMemberPassword } from "@/features/websites/members";
+import { endSession, freeSignup, passwordSignIn, readMemberByToken, redeemSignInToken, sendSetPasswordLink, setMemberPassword } from "@/features/websites/members";
 import { tickerQuotes } from "@/features/websites/ticker";
 import { approvedForPublication } from "@/features/testimonials/read";
 import { testimonialJson } from "@/features/websites/api";
@@ -164,6 +164,35 @@ async function getHandler(request: Request, api: ApiSite, path: string[]): Promi
   return notFound();
 }
 
+/** A source tag safe for audit metadata (e.g. `webinar:room-1`, a path); anything else (an email…) is left out. */
+const SAFE_SOURCE = /^[\w:./-]{0,100}$/;
+
+function textOf(value: unknown, max: number): string {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+/** The brand's active free publications among the ids given. */
+async function freePublications({ organizationId, site }: ApiSite, ids: unknown) {
+  const wanted = new Set(Array.isArray(ids) ? ids.map(String) : []);
+  return (await getPublications(organizationId, site.brandId, { activeOnly: true })).filter((pub) => isFreePublication(pub) && wanted.has(pub.id));
+}
+
+/** One web_signups row per site + email + publication (re-subscribes an unsubscribed one). */
+async function recordSignups({ organizationId, site }: ApiSite, input: { email: string; memberId: string | null; pubs: { id: string }[]; source: string; ipHash: string | null }) {
+  const db = tenantDb(organizationId);
+  for (const pub of input.pubs) {
+    const found = await db.webSignup.findFirst({ where: { siteId: site.id, email: input.email, publicationId: pub.id }, select: { id: true } });
+    if (found) await db.webSignup.updateMany({ where: { id: found.id }, data: { status: "subscribed", memberId: input.memberId } });
+    else {
+      try {
+        await db.webSignup.create({ data: { organizationId, siteId: site.id, memberId: input.memberId, email: input.email, publicationId: pub.id, source: input.source, ipHash: input.ipHash } });
+      } catch (error) {
+        if ((error as { code?: string }).code !== "P2002") throw error;
+      }
+    }
+  }
+}
+
 async function postHandler(request: Request, api: ApiSite, path: string[]): Promise<Response> {
   const { organizationId, site } = api;
   const db = tenantDb(organizationId);
@@ -174,21 +203,48 @@ async function postHandler(request: Request, api: ApiSite, path: string[]): Prom
   if (route === "subscribe") {
     const email = normalizeEmail(input.email);
     if (!email) return bad("invalid_email");
-    const wanted = new Set(Array.isArray(input.publicationIds) ? input.publicationIds.map(String) : []);
-    const pubs = (await getPublications(organizationId, site.brandId, { activeOnly: true })).filter((pub) => isFreePublication(pub) && wanted.has(pub.id));
+    const pubs = await freePublications(api, input.publicationIds);
     if (!pubs.length) return bad("unknown_publication");
     if (site.status !== "live") return json({ ok: true, recorded: false });
     const ipHash = hashIp(typeof input.ip === "string" ? input.ip.slice(0, 64) : null);
     if (ipHash && (await db.webSignup.count({ where: { siteId: site.id, ipHash, createdAt: { gte: new Date(Date.now() - 10 * 60_000) } } })) >= 12) return json({ error: "rate_limited" }, 429);
     // A sign-up is an email subscription, not an account. It is linked to a member only if they already are one.
+    // (auth/signup is the one that makes the reader a member.)
     const member = await db.webMember.findFirst({ where: { siteId: site.id, email }, select: { id: true } });
-    const source = typeof input.source === "string" ? input.source.slice(0, 500) : "";
-    for (const pub of pubs) {
-      const found = await db.webSignup.findFirst({ where: { siteId: site.id, email, publicationId: pub.id }, select: { id: true } });
-      if (found) await db.webSignup.updateMany({ where: { id: found.id }, data: { status: "subscribed", memberId: member?.id ?? null } });
-      else await db.webSignup.create({ data: { organizationId, siteId: site.id, memberId: member?.id ?? null, email, publicationId: pub.id, source, ipHash } });
-    }
+    await recordSignups(api, { email, memberId: member?.id ?? null, pubs, source: textOf(input.source, 500), ipHash });
     return json({ ok: true, recorded: true });
+  }
+
+  // Free sign-up as a member (Webinar Rooms, lead forms): find or create the site's member for the
+  // email, record any free newsletters, and open a session without a password. See README "auth/signup".
+  if (route === "auth/signup") {
+    const email = normalizeEmail(input.email);
+    if (!email) return bad("invalid_email");
+    const firstName = textOf(input.firstName, 120).trim();
+    const wanted = Array.isArray(input.publicationIds) ? input.publicationIds : [];
+    const pubs = wanted.length ? await freePublications(api, wanted) : [];
+    if (wanted.length && !pubs.length) return bad("unknown_publication");
+    if (site.status !== "live") return json({ error: "site_not_live" }, 409);
+    const ipHash = hashIp(typeof input.ip === "string" ? input.ip.slice(0, 64) : null);
+    const result = await freeSignup(organizationId, site, { email, firstName, ipHash });
+    if (!result.ok) return json({ error: result.reason === "limited" ? "rate_limited" : "disabled" }, result.reason === "limited" ? 429 : 403);
+    const source = textOf(input.source, 500);
+    if (pubs.length) await recordSignups(api, { email, memberId: result.memberId, pubs, source, ipHash });
+    await appendOrgAudit(organizationId, {
+      action: result.created ? "websites.member.signed_up" : "websites.member.signup_returned",
+      targetType: "web_member",
+      targetId: result.memberId,
+      metadata: { siteId: site.id, via: "api", source: SAFE_SOURCE.test(source) ? source : "", publicationIds: pubs.map((pub) => pub.id), sessionOpened: Boolean(result.session) },
+    });
+    return json({
+      memberId: result.memberId,
+      created: result.created,
+      session: result.session?.value ?? null,
+      maxAge: result.session?.maxAge ?? null,
+      mustSetPassword: Boolean(result.session),
+      signIn: result.signIn,
+      signups: pubs.map((pub) => pub.id),
+    });
   }
 
   // Set / reset-password link ("Forgot your password, or never set one?"). It is NOT a way to log in:
