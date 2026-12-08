@@ -52,7 +52,8 @@ export function LookEditor({
   siteName,
   companyName,
   sample,
-  followBrand,
+  followBrand: followBrandInitial,
+  brandName,
   disabled,
 }: {
   initial: { theme: string; headerBg: string; accentColor: string; logoHeight: number; pageBg: string | null; buttonColor: string | null; borderColor: string | null };
@@ -61,8 +62,20 @@ export function LookEditor({
   companyName: string;
   sample: SamplePost | null;
   followBrand: boolean;
+  brandName: string;
   disabled?: boolean;
 }) {
+  // "Use the brand look" copies the brand's header and link colors over these on save, so
+  // changing either color here turns it off (otherwise the save would silently undo the change).
+  const [followBrand, setFollowBrand] = useState(followBrandInitial);
+  const [brandTurnedOff, setBrandTurnedOff] = useState(false);
+  const ownColor = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    if (followBrand) {
+      setFollowBrand(false);
+      setBrandTurnedOff(true);
+    }
+  };
   const [theme, setTheme] = useState<ThemeId>(themeById(initial.theme).id);
   const [headerBg, setHeaderBg] = useState(initial.headerBg);
   const [accentColor, setAccentColor] = useState(initial.accentColor);
@@ -96,6 +109,36 @@ export function LookEditor({
   return (
     <div className="space-y-5">
       <input type="hidden" name="theme" value={theme} />
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="followBrand"
+          checked={followBrand}
+          disabled={disabled}
+          onChange={(event) => {
+            setFollowBrand(event.target.checked);
+            setBrandTurnedOff(false);
+            // Back on: show the brand's colors again (known when the Mini-Blog was following it).
+            if (event.target.checked && followBrandInitial) {
+              setHeaderBg(initial.headerBg);
+              setAccentColor(initial.accentColor);
+              setColorKey((key) => key + 1);
+            }
+          }}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+        />
+        <span>
+          <span className="font-semibold">Use the brand look</span>
+          <span className="block text-xs text-muted">
+            Header and link colors and the logo come from {brandName}'s branding (Settings → Brands) and update when it changes. The theme, logo size, button, border and page colors stay yours.
+          </span>
+        </span>
+      </label>
+      {brandTurnedOff ? (
+        <p role="status" className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-xs text-[#93370d]">
+          “Use the brand look” is now off so your header and link colors are kept when you save. Tick it again to go back to the brand's colors.
+        </p>
+      ) : null}
       <div>
         <p className="text-sm font-semibold">Theme</p>
         <p className="text-xs text-muted">Pick a starting look. Picking one resets the colors to its own; change them below.</p>
@@ -133,7 +176,7 @@ export function LookEditor({
             Header color
           </label>
           <div className="mt-1">
-            <HexColorInput key={`h-${colorKey}`} id="headerBg" name="headerBg" defaultValue={headerBg} label="Header color" onChange={setHeaderBg} />
+            <HexColorInput key={`h-${colorKey}`} id="headerBg" name="headerBg" defaultValue={headerBg} label="Header color" onChange={ownColor(setHeaderBg)} />
           </div>
         </div>
         <div className={`min-w-0 ${followBrand ? "opacity-60" : ""}`}>
@@ -141,7 +184,7 @@ export function LookEditor({
             Link color
           </label>
           <div className="mt-1">
-            <HexColorInput key={`a-${colorKey}`} id="accentColor" name="accentColor" defaultValue={accentColor} label="Link color" onChange={setAccentColor} />
+            <HexColorInput key={`a-${colorKey}`} id="accentColor" name="accentColor" defaultValue={accentColor} label="Link color" onChange={ownColor(setAccentColor)} />
           </div>
         </div>
         <div className="min-w-0">
@@ -202,7 +245,7 @@ export function LookEditor({
           <input id="logoHeight" name="logoHeight" type="range" min={16} max={120} value={logoHeight} disabled={disabled} onChange={(event) => setLogoHeight(Number(event.target.value))} className="mt-3 w-full accent-accent" />
         </div>
       </div>
-      {followBrand ? <p className="text-xs text-muted">“Use the brand look” is on, so the header and link colors and the logo come from the brand when you save. Logo size, button, border and page colors stay yours. Turn it off to use your own header and link colors.</p> : null}
+      {followBrand ? <p className="text-xs text-muted">“Use the brand look” is on, so the header and link colors and the logo come from the brand when you save (the preview may show your own colors until then). Changing the header or link color above turns it off.</p> : null}
 
       <div>
         <p className="text-sm font-semibold">Live preview</p>

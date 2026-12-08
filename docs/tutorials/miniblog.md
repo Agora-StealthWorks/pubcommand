@@ -29,6 +29,7 @@ summary: "Run a small public blog for a short letter you publish often: the late
 
 Pick a theme in its **Settings → Look** and set your colours: **Header color**, **Link color**, **Button color**, **Border color** and **Page background**. Mini-Blogs follow your brand's logo and colours.
 
+- **Use the brand look** (ticked on new Mini-Blogs) takes the **Header color**, **Link color** and logo from your brand. If you change the header or link color yourself, it unticks on its own and a yellow note says so, so your colors stay when you click **Save Mini-Blog**. The link color is also the color of text ads and ad links. Tick it again to go back to the brand's colors.
 - **Border color** is the outline of the content box, the **Action to take** box, the archive list, the sign-up box and space ads. Leave it alone to keep the theme's borders; it no longer has to match the link color.
 
 ## Publish posts and go live
