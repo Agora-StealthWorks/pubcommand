@@ -1,0 +1,131 @@
+import { Button, Input, Label, Textarea } from "@pubcommand/ui";
+import { notFound } from "next/navigation";
+import { Denied, Flash } from "@/components/ui";
+import { saveThemeAction } from "@/features/rooms/actions";
+import { roomsPage } from "@/features/rooms/guard";
+import { apiErrorMessage, brandRoom, brandTheme } from "@/features/rooms/server";
+import { ApiProblem, NotConnected } from "@/features/rooms/ui";
+import { THEME_FIELDS } from "../../../../../../../../../../modules/rooms/rooms";
+
+export default async function RoomThemePage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+  const { slug, roomId } = await params;
+  const query = await searchParams;
+  const access = await roomsPage(slug);
+  if (access.kind === "missing") notFound();
+  if (access.kind === "denied") return <Denied title={access.title} />;
+  if (!access.api) return <NotConnected />;
+  const { ctx, api } = access;
+  let data;
+  try {
+    const room = await brandRoom(api, roomId, ctx.brand.id);
+    data = { room, ...(await brandTheme(api, room, ctx.brand.id)) };
+  } catch (error) {
+    return <ApiProblem message={apiErrorMessage(error)} />;
+  }
+  const { room, theme, owned } = data;
+  const value = (key: string) => {
+    const v = (theme as unknown as Record<string, unknown>)[key];
+    return typeof v === "string" ? v : "";
+  };
+  const disabled = !access.can.write;
+  const groups = [
+    ["Logos", THEME_FIELDS.filter((f) => f.kind === "image")],
+    ["Colors", THEME_FIELDS.filter((f) => f.kind === "color")],
+    ["Fonts", THEME_FIELDS.filter((f) => f.kind === "font")],
+    ["Footer", THEME_FIELDS.filter((f) => f.kind === "text")],
+  ] as const;
+  return (
+    <div className="space-y-4">
+      <Flash error={query.error} notice={query.notice} />
+      <section
+        className="overflow-hidden rounded-xl border border-line"
+        style={{ background: value("colorDeep"), color: value("colorText"), fontFamily: `"${value("fontBody")}", system-ui, sans-serif` }}
+        aria-label="Preview"
+      >
+        <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ background: value("colorPrimary") }}>
+          {value("logoUrl") ? (
+            <img src={value("logoUrl")} alt="" className="h-7 w-auto max-w-[50%] object-contain" />
+          ) : (
+            <span className="text-sm font-bold uppercase tracking-wide" style={{ fontFamily: `"${value("fontDisplay")}", sans-serif` }}>
+              {ctx.brand.name}
+            </span>
+          )}
+          <span className="rounded px-2 py-0.5 text-xs font-bold text-white" style={{ background: value("colorLive") }}>
+            LIVE
+          </span>
+        </div>
+        <div className="grid gap-3 p-4 sm:grid-cols-[2fr_1fr]">
+          <div className="space-y-2">
+            <p className="text-lg [overflow-wrap:anywhere]" style={{ fontFamily: `"${value("fontEditorial")}", serif` }}>
+              {room.title}
+            </p>
+            <div className="aspect-video rounded-lg" style={{ background: "#000" }} />
+          </div>
+          <div className="space-y-2 rounded-lg p-3 text-sm" style={{ background: value("colorPanel"), color: value("colorTextMuted") }}>
+            <p>Ask a question…</p>
+            <span className="inline-block rounded px-3 py-1.5 text-xs font-semibold" style={{ background: value("colorAccent"), color: value("colorPrimary") }}>
+              Send
+            </span>
+          </div>
+        </div>
+        <div className="px-4 py-3 text-xs" style={{ background: value("colorSurface"), color: value("colorInk") }}>
+          <span style={{ color: value("colorAccentOnLight") }}>Disclosure:</span> {value("disclosure") ? value("disclosure").slice(0, 160) : "None yet."}
+        </div>
+      </section>
+      <p className="text-xs text-muted">The preview shows the saved theme. Rooms open in browsers repaint as soon as you save.</p>
+      {owned ? null : <p className="text-xs text-muted">This theme was made outside PubCommand and may be shared. Saving gives this room its own copy for {ctx.brand.name}.</p>}
+
+      <form action={saveThemeAction} className="max-w-3xl space-y-5 rounded-xl border border-line bg-white p-4 sm:p-5">
+        <input type="hidden" name="roomId" value={room.id} />
+        <fieldset disabled={disabled} className="space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="t-name">Theme name</Label>
+            <Input id="t-name" name="name" required maxLength={120} defaultValue={theme.name} />
+          </div>
+          {groups.map(([title, fields]) => (
+            <div key={title} className="space-y-3 border-t border-line pt-4">
+              <h3 className="text-base font-semibold">{title}</h3>
+              <div className={title === "Colors" ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : "space-y-3"}>
+                {fields.map((field) => (
+                  <div key={field.key} className="space-y-1.5">
+                    <Label htmlFor={`t-${field.key}`}>{field.label}</Label>
+                    {field.kind === "color" ? (
+                      <div className="flex items-center gap-2">
+                        <input id={`t-${field.key}`} name={field.key} type="color" defaultValue={value(field.key) || field.fallback} className="h-11 w-14 shrink-0 cursor-pointer rounded border border-line bg-white" />
+                        <span className="font-mono text-xs text-muted">{value(field.key)}</span>
+                      </div>
+                    ) : field.kind === "text" ? (
+                      <Textarea id={`t-${field.key}`} name={field.key} rows={4} maxLength={5000} defaultValue={value(field.key)} />
+                    ) : (
+                      <Input
+                        id={`t-${field.key}`}
+                        name={field.key}
+                        maxLength={field.kind === "font" ? 60 : 2000}
+                        placeholder={field.kind === "image" ? "https://…" : field.fallback}
+                        defaultValue={value(field.key)}
+                      />
+                    )}
+                    {field.help ? <p className="text-xs text-muted">{field.help}</p> : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </fieldset>
+        {disabled ? (
+          <p className="text-sm text-muted">You can look but not change this theme.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">Save theme</Button>
+            <Button type="submit" name="intent" value="brand" variant="secondary" formNoValidate>
+              Reset to {ctx.brand.name}&apos;s branding
+            </Button>
+          </div>
+        )}
+      </form>
+      <p className="max-w-3xl text-xs text-muted">
+        Reset takes the brand&apos;s colors, fonts, logos and footer text from Settings → Brands → Brand defaults (or the organization&apos;s color), so the room matches the rest of the brand.
+      </p>
+    </div>
+  );
+}

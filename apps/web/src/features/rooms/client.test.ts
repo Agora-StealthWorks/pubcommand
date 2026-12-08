@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from "vitest";
+import { RoomsApiError, errorMessage, roomsClient, roomsConfig } from "./client";
+
+const config = { baseUrl: "http://rooms.test", publicUrl: "https://watch.example.org", token: "t".repeat(32) };
+
+function fakeFetch(status: number, body: unknown) {
+  return vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
+}
+
+describe("rooms config", () => {
+  it("needs an http(s) address and a long token", () => {
+    expect(roomsConfig({})).toBeNull();
+    expect(roomsConfig({ ROOMS_API_URL: "http://localhost:3110/", ROOMS_API_TOKEN: "short" })).toBeNull();
+    expect(roomsConfig({ ROOMS_API_URL: "http://localhost:3110/", ROOMS_API_TOKEN: "x".repeat(20) })).toEqual({ baseUrl: "http://localhost:3110", publicUrl: "http://localhost:3110", token: "x".repeat(20) });
+    expect(roomsConfig({ ROOMS_API_URL: "https://a.test", ROOMS_API_TOKEN: "x".repeat(20), ROOMS_PUBLIC_URL: "https://watch.example.org/" })?.publicUrl).toBe("https://watch.example.org");
+  });
+});
+
+describe("rooms client", () => {
+  it("sends the bearer token, the actor and the brand filter", async () => {
+    const fetch = fakeFetch(200, { rooms: [{ id: "r1", brandRef: "brand 1" }, { id: "r2", brandRef: "other" }] });
+    const rooms = await roomsClient("pubcommand:user-1", config, fetch).listRooms("brand 1");
+    // Another brand's room is dropped even if Webinar Rooms returned it.
+    expect(rooms.map((r) => r.id)).toEqual(["r1"]);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("http://rooms.test/api/admin/rooms?brandRef=brand%201");
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${config.token}`);
+    expect((init.headers as Record<string, string>)["x-actor"]).toBe("pubcommand:user-1");
+  });
+
+  it("posts JSON for live controls", async () => {
+    const fetch = fakeFetch(200, { room: { id: "r1", mode: "LIVE_CHAT" } });
+    await roomsClient("a", config, fetch).setMode("r1", "LIVE_CHAT");
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("http://rooms.test/api/admin/rooms/r1/mode");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ mode: "LIVE_CHAT" });
+  });
+
+  it("never puts an unsafe id into a path", async () => {
+    const fetch = fakeFetch(200, {});
+    await expect(roomsClient("a", config, fetch).getRoom("../streams")).rejects.toBeInstanceOf(RoomsApiError);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("turns API errors into messages people can act on", async () => {
+    await expect(roomsClient("a", config, fakeFetch(409, { error: "already_exists" })).createRoom({})).rejects.toMatchObject({ status: 409, message: "That link name is already used by another room." });
+    await expect(roomsClient("a", config, fakeFetch(409, { error: "stream_in_use" })).deleteStream("s1")).rejects.toMatchObject({ code: "stream_in_use" });
+    const down = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(roomsClient("a", config, down).listStreams("b")).rejects.toMatchObject({ code: "unreachable" });
+  });
+
+  it("joins validation issues", () => {
+    expect(errorMessage(400, { error: "invalid", issues: [{ path: "slug", message: "Lowercase letters" }] }).message).toBe("slug: Lowercase letters");
+    expect(errorMessage(401, { error: "unauthorized" }).message).toMatch(/ROOMS_API_TOKEN/);
+    expect(errorMessage(400, { error: "stream_not_in_brand" }).message).toMatch(/own brand/);
+  });
+});

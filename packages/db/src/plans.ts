@@ -40,7 +40,7 @@ export const DEFAULT_PLANS: readonly PlanSeed[] = [
     brandLimit: 5,
     workspaceLimit: 20,
     monthlyPriceCents: 4900,
-    moduleIds: ["knowledge", "editorial", "performance", "reporting", "promo-studio", "research", "aggregator", "intel", "vidripper", "forms", "charts", "funnels", "miniblog", "websites", "pubsetup", "wiki", "testimonials", "support", "settings"],
+    moduleIds: ["knowledge", "editorial", "performance", "reporting", "promo-studio", "research", "aggregator", "intel", "vidripper", "forms", "charts", "funnels", "miniblog", "websites", "rooms", "pubsetup", "wiki", "testimonials", "support", "settings"],
   },
   {
     key: "enterprise",

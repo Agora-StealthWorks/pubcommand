@@ -21,6 +21,7 @@ Register the manifest in `modules/src/index.ts`. The registry rejects duplicate 
 | `forms` | `/forms` | `forms.read`, `forms.write`, `forms.export` | `forms` |
 | `charts` | `/charts` | `charts.read` | `charts` |
 | `websites` | `/websites` (+ sub-menu) | `websites.read`, `websites.write`, `websites.publish`, `websites.members` | `websites` |
+| `rooms` | `/rooms`, `/rooms/streams`, `/rooms/<id>` (+ `/live`, `/ctas`, `/theme`) | `rooms.read`, `rooms.write`, `rooms.live`, `rooms.manage` (admin) | `rooms` |
 | `aggregator` | `/aggregator` (Content Aggregator: feeds, organization settings) | `aggregator.read`, `aggregator.write` | `aggregator` |
 
 Each manifest also declares `routes`, `events`, `jobs`, and `settingsSchema`. Those arrays are placeholders.
