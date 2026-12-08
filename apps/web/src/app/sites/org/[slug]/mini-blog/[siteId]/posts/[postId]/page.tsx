@@ -46,12 +46,12 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
   const buttons = (
     <div className="flex flex-wrap gap-2">
       {canWrite ? (
-        <Button type="submit" name="intent" value="save" variant="secondary">
+        <Button type="submit" name="intent" value="save" className="min-w-36">
           {state === "draft" ? "Save draft" : "Save changes"}
         </Button>
       ) : null}
       {canPublish && state === "draft" ? (
-        <Button type="submit" name="intent" value="publish">
+        <Button type="submit" name="intent" value="publish" variant="secondary">
           Publish (or schedule)
         </Button>
       ) : null}
@@ -80,6 +80,7 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
       </p>
       <Flash error={query.error} notice={query.notice} />
       <PostEditorForm
+        key={post.updatedAt.toISOString()}
         action={savePost}
         siteId={site.id}
         postId={post.id}

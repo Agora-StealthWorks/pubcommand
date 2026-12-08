@@ -37,8 +37,32 @@ export type TextAdContent = { type: "text"; text: string; link: string | null };
 /** top: headline, then the image, then the text and link/button. side: the image on the right of the text (like a stack item). */
 export const SPACE_LAYOUTS = ["top", "side"] as const;
 export type SpaceLayout = (typeof SPACE_LAYOUTS)[number];
-/** A space ad's or stack's own colors (#rrggbb): background and border of the box behind it, and its link color (headline, "Details here", stack header). null = the page's own look. */
-export type AdBox = { bg: string | null; border: string | null; linkColor: string | null };
+export const AD_ALIGNS = ["left", "center", "right"] as const;
+export type AdAlign = (typeof AD_ALIGNS)[number];
+/** Headline and text font sizes (px) the editor offers; null = the default (19 / 15). */
+export const HEADLINE_SIZES = [16, 19, 23, 28, 34] as const;
+export const TEXT_SIZES = [13, 15, 17, 19] as const;
+export const DEFAULT_HEADLINE_SIZE = 19;
+export const DEFAULT_TEXT_SIZE = 15;
+
+/**
+ * A space ad's or stack's own style. Colors (#rrggbb): background and border of
+ * the box behind it, and its link color (headline, "Details here", stack header).
+ * The headline's (and stack header's) alignment, and the headline and text sizes.
+ * null = the page's own look.
+ */
+export type AdBox = { bg: string | null; border: string | null; linkColor: string | null; align: AdAlign; headlineSize: number | null; textSize: number | null };
+export const DEFAULT_AD_STYLE: AdBox = { bg: null, border: null, linkColor: null, align: "left", headlineSize: null, textSize: null };
+
+/** The style part of a space ad or stack (to carry it over when the type changes). */
+export function adStyle(ad: AdBox): AdBox {
+  return { bg: ad.bg, border: ad.border, linkColor: ad.linkColor, align: ad.align, headlineSize: ad.headlineSize, textSize: ad.textSize };
+}
+
+function size(value: unknown, min: number, max: number): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : null;
+}
 /** button: null = a "Details here" link after the text; text = a button under it. */
 export type SpaceAdContent = { type: "space"; headline: string; imageId: string | null; text: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
 export type StackAdContent = { type: "stack"; header: string; items: SpaceItem[] } & AdBox;
@@ -74,7 +98,14 @@ export function cleanColor(value: unknown): string | null {
 }
 
 function box(ad: Record<string, unknown>): AdBox {
-  return { bg: cleanColor(ad.bg), border: cleanColor(ad.border), linkColor: cleanColor(ad.linkColor) };
+  return {
+    bg: cleanColor(ad.bg),
+    border: cleanColor(ad.border),
+    linkColor: cleanColor(ad.linkColor),
+    align: (AD_ALIGNS as readonly unknown[]).includes(ad.align) ? (ad.align as AdAlign) : "left",
+    headlineSize: size(ad.headlineSize, 12, 48),
+    textSize: size(ad.textSize, 11, 28),
+  };
 }
 
 function imageId(value: unknown): string | null {
@@ -137,8 +168,8 @@ export function customAdSummary(ad: CustomAd): string {
 
 export function emptyCustomAd(type: CustomAdType): CustomAd {
   if (type === "text") return { type: "text", text: "", link: null };
-  if (type === "space") return { type: "space", headline: "", imageId: null, text: "", link: null, button: null, layout: "top", bg: null, border: null, linkColor: null };
-  return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], bg: null, border: null, linkColor: null };
+  if (type === "space") return { type: "space", headline: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
+  return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], ...DEFAULT_AD_STYLE };
 }
 
 /** Stored JSON → the clean ad library (unknown shapes dropped, ids unique, capped). */

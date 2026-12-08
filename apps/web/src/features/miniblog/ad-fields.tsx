@@ -11,6 +11,14 @@ import {
   emptyCustomAd,
   hasContent,
   parseCustomAd,
+  DEFAULT_AD_STYLE,
+  DEFAULT_HEADLINE_SIZE,
+  DEFAULT_TEXT_SIZE,
+  HEADLINE_SIZES,
+  TEXT_SIZES,
+  adStyle,
+  type AdAlign,
+  type AdBox,
   type AdSlot,
   type BottomPosition,
   type CustomAd,
@@ -135,15 +143,54 @@ function OptionalColor({ label, value, fallback, onChange, disabled }: { label: 
   );
 }
 
-/** A space ad's or stack's own colors: link color, and the background and border of the box behind it. */
-function BoxFields<T extends { bg: string | null; border: string | null; linkColor: string | null }>({ ad, onChange, disabled }: { ad: T; onChange: (ad: T) => void; disabled?: boolean }) {
+const SIZE_NAMES = ["Small", "Normal", "Large", "Extra large", "Huge"];
+
+/** A space ad's or stack's own style: headline alignment and sizes, link color, and the box behind it. Folded unless something is set. */
+function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix }: { ad: T; onChange: (ad: T) => void; disabled?: boolean; idPrefix: string }) {
+  const sizeSelect = (id: string, label: string, value: number | null, sizes: readonly number[], fallback: number, set: (value: number | null) => void) => {
+    const normalAt = sizes.indexOf(fallback);
+    return (
+      <label htmlFor={id} className="inline-flex items-center gap-2 text-sm">
+        <span className="text-xs font-semibold text-muted">{label}</span>
+        <select id={id} value={value === null || value === fallback ? "" : value} onChange={(event) => set(event.target.value ? Number(event.target.value) : null)} disabled={disabled} className="pc-control text-sm">
+          {sizes.map((n, i) => (
+            <option key={n} value={n === fallback ? "" : n} title={`${n}px`}>
+              {SIZE_NAMES[i - normalAt + 1] ?? (i < normalAt ? "Small" : "Huge")}
+            </option>
+          ))}
+          {value !== null && !sizes.includes(value) ? <option value={value}>Custom ({value}px)</option> : null}
+        </select>
+      </label>
+    );
+  };
+  const styled = ad.align !== "left" || ad.headlineSize !== null || ad.textSize !== null || ad.linkColor !== null || ad.bg !== null || ad.border !== null;
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <span className="text-xs font-semibold text-muted">Colors</span>
-      <OptionalColor label="Link color" value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
-      <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
-      <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
-    </div>
+    <details open={styled} className="rounded-md border border-line px-3 py-2">
+      <summary className="cursor-pointer text-sm font-semibold">Style (alignment, sizes, colors)</summary>
+      <div className="mt-3 space-y-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Choice<AdAlign>
+            label="Align headline"
+            value={ad.align}
+            onChange={(align) => onChange({ ...ad, align })}
+            disabled={disabled}
+            options={[
+              { value: "left", label: "Left" },
+              { value: "center", label: "Center" },
+              { value: "right", label: "Right" },
+            ]}
+          />
+          {sizeSelect(`${idPrefix}-hs`, "Headline size", ad.headlineSize, HEADLINE_SIZES, DEFAULT_HEADLINE_SIZE, (headlineSize) => onChange({ ...ad, headlineSize }))}
+          {sizeSelect(`${idPrefix}-ts`, "Text size", ad.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE, (textSize) => onChange({ ...ad, textSize }))}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span className="text-xs font-semibold text-muted">Colors</span>
+          <OptionalColor label="Link color" value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
+          <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
+          <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -156,10 +203,10 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
     if (type === "text") onChange({ type: "text", text: ad.type === "text" ? ad.text : (first?.headline ?? ""), link: ad.type === "text" ? ad.link : (first?.link ?? null) });
     else if (type === "space") {
       const empty = emptyCustomAd("space") as Extract<CustomAd, { type: "space" }>;
-      const colors = ad.type === "stack" ? { bg: ad.bg, border: ad.border, linkColor: ad.linkColor } : {};
+      const colors = ad.type === "stack" ? adStyle(ad) : {};
       onChange(first ? { ...empty, ...first, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
     } else {
-      const colors = ad.type === "space" ? { bg: ad.bg, border: ad.border, linkColor: ad.linkColor } : { bg: null, border: null, linkColor: null };
+      const colors = ad.type === "space" ? adStyle(ad) : DEFAULT_AD_STYLE;
       const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
       onChange({ type: "stack", header: "Further reading", items: [item], ...colors });
     }
@@ -219,7 +266,7 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
               <Input id={`${idPrefix}-btn`} value={ad.button} onChange={(event) => onChange({ ...ad, button: event.target.value })} maxLength={60} disabled={disabled} placeholder="Watch the briefing" />
             </Field>
           ) : null}
-          <BoxFields ad={ad} onChange={onChange} disabled={disabled} />
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} idPrefix={idPrefix} />
         </>
       ) : null}
       {ad.type === "stack" ? (
@@ -247,7 +294,7 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
           ) : (
             <p className="text-xs text-muted">A stack holds up to {MAX_STACK_ITEMS} ads.</p>
           )}
-          <BoxFields ad={ad} onChange={onChange} disabled={disabled} />
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} idPrefix={idPrefix} />
         </>
       ) : null}
     </div>

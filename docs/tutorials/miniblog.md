@@ -27,12 +27,14 @@ summary: "Run a small public blog for a short letter you publish often: the late
 
 ## Set the look
 
-Pick a theme in its **Settings → Look** and set your colours. Mini-Blogs follow your brand's logo and colours.
+Pick a theme in its **Settings → Look** and set your colours: **Header color**, **Link color**, **Button color**, **Border color** and **Page background**. Mini-Blogs follow your brand's logo and colours.
+
+- **Border color** is the outline of the content box, the **Action to take** box, the archive list, the sign-up box and space ads. Leave it alone to keep the theme's borders; it no longer has to match the link color.
 
 ## Publish posts and go live
 
-1. Write your first post and publish it.
-   *You'll see:* the post on the Calendar as an issue on its publish date.
+1. Write your first post. The **Save** bar stays at the bottom of the screen while you write: it says **Unsaved changes** until you click **Save draft** (or **Save changes**). Click **Publish (or schedule)** when it's ready.
+   *You'll see:* the post on the Calendar as an issue on its publish date. If you close or reload the page with unsaved changes, the browser asks first.
 2. When you're ready for readers, **go live**.
 
 ## Add ads to a post
@@ -47,7 +49,7 @@ Every post has three ad spots: the **Top ad** (above the post), the **Content ad
      - **Space ad**: a **Headline**, an image (click **Upload image**), some **Short text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, or **Image on the right**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text).
      - **Space ad stack**: a **Header** like “Further reading”, then up to 4 small space ads. Click **+ Add another ad to the stack** for each one.
 
-     For a space ad or a stack, use **Colors**: tick **Link color** to give its links their own color, and **Background** or **Border** to put a colored box behind it. Each one has its own color.
+     For a space ad or a stack, open **Style** to set **Align headline** (**Left**, **Center** or **Right**), the **Headline size** and the **Text size** (Small to Huge). Under **Colors**: tick **Link color** to give its links their own color, and **Background** or **Border** to put a colored box behind it. Each one has its own color.
    - **From ad library**: pick a saved ad.
    - **Ad zone**: pick a zone from the list.
 3. Do the same for **Content ad**. Then click **+ Content ad** in the body's toolbar where it should show.

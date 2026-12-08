@@ -38,6 +38,9 @@ model TextSite {
   pageBg           String?      @map("page_bg")
   /// Button color (action button, subscribe buttons); null = the link color (accentColor).
   buttonColor      String?      @map("button_color")
+  /// Border color (content box outline, "Action to take" box); null = the theme's lines,
+  /// and the link color on the boxed action box.
+  borderColor      String?      @map("border_color")
   /// On: header color, accent color, logo and logo height follow the brand's branding
   /// (Settings → Brands) and are re-copied whenever it is saved (syncBrandLook).
   followBrand      Boolean      @default(false) @map("follow_brand")

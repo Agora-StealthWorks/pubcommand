@@ -55,7 +55,7 @@ export function LookEditor({
   followBrand,
   disabled,
 }: {
-  initial: { theme: string; headerBg: string; accentColor: string; logoHeight: number; pageBg: string | null; buttonColor: string | null };
+  initial: { theme: string; headerBg: string; accentColor: string; logoHeight: number; pageBg: string | null; buttonColor: string | null; borderColor: string | null };
   logoSrc: string | null;
   siteName: string;
   companyName: string;
@@ -70,9 +70,10 @@ export function LookEditor({
   // null = the theme's page color / the link color.
   const [pageBg, setPageBg] = useState<string | null>(initial.pageBg);
   const [buttonColor, setButtonColor] = useState<string | null>(initial.buttonColor);
+  const [borderColor, setBorderColor] = useState<string | null>(initial.borderColor);
   // Remount the color fields when a theme or a reset changes them.
   const [colorKey, setColorKey] = useState(0);
-  const look = lookFrom({ theme, headerBg, accentColor, logoHeight, pageBg, buttonColor });
+  const look = lookFrom({ theme, headerBg, accentColor, logoHeight, pageBg, buttonColor, borderColor });
   const post = sample ?? SAMPLE;
 
   const pick = (id: ThemeId) => {
@@ -84,6 +85,7 @@ export function LookEditor({
     }
     setPageBg(null);
     setButtonColor(null);
+    setBorderColor(null);
     setColorKey((key) => key + 1);
   };
   const reset = (set: (value: null) => void) => {
@@ -124,6 +126,7 @@ export function LookEditor({
 
       <input type="hidden" name="pageBg" value={pageBg ?? ""} />
       <input type="hidden" name="buttonColor" value={buttonColor ?? ""} />
+      <input type="hidden" name="borderColor" value={borderColor ?? ""} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className={`min-w-0 ${followBrand ? "opacity-60" : ""}`}>
           <label htmlFor="headerBg" className="text-sm font-semibold">
@@ -159,6 +162,23 @@ export function LookEditor({
           </p>
         </div>
         <div className="min-w-0">
+          <label htmlFor="borderColorPick" className="text-sm font-semibold">
+            Border color
+          </label>
+          <div className="mt-1">
+            <HexColorInput key={`d-${colorKey}-${borderColor ? "own" : theme}`} id="borderColorPick" name="borderColorPick" defaultValue={look.ownBorder ?? (/^#[0-9a-f]{6}$/i.test(look.theme.cardBorder) ? look.theme.cardBorder : look.borderColor)} label="Border color" onChange={setBorderColor} />
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {borderColor ? (
+              <button type="button" className="font-semibold text-accent" disabled={disabled} onClick={() => reset(setBorderColor)}>
+                Use the theme's borders
+              </button>
+            ) : (
+              "Outline of the content box and the “Action to take” box."
+            )}
+          </p>
+        </div>
+        <div className="min-w-0">
           <label htmlFor="pageBgPick" className="text-sm font-semibold">
             Page background
           </label>
@@ -182,7 +202,7 @@ export function LookEditor({
           <input id="logoHeight" name="logoHeight" type="range" min={16} max={120} value={logoHeight} disabled={disabled} onChange={(event) => setLogoHeight(Number(event.target.value))} className="mt-3 w-full accent-accent" />
         </div>
       </div>
-      {followBrand ? <p className="text-xs text-muted">“Use the brand look” is on, so the header and link colors and the logo come from the brand when you save. Logo size, button color and page background stay yours. Turn it off to use your own header and link colors.</p> : null}
+      {followBrand ? <p className="text-xs text-muted">“Use the brand look” is on, so the header and link colors and the logo come from the brand when you save. Logo size, button, border and page colors stay yours. Turn it off to use your own header and link colors.</p> : null}
 
       <div>
         <p className="text-sm font-semibold">Live preview</p>
