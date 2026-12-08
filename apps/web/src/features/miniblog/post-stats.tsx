@@ -4,6 +4,8 @@ import Link from "next/link";
 import { formatDuration, isAdZoneUrl, type TrafficTable } from "../../../../../modules/miniblog/engagement";
 import { LINK_KIND_LABEL, byKind, formatPct, type PostStats } from "../../../../../modules/miniblog/stats";
 import { Section } from "./fields";
+import { resetPostStats } from "./actions";
+import { CloseDetailsButton } from "./close-details";
 
 const num = (value: number) => value.toLocaleString("en-US");
 
@@ -95,10 +97,55 @@ function TrafficCard({ table }: { table: TrafficTable }) {
  * read-to-end, what was clicked (links, button, custom ads, ad zones) and where
  * readers came from (each tracked URL parameter, referrer, device).
  */
-export function PostStatsPanel({ stats, traffic, trackedParams, canSeeFunnelsSettings }: { stats: PostStats; traffic: TrafficTable[]; trackedParams: string[]; canSeeFunnelsSettings: boolean }) {
+/** Reset stats on one post: counts start again from now (undoable; nothing is deleted). */
+export type StatsReset = { siteId: string; postId: string; resetLabel: string | null; canWrite: boolean };
+
+function ResetStats({ reset }: { reset: StatsReset }) {
+  const hidden = (
+    <>
+      <input type="hidden" name="siteId" value={reset.siteId} />
+      <input type="hidden" name="postId" value={reset.postId} />
+    </>
+  );
+  const button = "inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+      <span className="text-muted">{reset.resetLabel ? <>Counting from {reset.resetLabel}, when the stats were reset.</> : "Counting every view and click since the post went out."}</span>
+      {reset.canWrite ? (
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          {reset.resetLabel ? (
+            <form action={resetPostStats}>
+              {hidden}
+              <input type="hidden" name="undo" value="1" />
+              <button type="submit" className={button}>
+                Undo reset
+              </button>
+            </form>
+          ) : null}
+          <details className="relative">
+            <summary className={`${button} cursor-pointer list-none`}>Reset stats</summary>
+            <form action={resetPostStats} className="absolute right-0 z-10 mt-1 w-72 space-y-2 rounded-md border border-line bg-white p-3 text-xs shadow-lg">
+              {hidden}
+              <p>Start this post's views, clicks and time on page at zero from now? Use it after testing your own links. Nothing is deleted: “Undo reset” brings the earlier numbers back.</p>
+              <span className="flex flex-wrap items-center gap-2">
+                <button type="submit" className="inline-flex min-h-9 items-center rounded-md bg-[#b42318] px-3 text-sm font-semibold text-white hover:bg-[#912018]">
+                  Yes, reset stats
+                </button>
+                <CloseDetailsButton className={button}>Cancel</CloseDetailsButton>
+              </span>
+            </form>
+          </details>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function PostStatsPanel({ stats, traffic, trackedParams, canSeeFunnelsSettings, reset }: { stats: PostStats; traffic: TrafficTable[]; trackedParams: string[]; canSeeFunnelsSettings: boolean; reset?: StatsReset }) {
   const kinds = byKind(stats.links);
   return (
     <Section title="Stats" description="Unique = different readers. Bots and link scanners are left out; your own previews never count.">
+      {reset ? <ResetStats reset={reset} /> : null}
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Views" value={num(stats.views)} />
         <Tile label="Unique views" value={num(stats.uniqueViews)} />

@@ -121,6 +121,9 @@ model TextPost {
   buttonUrl       String?    @map("button_url")
   /// The Marketing Calendar issue this post created (idempotent re-saves).
   calendarIssueId String?    @map("calendar_issue_id") @db.Uuid
+  /// Reset stats: views and clicks before this moment are left out of the post's stats
+  /// (they are kept, so the reset can be undone). Null = all time.
+  statsResetAt    DateTime?  @map("stats_reset_at")
   createdById     String?    @map("created_by_id") @db.Uuid
   createdAt       DateTime   @default(now()) @map("created_at")
   updatedAt       DateTime   @updatedAt @map("updated_at")

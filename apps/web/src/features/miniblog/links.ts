@@ -56,27 +56,6 @@ export async function trackedHrefs(organizationId: string, postIds: string[], ba
   return byPost;
 }
 
-/** Clicks per link of one post, people and flagged separately (admin). */
-export async function postLinkStats(organizationId: string, postId: string) {
-  const db = tenantDb(organizationId);
-  const [links, clicks] = await Promise.all([
-    db.textLink.findMany({ where: { postId }, orderBy: { createdAt: "asc" }, select: { id: true, url: true, label: true } }),
-    db.textLinkClick.findMany({ where: { postId }, select: { linkId: true, botReason: true }, take: 200_000 }),
-  ]);
-  const people = new Map<string, number>();
-  const flagged = new Map<string, number>();
-  for (const click of clicks) (click.botReason ? flagged : people).set(click.linkId, ((click.botReason ? flagged : people).get(click.linkId) ?? 0) + 1);
-  return links.map((link) => ({ ...link, clicks: people.get(link.id) ?? 0, flagged: flagged.get(link.id) ?? 0 }));
-}
-
-/** People-only click totals per post, for the posts table. */
-export async function clickTotals(organizationId: string, siteId: string): Promise<Map<string, number>> {
-  const rows = await tenantDb(organizationId).textLinkClick.findMany({ where: { siteId, botReason: null }, select: { postId: true }, take: 500_000 });
-  const totals = new Map<string, number>();
-  for (const row of rows) totals.set(row.postId, (totals.get(row.postId) ?? 0) + 1);
-  return totals;
-}
-
 function notFound() {
   return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 }

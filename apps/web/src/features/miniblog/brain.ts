@@ -24,7 +24,7 @@ export async function teachPost(input: { organizationId: string; postId: string;
     if (!site || !site.brainSyncEnabled) return;
     const [optins, views, timeZone] = await Promise.all([
       db.textOptin.count({ where: { siteId: site.id } }),
-      db.textView.count({ where: { postId: post.id } }),
+      db.textView.count({ where: { postId: post.id, ...(post.statsResetAt ? { createdAt: { gte: post.statsResetAt } } : {}) } }),
       orgTimezone(input.organizationId),
     ]);
     const note = postBrainNote({

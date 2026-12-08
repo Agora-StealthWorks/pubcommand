@@ -88,6 +88,16 @@ Open the post and scroll to **Stats**. You'll see:
 
 **Tip:** add tracking codes to the links you send out, for example `?utm_source=email&utm_campaign=monday`. The list of tracking codes is shared with Funnels (**Funnels → Settings**).
 
+### Reset a post's stats
+
+Clicked your own links while testing? Start the numbers again from zero:
+
+1. Open the post and scroll to **Stats**.
+2. Click **Reset stats**, then **Yes, reset stats**.
+3. The panel now says **Counting from** the date and time of the reset. Views, clicks, time on page and the traffic tables only count from then.
+
+Nothing is deleted. Click **Undo reset** to bring the earlier numbers back. Only the post you reset changes; the Mini-Blog's totals, the Ads tab, the Calendar and the Brain all follow it.
+
 ## Good to know
 
 - Email sign-ups can be exported as a CSV.
