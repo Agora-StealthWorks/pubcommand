@@ -291,7 +291,11 @@ function SpaceBody({ item, links, button, layout = "side" }: { item: SpaceItem; 
 export function CustomAdView({ ad, links }: { ad: CustomAd; links: AdLinks }) {
   if (ad.type === "text") return <TextAd text={ad.text} href={ad.link ? links.href(ad.link) : null} />;
   const boxed = ad.bg || ad.border;
-  const style = boxed ? { background: ad.bg ?? "transparent", border: ad.border ? `2px solid ${ad.border}` : "0", padding: "16px 18px" } : undefined;
+  // Colors are validated #rrggbb. The link color replaces the page's link color inside this ad only.
+  const style: CSSProperties | undefined =
+    boxed || ad.linkColor
+      ? { ...(boxed ? { background: ad.bg ?? "transparent", border: ad.border ? `2px solid ${ad.border}` : "0", padding: "16px 18px" } : {}), ...(ad.linkColor ? ({ "--mb-accent": ad.linkColor } as CSSProperties) : {}) }
+      : undefined;
   if (ad.type === "space") {
     return (
       <aside className="mb-spacead" data-ad="space" style={style}>
