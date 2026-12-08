@@ -1,2 +1,2 @@
-// /t/<site>/px: same handler as /b/<site>/px.
-export { GET } from "../../../b/[siteSlug]/px/route";
+// /t/<site>/px: same handlers as /b/<site>/px.
+export { GET, POST } from "../../../b/[siteSlug]/px/route";

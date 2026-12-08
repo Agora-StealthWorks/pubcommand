@@ -316,7 +316,7 @@ export async function saveAdCodes(formData: FormData) {
     const rawNetwork = text(formData, "network", 20);
     const network: AdNetwork = AD_NETWORKS.some((item) => item.id === rawNetwork) ? (rawNetwork as AdNetwork) : "custom";
     const code = String(formData.get("code") ?? "").trim().slice(0, MAX_AD_CODE_LENGTH);
-    if (!name || !code) redirect(withMessage(back, "error", "Give the ad a name and paste its code."));
+    if (!name || !code) redirect(withMessage(back, "error", "Give the ad zone a name and paste its code."));
     const existing = current.find((item) => item.id === id);
     next = existing ? current.map((item) => (item.id === id ? { ...item, name, network, code } : item)) : [...current, { id: newAdCodeId(name, current), name, network, code }];
     next = parseAdCodes(next);
@@ -330,7 +330,7 @@ export async function saveAdCodes(formData: FormData) {
     await db.textPost.updateMany({ where: { siteId: site.id, contentAd: { in: removed } }, data: { contentAd: "none" } });
   }
   await audit(ctx, "miniblog.ads.updated", "text_site", site.id, { codes: next.map((code) => ({ id: code.id, name: code.name, network: code.network, length: code.code.length })) });
-  redirect(withMessage(back, "notice", intent.startsWith("delete:") ? "Ad code removed." : "Ad code saved."));
+  redirect(withMessage(back, "notice", intent.startsWith("delete:") ? "Ad zone removed." : "Ad zone saved."));
 }
 
 /** Mini-Blog → App settings: the mediums a Mini-Blog can be (Email, SMS, Push Notification by default). Admins only. */

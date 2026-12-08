@@ -27,7 +27,7 @@ export default async function MiniBlogsPage({ params, searchParams }: { params: 
     <div>
       <PageHeader
         title="Mini-Blogs"
-        description={`Small public blogs (T-Letters) for ${ctx.brand.name}: the latest post, an archive, and a subscribe page for its medium (Email, SMS, Push Notification…).`}
+        description={`Small public blogs (T-Letters) for ${ctx.brand.name}: the latest post, an archive and an email sign-up page for Email Mini-Blogs. Pick any medium: email, text, push, social or your own.`}
         actions={
           canManage ? (
             <Link href="/mini-blog/settings" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
@@ -48,7 +48,7 @@ export default async function MiniBlogsPage({ params, searchParams }: { params: 
               </div>
               <div className="min-w-0">
                 <Label htmlFor="site-medium">Medium</Label>
-                <select id="site-medium" name="medium" defaultValue={mediums.includes("SMS") ? "SMS" : mediums[0]} className="pc-control mt-1 w-full text-sm" required>
+                <select id="site-medium" name="medium" defaultValue={mediums[0]} className="pc-control mt-1 w-full text-sm" required>
                   {mediums.map((medium) => (
                     <option key={medium} value={medium}>
                       {medium}
@@ -68,7 +68,7 @@ export default async function MiniBlogsPage({ params, searchParams }: { params: 
                 </select>
               </div>
               <Button type="submit">Create Mini-Blog</Button>
-              <p className="text-xs text-muted sm:col-span-4">Only Email Mini-Blogs get a sign-up form (email address); SMS and other mediums have none. Each new post goes on the Calendar on its publish date.</p>
+              <p className="text-xs text-muted sm:col-span-4">Only Email Mini-Blogs get a sign-up form (email address); other mediums share posts by link. Each new post goes on the Calendar on its publish date.</p>
             </form>
           </details>
         ) : null}

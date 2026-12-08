@@ -1,13 +1,14 @@
 "use client";
 
 import { Input, Textarea } from "@pubcommand/ui";
-import { useRef, useState } from "react";
-import { CONTENT_AD_SHORTCODE, adChoiceOptions, hasContentAd, parseAdChoice, splitAtContentAd, stripContentAd, type AdCode } from "../../../../../modules/miniblog/ads";
-import { AdPlaceholder, BlogHeader, LookRoot, PostArticle, TextAd, type Look } from "./article";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CONTENT_AD_SHORTCODE, hasContentAd, networkLabel, parseAdChoice, splitAtContentAd, stripContentAd, type AdCode } from "../../../../../modules/miniblog/ads";
+import { AdPreviewFrame } from "./ad-preview";
+import { BlogHeader, LookRoot, PostArticle, TextAd, type Look } from "./article";
 import { Field, Section } from "./fields";
 import { MiniBlogRichText } from "./rich-text";
 
-type AdSummary = Pick<AdCode, "id" | "name" | "network">;
+type AdSummary = Pick<AdCode, "id" | "name" | "network" | "code">;
 
 export type PostEditorValues = {
   title: string;
@@ -47,33 +48,99 @@ function ZonePreview({ choice, text, link, codes }: { choice: string; text: stri
   if (parsed.kind === "text") return text.trim() ? <TextAd text={text.trim()} href={link.trim() ? "#" : null} /> : null;
   if (parsed.kind === "code") {
     const code = codes.find((item) => item.id === parsed.id);
-    return code ? <AdPlaceholder label={`${code.name} (runs on the public page only)`} /> : null;
+    return code ? <AdPreviewFrame code={code.code} title={`Ad zone ${code.name}`} /> : null;
   }
   return null;
 }
 
-function AdZoneFields({ prefix, label, value, current, codes, hint, disabled }: { prefix: "topAd" | "contentAd"; label: string; value: { choice: string; text: string; link: string }; current: string; codes: readonly AdSummary[]; hint: string; disabled?: boolean }) {
-  const kind = parseAdChoice(current).kind;
+/**
+ * One ad slot of a post: no ad, a custom ad written on this post (text and an
+ * optional tracked link, the T-Letter top ad), or one of the Mini-Blog's saved
+ * ad zones (Kevel, Taboola, AdSense… code from the Ads tab). The choice is
+ * submitted as `<prefix>` = none | text | code:<zone id>.
+ */
+function AdZoneFields({
+  prefix,
+  label,
+  value,
+  codes,
+  hint,
+  adsTabHref,
+  onChoice,
+  disabled,
+}: {
+  prefix: "topAd" | "contentAd";
+  label: string;
+  value: { choice: string; text: string; link: string };
+  codes: readonly AdSummary[];
+  hint: string;
+  adsTabHref: string;
+  /** Called with the submitted value (none | text | code:<id>) whenever it changes, for the live preview. */
+  onChoice: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const initial = parseAdChoice(value.choice);
+  const [mode, setMode] = useState<"none" | "text" | "code">(initial.kind);
+  const removedZone = initial.kind === "code" && !codes.some((code) => code.id === initial.id);
+  const [zone, setZone] = useState(initial.kind === "code" && !removedZone ? initial.id : (codes[0]?.id ?? ""));
+  const submitted = mode === "code" ? (zone ? `code:${zone}` : "none") : mode;
+  useEffect(() => onChoice(submitted), [submitted, onChoice]);
+  // Shown until the writer picks something else (the select already offers a zone that exists).
+  const [missing, setMissing] = useState(removedZone);
+  const options: { value: "none" | "text" | "code"; label: string; detail: string }[] = [
+    { value: "none", label: "No ad", detail: "Nothing shows here." },
+    { value: "text", label: "Custom ad for this post", detail: "Your own text and link, set right here." },
+    { value: "code", label: "Saved ad zone", detail: "Kevel, Taboola, AdSense… saved on the Ads tab." },
+  ];
   return (
-    <div className="space-y-3">
-      <Field label={label} htmlFor={prefix} hint={hint}>
-        <select id={prefix} name={prefix} defaultValue={value.choice} disabled={disabled} className="pc-control w-full text-sm">
-          {adChoiceOptions(codes as AdCode[]).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <div className={`grid gap-3 sm:grid-cols-2 ${kind === "text" ? "" : "hidden"}`}>
-        <Field label="Ad text" htmlFor={`${prefix}Text`} hint="Two short lines work best.">
+    <fieldset className="space-y-3 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-semibold">{label}</legend>
+      <p className="text-xs text-muted">{hint}</p>
+      <input type="hidden" name={prefix} value={submitted} />
+      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={label}>
+        {options.map((option) => (
+          <label key={option.value} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${mode === option.value ? "border-accent bg-accent/5" : "border-line bg-white"}`}>
+            <input type="radio" name={`${prefix}Mode`} value={option.value} checked={mode === option.value} onChange={() => {
+                setMode(option.value);
+                setMissing(false);
+              }} disabled={disabled} className="mt-1" />
+            <span>
+              <span className="block font-semibold">{option.label}</span>
+              <span className="hidden text-xs text-muted sm:block">{option.detail}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className={`grid gap-3 sm:grid-cols-2 ${mode === "text" ? "" : "hidden"}`}>
+        <Field label="Ad text" htmlFor={`${prefix}Text`} hint="Two short lines work best. Shown in the light-grey ad box.">
           <Textarea id={`${prefix}Text`} name={`${prefix}Text`} defaultValue={value.text} className="min-h-16" maxLength={400} />
         </Field>
-        <Field label="Ad link (optional)" htmlFor={`${prefix}Link`} hint="Clicks are counted as ad clicks.">
+        <Field label="Ad link (optional)" htmlFor={`${prefix}Link`} hint="Clicks are counted as ad clicks in this post's stats.">
           <Input id={`${prefix}Link`} name={`${prefix}Link`} type="url" defaultValue={value.link} placeholder="https://" />
         </Field>
       </div>
-    </div>
+      {mode === "code" ? (
+        codes.length ? (
+          <Field label="Ad zone" htmlFor={`${prefix}Zone`} hint="Clicks inside the zone are counted in this post's stats.">
+            <select id={`${prefix}Zone`} value={zone} onChange={(event) => {
+                setZone(event.target.value);
+                setMissing(false);
+              }} disabled={disabled} className="pc-control w-full text-sm">
+              {codes.map((code) => (
+                <option key={code.id} value={code.id}>
+                  {code.name} · {networkLabel(code.network)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <p className="text-xs text-muted">
+            No ad zones saved yet. An admin adds them on the <a href={adsTabHref} className="font-semibold text-accent underline">Ads tab</a> (paste the code from Kevel, Taboola, AdSense…).
+          </p>
+        )
+      ) : null}
+      {missing ? <p className="text-xs font-semibold text-[#b54708]">The ad zone this post used was removed. Pick a zone and save, or choose another option.</p> : null}
+    </fieldset>
   );
 }
 
@@ -128,6 +195,9 @@ export function PostEditorForm({
     });
   };
 
+  const setTopAd = useCallback((topAd: string) => setValues((prev) => (prev.topAd === topAd ? prev : { ...prev, topAd })), []);
+  const setContentAd = useCallback((contentAd: string) => setValues((prev) => (prev.contentAd === contentAd ? prev : { ...prev, contentAd })), []);
+
   const body = previewSafe(values.bodyHtml);
   const contentChoice = parseAdChoice(values.contentAd).kind !== "none";
   const { before, after } = contentChoice ? splitAtContentAd(body) : { before: stripContentAd(body), after: null };
@@ -170,7 +240,7 @@ export function PostEditorForm({
               htmlFor="bodyHtml"
               hint={
                 <>
-                  Links are tracked: each one counts clicks for this post. Use <strong>Content ad</strong> in the toolbar to place the {CONTENT_AD_SHORTCODE} zone.
+                  Every link counts clicks for this post.
                 </>
               }
             >
@@ -186,9 +256,27 @@ export function PostEditorForm({
             </Field>
           </Section>
 
-          <Section title="Ads" description="The top ad shows above the post. The content ad fills the [content ad] spot in the body. Ad network codes are set in this Mini-Blog's Ads tab.">
-            <AdZoneFields prefix="topAd" label="Top ad" value={{ choice: initial.topAd, text: initial.topAdText, link: initial.topAdLink }} current={values.topAd} codes={adCodes} hint="Text ad = the light-grey T-Letter box." disabled={!canWrite} />
-            <AdZoneFields prefix="contentAd" label="Content ad" value={{ choice: initial.contentAd, text: initial.contentAdText, link: initial.contentAdLink }} current={values.contentAd} codes={adCodes} hint={`Fills ${CONTENT_AD_SHORTCODE} in the body.`} disabled={!canWrite} />
+          <Section title="Ads" description="Two ad slots per post.">
+            <AdZoneFields
+              prefix="topAd"
+              label="Top ad"
+              value={{ choice: initial.topAd, text: initial.topAdText, link: initial.topAdLink }}
+              onChoice={setTopAd}
+              codes={adCodes}
+              hint="Shows above the post."
+              adsTabHref={`/mini-blog/${siteId}?tab=ads`}
+              disabled={!canWrite}
+            />
+            <AdZoneFields
+              prefix="contentAd"
+              label="Content ad"
+              value={{ choice: initial.contentAd, text: initial.contentAdText, link: initial.contentAdLink }}
+              onChoice={setContentAd}
+              codes={adCodes}
+              hint="Shows inside the post where you click “+ Content ad” in the body's toolbar."
+              adsTabHref={`/mini-blog/${siteId}?tab=ads`}
+              disabled={!canWrite}
+            />
             {shortcodeMissing ? <p className="text-xs font-semibold text-[#b54708]">A content ad is picked but the body has no {CONTENT_AD_SHORTCODE}. Click “+ Content ad” in the toolbar where it should go.</p> : null}
             {shortcodeUnused ? <p className="text-xs text-muted">The body has {CONTENT_AD_SHORTCODE} but no content ad is picked, so nothing shows there.</p> : null}
           </Section>
@@ -236,7 +324,7 @@ export function PostEditorForm({
             </div>
           </LookRoot>
         </div>
-        <p className="mt-2 text-xs text-muted">Links do not count clicks here. Ad network codes show as a placeholder; they run on the public page.</p>
+        <p className="mt-2 text-xs text-muted">Links do not count clicks here. Ad zones run in a safe preview frame; some networks only fill ads on the live page.</p>
       </aside>
     </div>
   );

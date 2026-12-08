@@ -2,9 +2,9 @@
 
 Route `/mini-blog`. Formerly "text-letter sites" inside Funnels; now its own app.
 
-A Mini-Blog (a "T-Letter") is a small public site per brand: the latest post, an archive, one page per post, and (for Email Mini-Blogs only) an email sign-up page. It carries everything the OxfordHub T-Letter site (`stephenpriorhub/mta-sms`) had, plus themes, mediums and ad zones. **Nothing is sent** (no email provider yet); email opt-ins are exported as CSV.
+A Mini-Blog (a "T-Letter") is a small public site per brand: the latest post, an archive, one page per post, and (for Email Mini-Blogs only) an email sign-up page. It carries everything the OxfordHub T-Letter site (`stephenpriorhub/mta-sms`) had, plus themes, mediums, ad zones and a fuller stat engine. **Nothing is sent** (no email provider yet); email opt-ins are exported as CSV.
 
-**There is no SMS sign-up in Mini-Blog.** No Mini-Blog, whatever its medium, collects phone numbers or SMS consent: an SMS (or Push, or custom) Mini-Blog has no sign-up form, no subscribe button, and its `/subscribe` page and submit route return 404. SMS opt-ins collected before this rule stay listed (masked) on the Subscribers tab and in the CSV export; none are added. (Funnels has its own SMS forms; that is a separate app.)
+A Mini-Blog can be for **any medium** (email, push, social, text…): the screens no longer assume one. Only Email Mini-Blogs have a sign-up form; every other medium has none (readers get posts by link) and its `/subscribe` page and submit route return 404. No Mini-Blog collects phone numbers; phone opt-ins collected long ago stay listed (masked) on the Subscribers tab and in the CSV export. A new Mini-Blog's medium starts as the first one on the organization's list (the database default is Email).
 
 Permissions: `miniblog.read` (see everything), `miniblog.write` (create sites, write posts), `miniblog.publish` (publish/unpublish posts), `miniblog.manage` (go live, delete/restore a site, ad codes, app settings, export opt-ins). Entitlement `miniblog`.
 
@@ -20,17 +20,30 @@ T-Letter (new Mini-Blogs), Classic (every Mini-Blog made before themes), Newspri
 
 Title, link name, publish time, internal category (the Mini-Blog's list, filterable) and tickers (copied to the Calendar issue), body, top ad and content ad, "Action to take" with a secondary line and button. The editor (`features/miniblog/post-editor.tsx`) shows a live preview beside the form. Deleted posts go to the Recycle bin tab; deleted Mini-Blogs to the Recycle bin on the list page.
 
-## Ad zones (`ads.ts`)
+## Ads (`ads.ts`, `features/miniblog/ad-preview.tsx`)
 
-Ads tab (`miniblog.manage`): ad network codes per Mini-Blog (`text_sites.ad_codes`: AdSense, Taboola, Kevel, custom HTML). Each post picks what fills its **top ad** (above the card) and its **content ad** (where the writer put `[content ad]`, inserted with the editor's "+ Content ad" button): no ad, a text ad (text + tracked link, the T-Letter top ad) or one of the codes. Codes are raw HTML/script: they run only on public pages (the previews show a placeholder), only admins edit them, and every change is audited. Removing a code sets posts that used it back to no ad.
+Every post has two ad slots: the **top ad** (above the card) and the **content ad** (where the writer put `[content ad]`, inserted with the editor's "+ Content ad" button). On the post, each slot is a clear three-way choice:
 
-## Stat engine (`stats.ts`, `features/miniblog/stats.ts`)
+- **No ad**.
+- **Custom ad for this post**: text and an optional link set on the post itself (the T-Letter top ad, light-grey box). Its link is a tracked Ad link.
+- **Saved ad zone**: one of the Mini-Blog's ad zones (stored as `code:<zone id>` in `text_posts.top_ad` / `content_ad`).
 
-The T-Letter engine: a first-party view pixel (`/b/<site>/px?p=<post>`) and the `/go/` click redirect both carry an anonymous cookie (`mb_vid`). Unique = distinct visitor ids (rows without one count singly). Per post: views, unique views, clicks, unique clickers, CTR (unique clickers ÷ unique views), and per link clicks/unique/CTR typed **Ad** (text ads), **CTA** (button) or **Content** (body). Bots, link scanners, data-center clicks and previews are left out. Shown on the Posts and Stats tabs, the post editor, and the Calendar (chip in the list and month views, full box on the issue page).
+**Ad zones** are ad network tags saved once per Mini-Blog on the Ads tab (`miniblog.manage`; `text_sites.ad_codes`: Kevel, Taboola, AdSense, custom HTML). The Ads tab shows a map of where the two slots sit on a post (with how many posts use each), then every zone with a **live preview** (loaded only when someone clicks **Load live preview**: loading asks the network for a real ad, which networks can count as an invalid impression) and the posts that use it. Previews (Ads tab and the post editor) run the code in a sandboxed iframe (`allow-scripts`, no same-origin: no access to PubCommand's cookies or pages); some networks only fill ads on their approved domain, so an empty preview can still work live. On public pages the code is inserted and its `<script>` tags are re-created so they actually run (`AdCodeRunner` in `features/miniblog/tracker.tsx`; markup set with innerHTML never runs scripts). Tags that rely on `document.write` cannot load after the page; networks give an async tag. Only admins edit zones, every change is audited, and removing a zone sets posts that used it back to no ad.
+
+## Stat engine (`stats.ts`, `engagement.ts`, `features/miniblog/stats.ts`, `features/miniblog/tracker.tsx`)
+
+The T-Letter engine plus engagement. A small first-party tracker on public pages (`MiniBlogTracker`, with a `<noscript>` pixel fallback) loads the view pixel (`GET /b/<site>/px?p=<post>&ref=<referrer host>&<the page's own query>`); the `/go/` click redirect and the beacon carry the same anonymous cookie (`mb_vid`). Unique = distinct visitor ids (rows without one count singly).
+
+- **Views**: each view stores the visitor's **tracked URL parameters** (`text_views.params`), the **referrer host** and the **device** (mobile/tablet/desktop). Tracked parameters are the organization's list from **Funnels → Settings** (utm_source, utm_medium, utm_campaign, utm_content, utm_term until an admin saves another list, custom keys allowed) with its first/last-touch attribution: one list for both apps, not a copy. A visitor keeps their values in the `mb_prm` cookie (90 days), so their later clicks carry them (`text_link_clicks.params`).
+- **Time on page and scroll** (a post's own page only; the home page counts the view but not time or scroll, since it also shows the archive): the tracker counts time while the page is visible and the reader was active in the last 30 s, and the deepest scroll, and sends `POST /b/<site>/px` `{ p, ms, s }` (sendBeacon) when the reader hides or leaves the page. It is stored on that visitor's latest view of the post in the last 6 hours (`active_ms`, capped at 30 minutes; `scroll_pct`) with `GREATEST` in SQL, so a stored value never goes down. Beacons without an `Origin` header, from another origin, without a visitor cookie, or from a visitor with no view of the post in the last 6 hours are ignored.
+- **Clicks**: per link clicks/unique/CTR typed **Ad** (custom-ad links and ad zones), **Button** (the action button) or **Content** (body). A click inside an ad zone (a link in the network's code, or focus moving into its iframe) is sent as `{ p, z: "top:<zone id>" }` and stored on a `text_links` row with url `adzone:<slot>:<zone id>` (kind `ad`, created on the first click; only a zone the post really shows is accepted; at most one per visitor, post and zone per minute; never a redirect target). Zone clicks are an **estimate**: the network owns its links and iframes, so an iframe click is counted when focus moves into the zone's iframe while the pointer is over that zone.
+- Per post: views, unique views, **avg time on page**, **read to the end** (scrolled 90%+), clicks, unique clickers, CTR (unique clickers ÷ unique views), ad clicks, **what was clicked** (every link, the button, custom ads and ad zones), and **where readers came from**: a table per tracked parameter, referrer and device with views, unique, clicks and CTR per value (`loadPostTraffic`). The posts table and Stats tab show avg time; the post page shows everything.
+
+Bots, link scanners, data-center clicks and previews are left out. Shown on the Posts and Stats tabs, the post page, and the Calendar (chip in the list and month views, full box on the issue page). Time, scroll, referrer, device and parameters are recorded from this release on; older views show "—".
 
 ## Public URLs (org host, no sign-in)
 
-- `/b/<site>`, `/b/<site>/<post>`, `/b/<site>/subscribe` are canonical. Every link PubCommand builds uses `/b/`.
+- `/b/<site>`, `/b/<site>/<post>`, `/b/<site>/subscribe` are canonical; `/b/<site>/px` is the view pixel (GET) and the engagement beacon (POST). Every link PubCommand builds uses `/b/`.
 - `/t/<site>/…` (the old text-letter path) serves the same pages, so links already sent out keep working.
 - `middleware.ts` rewrites both to `apps/web/src/app/sites/public/[slug]/{b,t}/…`; the `t/` route files only re-export the `b/` ones.
 - Links inside the pages are built from the browser path (`publicBaseFor` in `paths.ts`), so a custom domain that maps its root to `/b/<site>` (Settings → Domains, group "Mini-Blogs") works unchanged.

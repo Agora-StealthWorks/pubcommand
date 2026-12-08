@@ -2,7 +2,9 @@ import { tenantDb } from "@pubcommand/db";
 import { LINK_ID_RE, postLinks, redirectTarget, trackedPath } from "../../../../../modules/miniblog/links";
 import { postState } from "../../../../../modules/miniblog/site";
 import { classifyTraffic, clientIpOf } from "../../../../../modules/funnels/traffic";
-import { loadPublicSite, publicSiteMatches, visitorCookie, visitorOf } from "./public";
+import { loadPublicSite, publicSiteMatches, storedParamsOf, visitorCookie, visitorOf } from "./public";
+import { attributedParams } from "../../../../../modules/funnels/tracking";
+import { loadFunnelsSettings } from "../funnels/tracking-data";
 import { PREVIEW_PARAM, currentPreviewToken } from "@/lib/preview-token";
 
 /** "?preview=1" plus the request's preview token, if it came with one. */
@@ -101,8 +103,11 @@ export async function handleLinkClick(request: Request, orgSlug: string, siteSlu
     const visitor = visitorOf(request);
     if (visitor.fresh) response.headers.append("set-cookie", visitorCookie(visitor.id));
     const botReason = classifyTraffic({ userAgent: request.headers.get("user-agent"), ip: clientIpOf(request.headers) });
+    // The utm_* / custom parameters the visitor arrived with (kept by the view pixel).
+    const settings = await loadFunnelsSettings(loaded.organizationId).catch(() => null);
+    const params = settings ? attributedParams(storedParamsOf(request), undefined, settings.trackedParams, settings.attribution) : undefined;
     await db.textLinkClick
-      .create({ data: { organizationId: loaded.organizationId, siteId: loaded.site.id, postId: link.postId, linkId: link.id, botReason, visitorId: visitor.id } })
+      .create({ data: { organizationId: loaded.organizationId, siteId: loaded.site.id, postId: link.postId, linkId: link.id, botReason, visitorId: visitor.id, ...(params ? { params } : {}) } })
       .catch((error: unknown) => console.warn("[miniblog] click not recorded", error));
   }
   return response;

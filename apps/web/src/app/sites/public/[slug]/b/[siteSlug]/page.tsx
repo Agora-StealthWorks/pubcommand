@@ -38,7 +38,7 @@ export default async function MiniBlogHome({ params, searchParams }: { params: P
   const archives = older.map((post) => ({ href: `${base}/${post.slug}`, title: post.title, date: formatZonedDate(post.publishAt, timeZone), excerpt: excerpt(stripContentAd(post.bodyHtml), 120) }));
   const tletter = branding.theme.footer === "tletter";
   return (
-    <BlogShell site={site} branding={branding} base={base} preview={loaded.preview} archives={archives} pixel={`${base}/px${latest ? `?p=${latest.id}` : ""}`}>
+    <BlogShell site={site} branding={branding} base={base} preview={loaded.preview} archives={archives} pixel={`${base}/px`} postId={latest?.id ?? null}>
       {latest ? (
         <>
           {loaded.preview && postState(latest, now) === "scheduled" ? <p className="text-xs font-semibold text-[#b54708]">Scheduled: visitors see this from its publish time.</p> : null}

@@ -19,7 +19,10 @@ import { miniBlogPath } from "../../../../../../../../../modules/miniblog/paths"
 import { AD_NETWORKS, CONTENT_AD_SHORTCODE, networkLabel, parseAdCodes } from "../../../../../../../../../modules/miniblog/ads";
 import { mediumOptions, subscribeKind } from "../../../../../../../../../modules/miniblog/mediums";
 import { checkSite, postState } from "../../../../../../../../../modules/miniblog/site";
-import { LINK_KIND_LABEL, formatPct, type PostStats } from "../../../../../../../../../modules/miniblog/stats";
+import { formatPct, type PostStats } from "../../../../../../../../../modules/miniblog/stats";
+import { formatDuration } from "../../../../../../../../../modules/miniblog/engagement";
+import { LinkClicksTable } from "@/features/miniblog/post-stats";
+import { AdPreviewFrame, AdSlotMap } from "@/features/miniblog/ad-preview";
 import { emailConsentText, maskEmail, maskPhone } from "../../../../../../../../../modules/miniblog/sms";
 import { formatZoned, formatZonedDate } from "../../../../../../../../../modules/miniblog/time";
 
@@ -41,41 +44,6 @@ function StatTile({ label, value }: { label: string; value: string }) {
       <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
       <dd className="mt-0.5 break-words text-lg font-semibold tabular-nums">{value}</dd>
     </div>
-  );
-}
-
-function LinkTable({ stats }: { stats: PostStats }) {
-  if (!stats.links.length) return <p className="text-sm text-muted">No links yet.</p>;
-  return (
-    <TableScroll>
-      <table className="w-full min-w-[520px] text-sm">
-        <thead className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
-          <tr>
-            <th className="w-20 py-2 pr-3">Type</th>
-            <th className="py-2 pr-3">Link</th>
-            <th className="w-16 py-2 text-right">Clicks</th>
-            <th className="w-16 py-2 text-right">Unique</th>
-            <th className="w-16 py-2 text-right">CTR</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stats.links.map((link) => (
-            <tr key={link.id} className="border-b border-line last:border-0">
-              <td className="py-2 pr-3">
-                <Badge tone={link.kind === "ad" ? "accent" : link.kind === "cta" ? "ok" : "neutral"}>{LINK_KIND_LABEL[link.kind]}</Badge>
-              </td>
-              <td className="max-w-[360px] py-2 pr-3">
-                <span className="block truncate font-semibold">{link.label || link.url}</span>
-                <span className="block truncate font-mono text-xs text-muted">{link.url}</span>
-              </td>
-              <td className="py-2 text-right tabular-nums">{num(link.clicks)}</td>
-              <td className="py-2 text-right tabular-nums">{num(link.unique)}</td>
-              <td className="py-2 text-right tabular-nums">{formatPct(link.ctr)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableScroll>
   );
 }
 
@@ -183,7 +151,8 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                     <th className="px-3 py-2.5 text-right">Views</th>
                     <th className="px-3 py-2.5 text-right">Unique</th>
                     <th className="px-3 py-2.5 text-right">Clicks</th>
-                    <th className="px-3 py-2.5 text-right">CTR</th>
+                    <th className="px-3 py-2.5 text-right">Click rate</th>
+                    <th className="px-3 py-2.5 text-right">Avg time</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -221,12 +190,13 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                         <td className="px-3 py-3 text-right tabular-nums">{num(s?.uniqueViews ?? 0)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{num(s?.clicks ?? 0)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{formatPct(s?.ctr ?? null)}</td>
+                        <td className="px-3 py-3 text-right tabular-nums">{formatDuration(s?.avgActiveMs ?? null)}</td>
                       </tr>
                     );
                   })}
                   {shownPosts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-muted">
+                      <td colSpan={8} className="px-4 py-8 text-center text-muted">
                         {posts.length ? "No posts in this category." : "No posts yet."}
                       </td>
                     </tr>
@@ -235,19 +205,20 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               </table>
             </TableScroll>
           </div>
-          <p className="text-xs text-muted">Unique = distinct visitors (an anonymous first-party cookie). CTR = unique clickers ÷ unique views. Bot and data-center clicks are left out.</p>
+          <p className="text-xs text-muted">Unique = different readers. Click rate = readers who clicked ÷ readers who viewed. Avg time = time spent reading. Bots are left out.</p>
         </div>
       ) : null}
 
       {tab === "stats" && totals ? (
         <div className="space-y-4">
           <Section title="This Mini-Blog" description="Every page: home, posts and the subscribe page. Bots, link scanners and data-center clicks are left out; previews never count.">
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
               <StatTile label="Page views" value={num(totals.views)} />
               <StatTile label="Unique views" value={num(totals.uniqueViews)} />
               <StatTile label="Link clicks" value={num(totals.clicks)} />
               <StatTile label="Unique clickers" value={num(totals.uniqueClickers)} />
-              <StatTile label="CTR" value={formatPct(totals.ctr)} />
+              <StatTile label="Click rate" value={formatPct(totals.ctr)} />
+              <StatTile label="Avg time on page" value={formatDuration(totals.avgActiveMs)} />
               <StatTile label="Subscribers" value={num(totals.subscribers)} />
             </dl>
           </Section>
@@ -255,10 +226,14 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
             const s = stats.get(post.id);
             if (!s) return null;
             return (
-              <Section key={post.id} title={post.title} description={`${formatZonedDate(post.publishAt, timeZone)} · ${num(s.views)} views · ${num(s.uniqueViews)} unique · ${num(s.uniqueClickers)} unique clickers · CTR ${formatPct(s.ctr)}${s.flagged ? ` · ${num(s.flagged)} automated clicks left out` : ""}`}>
-                <LinkTable stats={s} />
+              <Section
+                key={post.id}
+                title={post.title}
+                description={`${formatZonedDate(post.publishAt, timeZone)} · ${num(s.views)} views · click rate ${formatPct(s.ctr)} · avg time ${formatDuration(s.avgActiveMs)}`}
+              >
+                <LinkClicksTable stats={{ ...s, links: s.links.slice(0, 3) }} />
                 <Link href={`/mini-blog/${site.id}/posts/${post.id}`} className="text-sm font-semibold text-accent">
-                  Open the post →
+                  See full stats →
                 </Link>
               </Section>
             );
@@ -285,7 +260,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                     htmlFor="medium"
                     hint={
                       <>
-                        How readers get it. Email Mini-Blogs show an email sign-up; every other medium, SMS included, has no sign-up form. The Calendar names it in each post's notes.{" "}
+                        How readers get it. Email Mini-Blogs show an email sign-up; every other medium shares posts by link, with no sign-up form. The Calendar names it in each post's notes.{" "}
                         {canManage ? (
                           <Link href="/mini-blog/settings" className="font-semibold text-accent">
                             Edit the list
@@ -352,7 +327,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                   <input type="hidden" name="programName" value={site.programName} />
                   <input type="hidden" name="messageFrequency" value={site.messageFrequency} />
                   <p className="rounded-md border border-line bg-white px-3 py-2 text-sm text-muted">
-                    {site.medium} Mini-Blogs have no sign-up form. Readers reach posts by link; only Email Mini-Blogs collect sign-ups (there is no SMS sign-up).
+                    {site.medium} Mini-Blogs have no sign-up form. Readers reach posts by link; only Email Mini-Blogs collect sign-ups.
                   </p>
                 </>
               )}
@@ -391,7 +366,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                   <Field
                     label="Calendar publication"
                     htmlFor="calendarCode"
-                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, as an Issue (the medium, “${site.medium}”, is in its notes) with its views, clicks and CTR on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
+                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, as an Issue (the medium, “${site.medium}”, is in its notes) with its views, clicks and click rate on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
                   >
                     <select id="calendarCode" name="calendarCode" defaultValue={site.calendarCode ?? ""} className="pc-control w-full text-sm">
                       <option value="">Don't add posts to the calendar</option>
@@ -458,48 +433,82 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
 
       {tab === "ads" ? (
         <div className="space-y-4">
-          <Section title="Ad codes" description={`Paste the code each ad network gives you (AdSense, Taboola, Kevel or any HTML snippet). Every post then picks what fills its top ad and its ${CONTENT_AD_SHORTCODE} spot: no ad, a text ad, or one of these codes.`}>
+          <Section
+            title="How ads work on this Mini-Blog"
+            description="Every post has two ad slots. On each post, the writer fills each one with a custom ad or a saved ad zone (Kevel, Taboola, AdSense…)."
+          >
+            <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm">
+                <li>
+                  <strong>Top ad</strong>: above the post.
+                </li>
+                <li>
+                  <strong>Content ad</strong>: inside the post, where the writer clicks “+ Content ad” (it puts {CONTENT_AD_SHORTCODE} in the body).
+                </li>
+              </ul>
+              <AdSlotMap
+                top={(() => {
+                  const used = posts.filter((post) => post.topAd !== "none").length;
+                  return `${used} of ${posts.length} post${posts.length === 1 ? "" : "s"} use it`;
+                })()}
+                content={(() => {
+                  const used = posts.filter((post) => post.contentAd !== "none").length;
+                  return `${used} of ${posts.length} post${posts.length === 1 ? "" : "s"} use it`;
+                })()}
+              />
+            </div>
+          </Section>
+          <Section title="Saved ad zones" description="Live previews. Some networks only show ads on your live site, so an empty preview can still work.">
             {codes.length ? (
-              <ul className="divide-y divide-line rounded-lg border border-line">
-                {codes.map((code) => (
-                  <li key={code.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm">
-                    <span className="min-w-0">
-                      <span className="block font-semibold [overflow-wrap:anywhere]">{code.name}</span>
-                      <span className="block text-xs text-muted">
-                        {networkLabel(code.network)} · {num(code.code.length)} characters · used by {posts.filter((post) => post.topAd === `code:${code.id}` || post.contentAd === `code:${code.id}`).length} post(s)
-                      </span>
-                    </span>
-                    {canManage ? (
-                      <span className="flex gap-2">
-                        <Link href={`/mini-blog/${site.id}?tab=ads&edit=${code.id}`} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 font-semibold hover:bg-canvas">
-                          Edit
-                        </Link>
-                        <form action={saveAdCodes}>
-                          <input type="hidden" name="siteId" value={site.id} />
-                          <Button type="submit" name="intent" value={`delete:${code.id}`} variant="secondary">
-                            Remove
-                          </Button>
-                        </form>
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
+              <ul className="space-y-3">
+                {codes.map((code) => {
+                  const users = posts.filter((post) => post.topAd === `code:${code.id}` || post.contentAd === `code:${code.id}`);
+                  return (
+                    <li key={code.id} className="rounded-lg border border-line p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0">
+                          <span className="block font-semibold [overflow-wrap:anywhere]">{code.name}</span>
+                          <span className="block text-xs text-muted">
+                            {networkLabel(code.network)} · used on {users.length} post{users.length === 1 ? "" : "s"}
+                            {users.length ? `: ${users.slice(0, 3).map((post) => post.title).join(", ")}${users.length > 3 ? "…" : ""}` : ""}
+                          </span>
+                        </span>
+                        {canManage ? (
+                          <span className="flex gap-2">
+                            <Link href={`/mini-blog/${site.id}?tab=ads&edit=${code.id}`} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 font-semibold hover:bg-canvas">
+                              Edit
+                            </Link>
+                            <form action={saveAdCodes}>
+                              <input type="hidden" name="siteId" value={site.id} />
+                              <Button type="submit" name="intent" value={`delete:${code.id}`} variant="secondary">
+                                Remove
+                              </Button>
+                            </form>
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-3">
+                        <AdPreviewFrame code={code.code} title={`Preview of ${code.name}`} maxHeight={320} />
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
-              <p className="text-sm text-muted">No ad codes yet. Text ads need none: pick “Text ad” on a post.</p>
+              <p className="text-sm text-muted">No ad zones yet. Custom ads need none: pick “Custom ad for this post” on a post.</p>
             )}
           </Section>
           {canManage ? (
-            <Section title={editing ? `Edit “${editing.name}”` : "Add an ad code"} description="The code runs as-is on this Mini-Blog's public pages (never in the editor preview). Only paste code from your ad network.">
+            <Section title={editing ? `Edit “${editing.name}”` : "Add an ad zone"} description="Paste the tag your ad network gives you. It runs as-is on this Mini-Blog's public pages, so only paste code from your ad network.">
               <form action={saveAdCodes} className="space-y-4">
                 <input type="hidden" name="siteId" value={site.id} />
                 {editing ? <input type="hidden" name="id" value={editing.id} /> : null}
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Name" htmlFor="ad-name" hint="Writers pick it by this name, e.g. “AdSense leaderboard”.">
+                  <Field label="Name" htmlFor="ad-name" hint="Writers pick it by this name, e.g. “Kevel leaderboard”.">
                     <Input id="ad-name" name="name" defaultValue={editing?.name ?? ""} maxLength={80} required />
                   </Field>
                   <Field label="Network" htmlFor="ad-network">
-                    <select id="ad-network" name="network" defaultValue={editing?.network ?? "adsense"} className="pc-control w-full text-sm">
+                    <select id="ad-network" name="network" defaultValue={editing?.network ?? "kevel"} className="pc-control w-full text-sm">
                       {AD_NETWORKS.map((network) => (
                         <option key={network.id} value={network.id}>
                           {network.label}
@@ -508,11 +517,11 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                     </select>
                   </Field>
                 </div>
-                <Field label="Code" htmlFor="ad-code" hint="The full snippet, including any <script> tags.">
+                <Field label="Code" htmlFor="ad-code" hint="The full tag, including its <script> tags. Use the network's async tag: tags that use document.write cannot load after the page.">
                   <Textarea id="ad-code" name="code" defaultValue={editing?.code ?? ""} className="min-h-40 font-mono text-xs" required spellCheck={false} />
                 </Field>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit">{editing ? "Save ad code" : "Add ad code"}</Button>
+                  <Button type="submit">{editing ? "Save ad zone" : "Add ad zone"}</Button>
                   {editing ? (
                     <Link href={`/mini-blog/${site.id}?tab=ads`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
                       Cancel
@@ -522,7 +531,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               </form>
             </Section>
           ) : (
-            <p className="text-sm text-muted">Adding and editing ad codes needs the miniblog.manage permission (admins).</p>
+            <p className="text-sm text-muted">Only admins can add or edit ad zones.</p>
           )}
         </div>
       ) : null}
@@ -530,7 +539,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
       {tab === "subscribers" ? (
         <div className="space-y-4">
           <p className="rounded-md border border-[#fedf89] bg-[#fffaeb] px-3 py-2 text-sm text-[#93370d]">
-            Nothing is sent from here. Export the opt-ins (each with its consent text, time and page) to load into your email platform. SMS opt-ins listed here were collected before SMS sign-up was removed; none are collected now.
+            Nothing is sent from here. Export the opt-ins (each with its consent text, time and page) to load into your email platform. Phone-number opt-ins listed here were collected before Mini-Blogs stopped collecting them; none are collected now.
           </p>
           <Section title={`${optinCount} opt-ins`} description="Numbers and addresses are masked here; the full list is in the export.">
             {canManage ? (
@@ -538,14 +547,14 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 Download opt-ins (CSV)
               </a>
             ) : (
-              <p className="text-sm text-muted">Exporting needs the miniblog.manage permission.</p>
+              <p className="text-sm text-muted">Only admins can export.</p>
             )}
             <ul className="divide-y divide-line text-sm">
               {recentOptins.map((optin) => (
                 <li key={optin.id} className="flex justify-between gap-3 py-2">
                   <span className="font-mono">
                     {optin.channel === "email" && optin.email ? maskEmail(optin.email) : optin.phone ? maskPhone(optin.phone) : "—"}
-                    <span className="ml-2 font-sans text-xs uppercase text-muted">{optin.channel}</span>
+                    <span className="ml-2 font-sans text-xs uppercase text-muted">{optin.channel === "email" ? "email" : "phone"}</span>
                   </span>
                   <span className="text-muted">{formatZoned(optin.createdAt, timeZone, { weekday: false })}</span>
                 </li>

@@ -13,14 +13,14 @@
 
 export type LinkKind = "ad" | "cta" | "content";
 
-export const LINK_KIND_LABEL: Record<LinkKind, string> = { ad: "Ad", cta: "CTA", content: "Content" };
+export const LINK_KIND_LABEL: Record<LinkKind, string> = { ad: "Ad", cta: "Button", content: "Content" };
 
 export function linkKind(value: string | null | undefined): LinkKind {
   return value === "ad" || value === "cta" ? value : "content";
 }
 
 /** Aggregates, as the database returns them (COUNT, and the unique rule above). */
-export type ViewAgg = { postId: string | null; views: number; unique: number };
+export type ViewAgg = { postId: string | null; views: number; unique: number; timed?: number; activeMsTotal?: number; scrolled?: number; readToEnd?: number };
 export type ClickAgg = { postId: string; clicks: number; unique: number; flagged: number };
 export type LinkAgg = { linkId: string; clicks: number; unique: number };
 export type LinkRow = { id: string; postId: string; url: string; label: string; kind: string };
@@ -37,6 +37,12 @@ export type PostStats = {
   links: LinkStat[];
   /** Clicks left out as automated. */
   flagged: number;
+  /** Average time on page (visible and in use) over the views that measured it; null = none measured yet. */
+  avgActiveMs: number | null;
+  /** Views that measured time on page. */
+  timedViews: number;
+  /** Share of measured views that scrolled to the end (90%+); null = none measured. */
+  readToEnd: number | null;
 };
 
 export function ratio(part: number, whole: number): number | null {
@@ -47,7 +53,7 @@ export function formatPct(value: number | null): string {
   return value == null ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-export const EMPTY_STATS: PostStats = { views: 0, uniqueViews: 0, clicks: 0, uniqueClickers: 0, ctr: null, links: [], flagged: 0 };
+export const EMPTY_STATS: PostStats = { views: 0, uniqueViews: 0, clicks: 0, uniqueClickers: 0, ctr: null, links: [], flagged: 0, avgActiveMs: null, timedViews: 0, readToEnd: null };
 
 /** Stats per post from the aggregates. Posts with no rows get zeros; links sort by unique clicks. */
 export function postStats(postIds: readonly string[], views: readonly ViewAgg[], clicks: readonly ClickAgg[], linkClicks: readonly LinkAgg[], links: readonly LinkRow[]): Map<string, PostStats> {
@@ -73,7 +79,19 @@ export function postStats(postIds: readonly string[], views: readonly ViewAgg[],
         return { id: link.id, url: link.url, label: link.label, kind: linkKind(link.kind), clicks: agg?.clicks ?? 0, unique, ctr: ratio(unique, uniqueViews) };
       })
       .sort((a, b) => b.unique - a.unique || b.clicks - a.clicks);
-    out.set(postId, { views: view?.views ?? 0, uniqueViews, clicks: click?.clicks ?? 0, uniqueClickers, ctr: ratio(uniqueClickers, uniqueViews), links: postLinks, flagged: click?.flagged ?? 0 });
+    const timedViews = view?.timed ?? 0;
+    out.set(postId, {
+      views: view?.views ?? 0,
+      uniqueViews,
+      clicks: click?.clicks ?? 0,
+      uniqueClickers,
+      ctr: ratio(uniqueClickers, uniqueViews),
+      links: postLinks,
+      flagged: click?.flagged ?? 0,
+      avgActiveMs: timedViews > 0 ? Math.round((view?.activeMsTotal ?? 0) / timedViews) : null,
+      timedViews,
+      readToEnd: ratio(view?.readToEnd ?? 0, view?.scrolled ?? 0),
+    });
   }
   return out;
 }

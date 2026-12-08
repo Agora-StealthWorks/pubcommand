@@ -1,5 +1,7 @@
 import { rawPrisma, tenantDb, withOrgContext } from "@pubcommand/db";
 import { EMPTY_STATS, postStats, ratio, type ClickAgg, type LinkAgg, type PostStats, type ViewAgg } from "../../../../../modules/miniblog/stats";
+import { READ_TO_END_PCT, trafficTables, type TrafficAgg, type TrafficClickAgg, type TrafficTable } from "../../../../../modules/miniblog/engagement";
+import { loadFunnelsSettings } from "../funnels/tracking-data";
 
 /**
  * The Mini-Blog stat engine (the T-Letter site's, on PubCommand's tables):
@@ -17,8 +19,13 @@ export async function loadPostStats(organizationId: string, postIds: string[]): 
   if (!postIds.length) return new Map();
   const [views, clicks, linkClicks] = await withOrgContext(rawPrisma(), organizationId, async (tx) =>
     Promise.all([
-      tx.$queryRawUnsafe<{ post_id: string; views: Num; uniq: Num }[]>(
-        `SELECT post_id, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) GROUP BY post_id`,
+      tx.$queryRawUnsafe<{ post_id: string; views: Num; uniq: Num; timed: Num; active_total: Num; scrolled: Num; read_end: Num }[]>(
+        `SELECT post_id, COUNT(*) AS views, ${UNIQUE} AS uniq,
+                COUNT(*) FILTER (WHERE active_ms > 0) AS timed,
+                COALESCE(SUM(active_ms) FILTER (WHERE active_ms > 0), 0) AS active_total,
+                COUNT(*) FILTER (WHERE scroll_pct IS NOT NULL) AS scrolled,
+                COUNT(*) FILTER (WHERE scroll_pct >= ${READ_TO_END_PCT}) AS read_end
+         FROM text_views WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) GROUP BY post_id`,
         organizationId,
         postIds,
       ),
@@ -40,7 +47,7 @@ export async function loadPostStats(organizationId: string, postIds: string[]): 
   const links = await tenantDb(organizationId).textLink.findMany({ where: { postId: { in: postIds } }, orderBy: { createdAt: "asc" }, select: { id: true, postId: true, url: true, label: true, kind: true } });
   return postStats(
     postIds,
-    views.map((row): ViewAgg => ({ postId: row.post_id, views: n(row.views), unique: n(row.uniq) })),
+    views.map((row): ViewAgg => ({ postId: row.post_id, views: n(row.views), unique: n(row.uniq), timed: n(row.timed), activeMsTotal: n(row.active_total), scrolled: n(row.scrolled), readToEnd: n(row.read_end) })),
     clicks.map((row): ClickAgg => ({ postId: row.post_id, clicks: n(row.clicks), unique: n(row.uniq), flagged: n(row.flagged) })),
     linkClicks.map((row): LinkAgg => ({ linkId: row.link_id, clicks: n(row.clicks), unique: n(row.uniq) })),
     links,
@@ -51,20 +58,84 @@ export async function loadOnePostStats(organizationId: string, postId: string): 
   return (await loadPostStats(organizationId, [postId])).get(postId) ?? EMPTY_STATS;
 }
 
-export type SiteTotals = { views: number; uniqueViews: number; clicks: number; uniqueClickers: number; ctr: number | null; subscribers: number };
+/**
+ * Where one post's readers came from: a table per tracked URL parameter (the
+ * organization's list, utm_* by default, plus any other key a row carries), then
+ * referrer and device. Each value has views, unique views, clicks, unique clickers
+ * and CTR. Clicks carry the parameters the visitor arrived with.
+ */
+export async function loadPostTraffic(organizationId: string, postId: string): Promise<{ tables: TrafficTable[]; trackedParams: string[] }> {
+  const { trackedParams } = await loadFunnelsSettings(organizationId);
+  const [viewParams, clickParams, viewOther, clickOther] = await withOrgContext(rawPrisma(), organizationId, async (tx) =>
+    Promise.all([
+      tx.$queryRawUnsafe<{ k: string; v: string; views: Num; uniq: Num }[]>(
+        `SELECT p.key AS k, p.value AS v, COUNT(*) AS views, ${UNIQUE} AS uniq
+         FROM text_views t, jsonb_each_text(CASE WHEN jsonb_typeof(t.params) = 'object' THEN t.params ELSE '{}'::jsonb END) p
+         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid GROUP BY 1, 2`,
+        organizationId,
+        postId,
+      ),
+      tx.$queryRawUnsafe<{ k: string; v: string; clicks: Num; uniq: Num }[]>(
+        `SELECT p.key AS k, p.value AS v, COUNT(*) AS clicks, ${UNIQUE} AS uniq
+         FROM text_link_clicks t, jsonb_each_text(CASE WHEN jsonb_typeof(t.params) = 'object' THEN t.params ELSE '{}'::jsonb END) p
+         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid AND t.bot_reason IS NULL GROUP BY 1, 2`,
+        organizationId,
+        postId,
+      ),
+      tx.$queryRawUnsafe<{ d: string; v: string | null; views: Num; uniq: Num }[]>(
+        `SELECT 'referrer' AS d, referrer_host AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid GROUP BY 2
+         UNION ALL
+         SELECT 'device' AS d, device AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid GROUP BY 2
+         UNION ALL
+         SELECT 'total' AS d, NULL AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid`,
+        organizationId,
+        postId,
+      ),
+      tx.$queryRawUnsafe<{ clicks: Num; uniq: Num }[]>(
+        `SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks WHERE organization_id = $1::uuid AND post_id = $2::uuid AND bot_reason IS NULL`,
+        organizationId,
+        postId,
+      ),
+    ]),
+  );
+  const keys = [...trackedParams];
+  for (const row of [...viewParams, ...clickParams]) if (!keys.includes(row.k)) keys.push(row.k);
+  const total = viewOther.find((row) => row.d === "total");
+  const views: TrafficAgg[] = viewParams.map((row) => ({ dimension: row.k, value: row.v, views: n(row.views), unique: n(row.uniq) }));
+  const clicks: TrafficClickAgg[] = clickParams.map((row) => ({ dimension: row.k, value: row.v, clicks: n(row.clicks), unique: n(row.uniq) }));
+  // Views and clicks without a value for a key count under "(none)", so each table adds up to the post's total.
+  // (Unique counts are per value, so "(none)" unique is an estimate: total unique minus the tagged ones, never below 0.)
+  for (const key of keys) {
+    const tagged = views.filter((row) => row.dimension === key);
+    const taggedClicks = clicks.filter((row) => row.dimension === key);
+    const restViews = n(total?.views) - tagged.reduce((sum, row) => sum + row.views, 0);
+    const restClicks = n(clickOther[0]?.clicks) - taggedClicks.reduce((sum, row) => sum + row.clicks, 0);
+    if (restViews > 0) views.push({ dimension: key, value: null, views: restViews, unique: Math.max(0, n(total?.uniq) - tagged.reduce((sum, row) => sum + row.unique, 0)) });
+    if (restClicks > 0) clicks.push({ dimension: key, value: null, clicks: restClicks, unique: Math.max(0, n(clickOther[0]?.uniq) - taggedClicks.reduce((sum, row) => sum + row.unique, 0)) });
+  }
+  for (const row of viewOther) if (row.d !== "total") views.push({ dimension: row.d, value: row.v, views: n(row.views), unique: n(row.uniq) });
+  return { tables: trafficTables([...keys, "referrer", "device"], views, clicks), trackedParams };
+}
+
+export type SiteTotals = { views: number; uniqueViews: number; clicks: number; uniqueClickers: number; ctr: number | null; subscribers: number; avgActiveMs: number | null };
 
 /** Whole-Mini-Blog totals: every page view (home, posts, subscribe page) and every people click. */
 export async function loadSiteTotals(organizationId: string, siteId: string): Promise<SiteTotals> {
   const [views, clicks] = await withOrgContext(rawPrisma(), organizationId, async (tx) =>
     Promise.all([
-      tx.$queryRawUnsafe<{ views: Num; uniq: Num }[]>(`SELECT COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND site_id = $2::uuid`, organizationId, siteId),
+      tx.$queryRawUnsafe<{ views: Num; uniq: Num; avg_ms: Num | null }[]>(
+        `SELECT COUNT(*) AS views, ${UNIQUE} AS uniq, ROUND(AVG(active_ms) FILTER (WHERE active_ms > 0)) AS avg_ms FROM text_views WHERE organization_id = $1::uuid AND site_id = $2::uuid`,
+        organizationId,
+        siteId,
+      ),
       tx.$queryRawUnsafe<{ clicks: Num; uniq: Num }[]>(`SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks WHERE organization_id = $1::uuid AND site_id = $2::uuid AND bot_reason IS NULL`, organizationId, siteId),
     ]),
   );
   const subscribers = await tenantDb(organizationId).textOptin.count({ where: { siteId } });
   const uniqueViews = n(views[0]?.uniq);
   const uniqueClickers = n(clicks[0]?.uniq);
-  return { views: n(views[0]?.views), uniqueViews, clicks: n(clicks[0]?.clicks), uniqueClickers, ctr: ratio(uniqueClickers, uniqueViews), subscribers };
+  const avg = views[0]?.avg_ms;
+  return { views: n(views[0]?.views), uniqueViews, clicks: n(clicks[0]?.clicks), uniqueClickers, ctr: ratio(uniqueClickers, uniqueViews), subscribers, avgActiveMs: avg == null ? null : n(avg) };
 }
 
 /** Calendar issue id → the stats of the Mini-Blog post that created it. */
