@@ -6,7 +6,7 @@ import type { RemoteCta } from "@/features/rooms/client";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, isoToLocal, roomsZone } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
-import { CTA_KIND_LABELS, CTA_KINDS, CTA_TRIGGER_LABELS, CTA_TRIGGERS, ctaWhen } from "../../../../../../../../../../modules/rooms/rooms";
+import { CTA_COLOR_FIELDS, CTA_KIND_LABELS, CTA_KINDS, CTA_TRIGGER_LABELS, CTA_TRIGGERS, ctaWhen } from "../../../../../../../../../../modules/rooms/rooms";
 
 function CtaFields({ cta, zone, prefix }: { cta: RemoteCta | null; zone: string; prefix: string }) {
   return (
@@ -63,6 +63,28 @@ function CtaFields({ cta, zone, prefix }: { cta: RemoteCta | null; zone: string;
         <Label htmlFor={`${prefix}-cd`}>Countdown ends ({zone}, optional)</Label>
         <Input id={`${prefix}-cd`} name="countdownEndsAt" type="datetime-local" defaultValue={isoToLocal(cta?.countdownEndsAt, zone)} />
       </div>
+      <fieldset className="space-y-2 sm:col-span-2">
+        <legend className="text-sm font-medium">Colors</legend>
+        <p className="text-xs text-muted">Unticked colors follow the room&apos;s Branding.</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {CTA_COLOR_FIELDS.map((field) => {
+            const own = cta?.[field.key] ?? null;
+            return (
+              <div key={field.key} className="flex min-h-11 items-center gap-2 text-sm">
+                <input id={`${prefix}-${field.key}-own`} type="checkbox" name={`${field.key}Own`} defaultChecked={Boolean(own)} className="h-4 w-4" />
+                <input
+                  aria-label={`${field.label} color`}
+                  name={field.key}
+                  type="color"
+                  defaultValue={own ?? field.fallback}
+                  className="h-9 w-12 shrink-0 cursor-pointer rounded border border-line bg-white"
+                />
+                <label htmlFor={`${prefix}-${field.key}-own`}>Own {field.label.toLowerCase()} color</label>
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
     </div>
   );
 }

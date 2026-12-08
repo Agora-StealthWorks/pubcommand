@@ -27,6 +27,8 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
     const v = (theme as unknown as Record<string, unknown>)[key];
     return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
   };
+  // Logos saved as a /path are served by Webinar Rooms itself.
+  const image = (key: string) => (value(key).startsWith("/") ? `${api.config.publicUrl}${value(key)}` : value(key));
   const logoHeight = Number(value("logoHeight")) || LOGO_HEIGHT.fallback;
   const disabled = !access.can.write;
   const groups = [
@@ -45,7 +47,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ background: value("colorPrimary") }}>
           {value("logoUrl") ? (
-            <img src={value("logoUrl")} alt="" className="w-auto max-w-[50%] object-contain" style={{ height: logoHeight }} />
+            <img src={image("logoUrl")} alt="" className="w-auto max-w-[50%] object-contain" style={{ height: logoHeight }} />
           ) : (
             <span className="text-sm font-bold uppercase tracking-wide" style={{ fontFamily: `"${value("fontDisplay")}", sans-serif` }}>
               {ctx.brand.name}
@@ -86,6 +88,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
           {groups.map(([title, fields]) => (
             <div key={title} className="space-y-3 border-t border-line pt-4">
               <h3 className="text-base font-semibold">{title}</h3>
+              {title === "Logos" ? <p className="text-xs text-muted">Upload PNG, JPG, WebP, GIF or SVG (up to 5 MB). A new file replaces the old one when you save.</p> : null}
               <div className={title === "Colors" ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : "space-y-3"}>
                 {fields.map((field) => (
                   <div key={field.key} className="space-y-1.5">
@@ -111,14 +114,31 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
                         />
                         <span className="text-sm text-muted">px</span>
                       </div>
+                    ) : field.kind === "image" ? (
+                      <div className="space-y-2">
+                        {value(field.key) ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="inline-flex rounded border border-line p-1" style={{ background: field.key === "logoLightUrl" ? "#ffffff" : value("colorPrimary") }}>
+                              <img src={image(field.key)} alt="" className="h-10 w-auto max-w-48 object-contain" />
+                            </span>
+                            <label className="flex min-h-11 items-center gap-2 text-sm">
+                              <input type="checkbox" name={`${field.key}Remove`} className="h-4 w-4" />
+                              Remove
+                            </label>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted">None yet.</p>
+                        )}
+                        <input id={`t-${field.key}`} name={`${field.key}File`} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" className="block w-full text-sm" />
+                      </div>
                     ) : field.kind === "text" ? (
                       <Textarea id={`t-${field.key}`} name={field.key} rows={4} maxLength={5000} defaultValue={value(field.key)} />
                     ) : (
                       <Input
                         id={`t-${field.key}`}
                         name={field.key}
-                        maxLength={field.kind === "font" ? 60 : 2000}
-                        placeholder={field.kind === "image" ? "https://…" : field.fallback}
+                        maxLength={60}
+                        placeholder={field.fallback}
                         defaultValue={value(field.key)}
                       />
                     )}

@@ -13,7 +13,9 @@ export default async function RoomLayout({ children, params }: { children: React
     [`/rooms/${roomId}`, "Settings", true],
     [`/rooms/${roomId}/live`, "Live controls", access.can.live],
     [`/rooms/${roomId}/ctas`, "Calls-to-action", true],
+    [`/rooms/${roomId}/chat`, "Chat", true],
     [`/rooms/${roomId}/theme`, "Branding", true],
+    [`/rooms/${roomId}/stats`, "Stats", access.can.manage],
   ] as const;
   const shown = tabs.filter(([, , show]) => show);
   const group = shown.map(([href]) => ({ href }));

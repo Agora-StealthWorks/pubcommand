@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { readS3Config, storagePrefix } from "@pubcommand/core";
 import { tenantDb } from "@pubcommand/db";
 import { safeZone, utcToZonedLocal, zonedLocalToUtc } from "../../../../../modules/miniblog/time";
-import { themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
+import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, sniffRoomFile, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
+import { s3Delete, s3Put } from "@/lib/s3";
 import { sitePublications } from "@/features/websites/data";
 import { RoomsApiError, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
 
@@ -86,4 +89,48 @@ export function isoToLocal(iso: string | null | undefined, zone: string): string
 export function apiErrorMessage(error: unknown): string {
   if (error instanceof RoomsApiError) return error.message;
   throw error;
+}
+
+/**
+ * Upload a room file (branding image or evergreen recording) to PubCommand's file storage and return
+ * its public https link: <org host>/p/rooms-file/<brandId>/<uuid>.<ext>. The type comes from the
+ * file's first bytes, never its name. Keys: org/<org>/brand/<brand>/rooms/<uuid>.<ext>.
+ */
+export async function uploadRoomFile(input: { organizationId: string; brandId: string; origin: string; file: File; want: "image" | "video" }) {
+  const config = readS3Config();
+  if (!config) throw new RoomsApiError(400, "storage", "File storage is not set up (S3_* variables), so files can't be uploaded yet.");
+  if (!/^https:\/\//i.test(input.origin)) throw new RoomsApiError(400, "storage", "Uploads need the organization's https address (Webinar Rooms loads only https files).");
+  const max = ROOM_FILE_MAX_BYTES[input.want];
+  if (input.file.size > max) {
+    throw new RoomsApiError(400, "form", input.want === "video" ? "That recording is over 55 MB. Put larger recordings on a video host and paste the https link." : "Images can be up to 5 MB.");
+  }
+  const bytes = new Uint8Array(await input.file.arrayBuffer());
+  const ext = sniffRoomFile(bytes);
+  if (!ext || ROOM_FILE_TYPES[ext].kind !== input.want) {
+    throw new RoomsApiError(400, "form", input.want === "video" ? "Upload an MP4 video." : "Upload a PNG, JPG, WebP, GIF or SVG image.");
+  }
+  const name = `${randomUUID()}.${ext}`;
+  try {
+    await s3Put(config, roomFileKey(input.organizationId, input.brandId, name), bytes, ROOM_FILE_TYPES[ext].mime);
+  } catch {
+    throw new RoomsApiError(502, "storage", "Could not save the file. Try again.");
+  }
+  return { name, url: `${input.origin.replace(/\/+$/, "")}/p/rooms-file/${input.brandId}/${name}`, size: bytes.length, ext };
+}
+
+export function roomFileKey(organizationId: string, brandId: string, name: string): string {
+  return storagePrefix({ organizationId, brandId, moduleId: "rooms", objectKey: name });
+}
+
+/** Remove uploaded files that ended up unused (a later step failed). Best effort. */
+export async function discardRoomFiles(organizationId: string, brandId: string, names: readonly string[]): Promise<void> {
+  const config = readS3Config();
+  if (!config) return;
+  await Promise.all(names.map((name) => s3Delete(config, roomFileKey(organizationId, brandId, name)).catch(() => null)));
+}
+
+/** A file from the form, or null when none was picked. */
+export function formFile(formData: FormData, key: string): File | null {
+  const value = formData.get(key);
+  return value instanceof File && value.size > 0 ? value : null;
 }

@@ -69,6 +69,12 @@ export type RemoteCta = {
   trigger: "MANUAL" | "AT_MINUTE" | "AT_TIME" | "WATCHED_MINUTES";
   triggerMinute: number | null;
   triggerAt: string | null;
+  /** Offer colors (#rrggbb); null = the room theme's colors. */
+  colorBg?: string | null;
+  colorText?: string | null;
+  colorButton?: string | null;
+  colorButtonText?: string | null;
+  clicks?: number;
   showing: boolean;
   hidden: boolean;
   sortOrder: number;
@@ -95,6 +101,16 @@ export type RemoteRoom = {
   wentLiveAt: string | null;
   recordingUrl: string | null;
   recordingSeconds: number | null;
+  /** Evergreen: a showing every N minutes from startsAt; null = one showing. */
+  evergreenEveryMinutes?: number | null;
+  videoSource?: "IVS" | "EMBED";
+  /** YouTube, Vimeo or Wistia link when videoSource = EMBED. */
+  embedUrl?: string | null;
+  videoWidth?: number;
+  gateStyle?: "PAGE" | "OVERLAY";
+  gateHeadline?: string;
+  gateText?: string;
+  gateButton?: string;
   questionsEnabled: boolean;
   offlineMessage: string;
   externalRef: string | null;
@@ -105,7 +121,31 @@ export type RemoteRoom = {
 };
 
 export type RemoteQuestion = { id: string; roomId: string; viewerKey: string; body: string; status: "NEW" | "ANSWERED" | "ARCHIVED"; rank: number; createdAt: string };
-export type RoomReport = { viewers: number; members: number; signups: number; avgWatchedSeconds: number; ctaClicks: number; questions: number };
+/** Room stats from Webinar Rooms: counts only, no names or emails. */
+export type RoomReport = {
+  watchingNow: number;
+  viewers: number;
+  paidMembers: number;
+  freeViewers: number;
+  avgWatchMinutes: number;
+  stayed10: number;
+  stayed30: number;
+  ctaClicks: number;
+  clickedViewers: number;
+  /** clickedViewers / viewers, 0–1. */
+  clickRate: number;
+  questions: { total: number; new: number; answered: number };
+  chatMessages: number;
+  chatters: number;
+  ctas: { id: string; name: string; kind: string; clicks: number }[];
+  /** Last 48 hours, UTC hour starts. */
+  joinsByHour: { hour: string; joins: number }[];
+};
+
+export type RemoteChannel = { id: string; roomId: string; name: string; staffOnly: boolean; sortOrder: number; createdAt: string };
+/** A chat message as moderators see it: hidden ones included, with their text. */
+export type RemoteMessage = { id: string; channelId: string; name: string; body: string; staff: boolean; hidden: boolean; createdAt: string };
+export type ScriptLine = { atSecond: number; name: string; body: string };
 
 export class RoomsApiError extends Error {
   constructor(
@@ -129,6 +169,8 @@ export function errorMessage(status: number, body: unknown): { code: string; mes
   if (code === "not_found") return { code, message: "That record no longer exists in Webinar Rooms." };
   if (code === "stream_in_use") return { code, message: "A room still uses this stream. Move those rooms to another stream first." };
   if (code === "stream_not_in_brand") return { code, message: "A room can only use its own brand's streams." };
+  if (code === "last_channel") return { code, message: "A room needs at least one chat channel. Add another before deleting this one." };
+  if (code === "channel_not_found") return { code, message: "That chat channel is not in this room." };
   if (code === "linked_record_missing") return { code, message: "A linked record (theme or stream) is missing in Webinar Rooms." };
   if (status >= 500) return { code, message: "Webinar Rooms had a problem. Try again in a minute." };
   return { code, message: `Webinar Rooms said: ${code.replace(/_/g, " ")}` };
@@ -185,6 +227,21 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     setStatus: async (id: string, status: "LIVE" | "OFFLINE") => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/status`, { status })).room,
     setMode: async (id: string, mode: RoomMode) => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/mode`, { mode })).room,
     report: async (id: string) => call<RoomReport>("GET", `/rooms/${seg(id)}/report`),
+
+    listChannels: async (roomId: string) => (await call<{ channels: RemoteChannel[] }>("GET", `/rooms/${seg(roomId)}/channels`)).channels,
+    createChannel: async (roomId: string, body: { name: string; staffOnly: boolean; sortOrder?: number }) =>
+      (await call<{ channel: RemoteChannel }>("POST", `/rooms/${seg(roomId)}/channels`, body)).channel,
+    updateChannel: async (id: string, body: { name?: string; staffOnly?: boolean; sortOrder?: number }) =>
+      (await call<{ channel: RemoteChannel }>("PATCH", `/channels/${seg(id)}`, body)).channel,
+    deleteChannel: async (id: string) => call<{ ok: true }>("DELETE", `/channels/${seg(id)}`),
+    /** The room's latest 200 messages, newest first, hidden ones included. */
+    listMessages: async (roomId: string) => (await call<{ messages: RemoteMessage[] }>("GET", `/rooms/${seg(roomId)}/messages`)).messages,
+    postMessage: async (roomId: string, body: { channelId: string; body: string; name: string }) =>
+      (await call<{ message: RemoteMessage }>("POST", `/rooms/${seg(roomId)}/messages`, body)).message,
+    setMessageHidden: async (id: string, hidden: boolean) => call<{ ok: true }>("PATCH", `/messages/${seg(id)}`, { hidden }),
+    getScript: async (roomId: string) => (await call<{ messages: ScriptLine[] }>("GET", `/rooms/${seg(roomId)}/script`)).messages,
+    /** Replaces the whole evergreen chat script. */
+    putScript: async (roomId: string, messages: ScriptLine[]) => call<{ count: number }>("PUT", `/rooms/${seg(roomId)}/script`, { messages }),
 
     listStreams: async (brandRef: string) => (await call<{ streams: RemoteStream[] }>("GET", `/streams${q(brandRef)}`)).streams.filter((st) => st.brandRef === brandRef),
     getStream: async (id: string) => (await call<{ stream: RemoteStream }>("GET", `/streams/${seg(id)}`)).stream,

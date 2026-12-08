@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { THEME_FIELDS, ctaOnAir, roomModeNow, formatWatch, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
+import {
+  THEME_FIELDS,
+  embedProvider,
+  fillJoinHours,
+  formatDuration,
+  formatScript,
+  parseChannelForm,
+  parseDuration,
+  parseHostPost,
+  parseScript,
+  percent,
+  shareOf,
+  sniffRoomFile,
+  ctaOnAir, roomModeNow, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
   return {
@@ -141,7 +154,134 @@ describe("helpers", () => {
     expect(roomUrl("https://watch.example.org/", "outlook-2027")).toBe("https://watch.example.org/r/outlook-2027");
     expect(normalizeColor("FFF")).toBe("#ffffff");
     expect(normalizeColor("nope")).toBeNull();
-    expect(formatWatch(725)).toBe("12m 05s");
-    expect(formatWatch(9)).toBe("9s");
+  });
+});
+
+describe("room video, evergreen and entry screen", () => {
+  const base = { title: "Briefing", slug: "briefing", sidebar: "CHAT", gate: "OPEN" };
+  it("keeps the defaults when the new fields are left alone", () => {
+    expect(parseRoomForm(form(base), allowed, toIso)).toMatchObject({
+      ok: true,
+      values: { videoSource: "IVS", embedUrl: null, videoWidth: 960, gateStyle: "PAGE", recordingSeconds: null, evergreenEveryMinutes: null, gateHeadline: "" },
+    });
+  });
+  it("takes a YouTube, Vimeo or Wistia link only, and needs one for EMBED", () => {
+    const ok = parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", videoWidth: "1280" }), allowed, toIso);
+    expect(ok).toMatchObject({ ok: true, values: { videoSource: "EMBED", embedUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", videoWidth: 1280 } });
+    expect(parseRoomForm(form({ ...base, videoSource: "EMBED" }), allowed, toIso).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://evil.example.com/v" }), allowed, toIso).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, videoSource: "FILE" }), allowed, toIso).ok).toBe(false);
+    for (const w of ["479", "1921", "800.5"]) expect(parseRoomForm(form({ ...base, videoWidth: w }), allowed, toIso).ok).toBe(false);
+  });
+  it("evergreen: length, one showing or a repeat every 5–1440 minutes", () => {
+    expect(parseRoomForm(form({ ...base, recordingLength: "1:02:30", evergreenRepeat: "yes", evergreenEveryMinutes: "90" }), allowed, toIso)).toMatchObject({
+      ok: true,
+      values: { recordingSeconds: 3750, evergreenEveryMinutes: 90 },
+    });
+    // "Once" ignores the minutes box.
+    expect(parseRoomForm(form({ ...base, evergreenRepeat: "no", evergreenEveryMinutes: "2" }), allowed, toIso)).toMatchObject({ ok: true, values: { evergreenEveryMinutes: null } });
+    expect(parseRoomForm(form({ ...base, evergreenRepeat: "yes", evergreenEveryMinutes: "4" }), allowed, toIso).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, recordingLength: "soon" }), allowed, toIso).ok).toBe(false);
+  });
+  it("entry screen style and wording", () => {
+    expect(parseRoomForm(form({ ...base, gateStyle: "OVERLAY", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" }), allowed, toIso)).toMatchObject({
+      ok: true,
+      values: { gateStyle: "OVERLAY", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" },
+    });
+    expect(parseRoomForm(form({ ...base, gateStyle: "MODAL" }), allowed, toIso).ok).toBe(false);
+  });
+  it("embed hosts and durations", () => {
+    expect(embedProvider("https://youtu.be/abcd1234")).toBe("youtube");
+    expect(embedProvider("https://vimeo.com/123456")).toBe("vimeo");
+    expect(embedProvider("https://acme.wistia.com/medias/abc123")).toBe("wistia");
+    expect(embedProvider("http://youtube.com/watch?v=x")).toBeNull();
+    expect(embedProvider("https://notyoutube.com/x")).toBeNull();
+    expect(embedProvider("https://youtube.com/")).toBeNull();
+    expect(embedProvider("https://vimeo.com/about")).toBeNull();
+    expect(parseDuration("45")).toBe(2700);
+    expect(parseDuration("45:10")).toBe(2710);
+    expect(parseDuration("")).toBeNull();
+    expect(parseDuration("1:75:00")).toBeNaN();
+    expect(parseDuration("75:00")).toBe(4500);
+    expect(formatDuration(3750)).toBe("1:02:30");
+    expect(formatDuration(65)).toBe("1:05");
+    expect(formatDuration(null)).toBe("");
+  });
+});
+
+describe("call-to-action colors", () => {
+  const base = { kind: "BANNER", name: "Offer" };
+  it("unticked colors follow the theme (null); ticked ones must be a color", () => {
+    expect(parseCtaForm(form({ ...base, colorBg: "#123456" }), toIso)).toMatchObject({ ok: true, values: { colorBg: null, colorText: null, colorButton: null, colorButtonText: null } });
+    expect(parseCtaForm(form({ ...base, colorBgOwn: "on", colorBg: "#ABC", colorButtonOwn: "on", colorButton: "#00ff00" }), toIso)).toMatchObject({
+      ok: true,
+      values: { colorBg: "#aabbcc", colorButton: "#00ff00", colorText: null },
+    });
+    expect(parseCtaForm(form({ ...base, colorTextOwn: "on", colorText: "red" }), toIso).ok).toBe(false);
+  });
+});
+
+describe("chat", () => {
+  it("channel form", () => {
+    expect(parseChannelForm(form({ name: "Trade ideas", staffOnly: "on", sortOrder: "2" }))).toEqual({ ok: true, values: { name: "Trade ideas", staffOnly: true, sortOrder: 2 } });
+    expect(parseChannelForm(form({ name: "General" }))).toEqual({ ok: true, values: { name: "General", staffOnly: false, sortOrder: 0 } });
+    expect(parseChannelForm(form({ name: "" })).ok).toBe(false);
+    expect(parseChannelForm(form({ name: "x", sortOrder: "1.5" })).ok).toBe(false);
+  });
+  it("host posts only into this room's channels", () => {
+    expect(parseHostPost(form({ channelId: "c1", body: "Welcome!" }), ["c1"])).toEqual({ ok: true, values: { channelId: "c1", body: "Welcome!", name: "Host" } });
+    expect(parseHostPost(form({ channelId: "other", body: "Hi" }), ["c1"]).ok).toBe(false);
+    expect(parseHostPost(form({ channelId: "c1", body: "  " }), ["c1"]).ok).toBe(false);
+  });
+  it("script: lines or pasted CSV, sorted by time, header skipped, commas kept in the message", () => {
+    const parsed = parseScript('time,name,message\n2:05, Host, Welcome, everyone\n\n30\tDana\tHi from Ohio\n"1:00:00","Sam","""Great"" call"');
+    expect(parsed).toEqual({
+      ok: true,
+      values: [
+        { atSecond: 30, name: "Dana", body: "Hi from Ohio" },
+        { atSecond: 125, name: "Host", body: "Welcome, everyone" },
+        { atSecond: 3600, name: "Sam", body: '"Great" call' },
+      ],
+    });
+    if (parsed.ok) expect(parseScript(formatScript(parsed.values))).toEqual(parsed);
+    expect(parseScript("")).toEqual({ ok: true, values: [] });
+    // Unquoted text keeps its quotes; a fully quoted message survives a save and reload.
+    expect(parseScript('5, Dana, I said ""hi""')).toMatchObject({ ok: true, values: [{ body: 'I said ""hi""' }] });
+    const quoted = [{ atSecond: 5, name: "Dana", body: '"Wow"' }];
+    expect(parseScript(formatScript(quoted))).toEqual({ ok: true, values: quoted });
+    expect(parseScript("soon, Dana, hi").ok).toBe(false);
+    expect(parseScript("1:00, , hi").ok).toBe(false);
+    expect(parseScript("1:00 Dana hi").ok).toBe(false);
+  });
+});
+
+describe("uploads", () => {
+  const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)]);
+  it("knows a file by its first bytes, never its name", () => {
+    expect(sniffRoomFile(bytes(0x89, 0x50, 0x4e, 0x47))).toBe("png");
+    expect(sniffRoomFile(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe("jpg");
+    expect(sniffRoomFile(bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50))).toBe("webp");
+    expect(sniffRoomFile(bytes(0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d))).toBe("mp4");
+    // QuickTime ("qt  ") and M4A audio are not MP4 video.
+    expect(sniffRoomFile(bytes(0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20))).toBeNull();
+    expect(sniffRoomFile(bytes(0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20))).toBeNull();
+    expect(sniffRoomFile(new TextEncoder().encode('<!-- logo --><!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe("svg");
+    expect(sniffRoomFile(new TextEncoder().encode('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>'))).toBe("svg");
+    expect(sniffRoomFile(new TextEncoder().encode("<html><script>alert(1)</script>"))).toBeNull();
+    expect(sniffRoomFile(bytes(0x50, 0x4b, 0x03, 0x04))).toBeNull();
+  });
+});
+
+describe("stats", () => {
+  it("percentages and the 48 join hours", () => {
+    expect(percent(0.1234)).toBe("12.3%");
+    expect(percent(0)).toBe("0%");
+    expect(shareOf(1, 0)).toBe("0%");
+    expect(shareOf(1, 4)).toBe("25%");
+    const now = Date.parse("2026-12-08T10:30:00Z");
+    const hours = fillJoinHours([{ hour: "2026-12-08T09:00:00.000Z", joins: 7 }], now);
+    expect(hours).toHaveLength(48);
+    expect(hours.at(-1)).toEqual({ hour: "2026-12-08T10:00:00.000Z", joins: 0 });
+    expect(hours.at(-2)).toEqual({ hour: "2026-12-08T09:00:00.000Z", joins: 7 });
   });
 });

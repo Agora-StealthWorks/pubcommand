@@ -52,6 +52,33 @@ describe("rooms client", () => {
     await expect(roomsClient("a", config, down).listStreams("b")).rejects.toMatchObject({ code: "unreachable" });
   });
 
+  it("chat, script and stats endpoints", async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ channels: [], messages: [], count: 2, ok: true, channel: { id: "c1" }, message: { id: "m1" } }), { status: 200 }));
+    const api = roomsClient("a", config, fetch);
+    await api.listChannels("r1");
+    await api.createChannel("r1", { name: "Ideas", staffOnly: false });
+    await api.updateChannel("c1", { name: "Ideas 2" });
+    await api.deleteChannel("c1");
+    await api.listMessages("r1");
+    await api.postMessage("r1", { channelId: "c1", body: "Hi", name: "Host" });
+    await api.setMessageHidden("m1", true);
+    await api.putScript("r1", [{ atSecond: 5, name: "Dana", body: "Hi" }]);
+    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/api/admin", "")}`);
+    expect(calls).toEqual([
+      "GET /rooms/r1/channels",
+      "POST /rooms/r1/channels",
+      "PATCH /channels/c1",
+      "DELETE /channels/c1",
+      "GET /rooms/r1/messages",
+      "POST /rooms/r1/messages",
+      "PATCH /messages/m1",
+      "PUT /rooms/r1/script",
+    ]);
+    expect(JSON.parse(String(fetch.mock.calls[6]![1].body))).toEqual({ hidden: true });
+    expect(JSON.parse(String(fetch.mock.calls[7]![1].body))).toEqual({ messages: [{ atSecond: 5, name: "Dana", body: "Hi" }] });
+    await expect(roomsClient("a", config, fakeFetch(409, { error: "last_channel" })).deleteChannel("c1")).rejects.toMatchObject({ message: expect.stringMatching(/at least one chat channel/) });
+  });
+
   it("joins validation issues", () => {
     expect(errorMessage(400, { error: "invalid", issues: [{ path: "slug", message: "Lowercase letters" }] }).message).toBe("slug: Lowercase letters");
     expect(errorMessage(401, { error: "unauthorized" }).message).toMatch(/ROOMS_API_TOKEN/);

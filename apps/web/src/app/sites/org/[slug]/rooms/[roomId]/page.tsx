@@ -1,11 +1,26 @@
-import { Button, Input, Label } from "@pubcommand/ui";
+import { Button, Input, Label, Textarea } from "@pubcommand/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { updateRoomAction } from "@/features/rooms/actions";
+import { updateRoomAction, uploadRecordingAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, isoToLocal, roomPublications, roomsZone } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
-import { GATE_LABELS, GATES, SIDEBAR_LABELS, SIDEBARS, formatWatch, roomModeNow, roomUrl } from "../../../../../../../../../modules/rooms/rooms";
+import {
+  GATE_LABELS,
+  GATE_STYLE_LABELS,
+  GATE_STYLES,
+  GATES,
+  ROOM_FILE_MAX_BYTES,
+  SIDEBAR_LABELS,
+  SIDEBARS,
+  VIDEO_SOURCE_LABELS,
+  VIDEO_SOURCES,
+  VIDEO_WIDTH,
+  formatDuration,
+  roomModeNow,
+  roomUrl,
+} from "../../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomSettingsPage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, roomId } = await params;
@@ -40,10 +55,10 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
         </a>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           {[
+            ["Watching now", report.watchingNow],
             ["Viewers", report.viewers],
-            ["Members", report.members],
-            ["Sign-ups", report.signups],
-            ["Avg. watched", formatWatch(report.avgWatchedSeconds)],
+            ["Paid members", report.paidMembers],
+            ["Avg. minutes", report.avgWatchMinutes],
             ["Offer clicks", report.ctaClicks],
           ].map(([label, value]) => (
             <div key={String(label)} className="rounded-lg bg-canvas p-3">
@@ -52,6 +67,11 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
             </div>
           ))}
         </dl>
+        {access.can.manage ? (
+          <Link href={`/rooms/${room.id}/stats`} className="mt-3 inline-block text-sm text-accent hover:underline">
+            All stats
+          </Link>
+        ) : null}
       </div>
 
       <form action={updateRoomAction} className="max-w-3xl space-y-5 rounded-xl border border-line bg-white p-4 sm:p-5">
@@ -110,9 +130,105 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
             <Label htmlFor="s-offline">Message while offline</Label>
             <Input id="s-offline" name="offlineMessage" maxLength={500} defaultValue={room.offlineMessage} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="s-recording">Recording (for Evergreen)</Label>
-            <Input id="s-recording" name="recordingUrl" type="url" maxLength={2000} placeholder="https://…" defaultValue={room.recordingUrl ?? ""} />
+        </fieldset>
+
+        <fieldset disabled={disabled} className="space-y-4 border-t border-line pt-4">
+          <h3 className="text-base font-semibold">Video</h3>
+          <div className="space-y-2">
+            {VIDEO_SOURCES.map((source) => (
+              <label key={source} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="radio" name="videoSource" value={source} defaultChecked={(room.videoSource ?? "IVS") === source} className="h-4 w-4" />
+                {VIDEO_SOURCE_LABELS[source]}
+              </label>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="s-embed">YouTube, Vimeo or Wistia link</Label>
+              <Input id="s-embed" name="embedUrl" type="url" maxLength={500} placeholder="https://www.youtube.com/watch?v=…" defaultValue={room.embedUrl ?? ""} />
+              <p className="text-xs text-muted">Used when the video comes from a link. Other sites are refused.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-width">Video size (px wide)</Label>
+              <Input
+                id="s-width"
+                name="videoWidth"
+                type="number"
+                inputMode="numeric"
+                min={VIDEO_WIDTH.min}
+                max={VIDEO_WIDTH.max}
+                step={10}
+                defaultValue={room.videoWidth ?? VIDEO_WIDTH.fallback}
+                className="w-32"
+              />
+              <p className="text-xs text-muted">
+                {VIDEO_WIDTH.min} to {VIDEO_WIDTH.max}. The video also shrinks to fit the screen.
+              </p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset disabled={disabled} className="space-y-4 border-t border-line pt-4">
+          <h3 className="text-base font-semibold">Evergreen</h3>
+          <p className="text-xs text-muted">A recording that plays like a live show from the start time. Upload an MP4 below or paste an MP4 or HLS (.m3u8) link.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="s-recording">Recording link</Label>
+              <Input id="s-recording" name="recordingUrl" type="url" maxLength={2000} placeholder="https://…/show.mp4" defaultValue={room.recordingUrl ?? ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-length">Length (h:mm:ss)</Label>
+              <Input id="s-length" name="recordingLength" maxLength={20} placeholder="1:02:30" defaultValue={formatDuration(room.recordingSeconds)} className="w-32" />
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Showings</p>
+              <label className="flex min-h-9 items-center gap-2 text-sm">
+                <input type="radio" name="evergreenRepeat" value="no" defaultChecked={!room.evergreenEveryMinutes} className="h-4 w-4" />
+                One showing, at the start time
+              </label>
+              <label className="flex min-h-9 flex-wrap items-center gap-2 text-sm">
+                <input type="radio" name="evergreenRepeat" value="yes" defaultChecked={Boolean(room.evergreenEveryMinutes)} className="h-4 w-4" />
+                Repeat every
+                <Input
+                  aria-label="Minutes between showings"
+                  name="evergreenEveryMinutes"
+                  type="number"
+                  inputMode="numeric"
+                  min={5}
+                  max={1440}
+                  defaultValue={room.evergreenEveryMinutes ?? 60}
+                  className="w-24"
+                />
+                minutes
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset disabled={disabled} className="space-y-4 border-t border-line pt-4">
+          <h3 className="text-base font-semibold">Entry screen</h3>
+          <div className="space-y-2">
+            {GATE_STYLES.map((style) => (
+              <label key={style} className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="radio" name="gateStyle" value={style} defaultChecked={(room.gateStyle ?? "PAGE") === style} className="h-4 w-4" />
+                {GATE_STYLE_LABELS[style]}
+              </label>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="s-gh">Headline</Label>
+              <Input id="s-gh" name="gateHeadline" maxLength={120} placeholder="Join the live briefing" defaultValue={room.gateHeadline ?? ""} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-gb">Button</Label>
+              <Input id="s-gb" name="gateButton" maxLength={40} placeholder="Enter the room" defaultValue={room.gateButton ?? ""} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="s-gt">Text</Label>
+              <Textarea id="s-gt" name="gateText" rows={3} maxLength={600} defaultValue={room.gateText ?? ""} />
+              <p className="text-xs text-muted">Leave blank for the standard wording. In an open room, guests can chat with just a name.</p>
+            </div>
           </div>
         </fieldset>
 
@@ -160,6 +276,21 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
         </fieldset>
         {disabled ? <p className="text-sm text-muted">You can look but not change this room.</p> : <Button type="submit">Save room</Button>}
       </form>
+
+      {disabled ? null : (
+        <form action={uploadRecordingAction} className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+          <input type="hidden" name="roomId" value={room.id} />
+          <h3 className="text-base font-semibold">Upload a recording</h3>
+          <p className="text-xs text-muted">
+            An MP4 up to {Math.round(ROOM_FILE_MAX_BYTES.video / 1024 / 1024)} MB, stored by PubCommand and set as this room&apos;s recording. Larger recordings: put them on a video host and paste
+            the link above.
+          </p>
+          <input type="file" name="recording" accept="video/mp4" required className="block w-full text-sm" />
+          <Button type="submit" variant="secondary">
+            Upload recording
+          </Button>
+        </form>
+      )}
     </div>
   );
 }
