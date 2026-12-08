@@ -42,8 +42,8 @@ export default async function MiniBlogHome({ params, searchParams }: { params: P
       {latest ? (
         <>
           {loaded.preview && postState(latest, now) === "scheduled" ? <p className="text-xs font-semibold text-[#b54708]">Scheduled: visitors see this from its publish time.</p> : null}
-          <TopAd post={latest} site={site} hrefs={hrefs} />
-          <PostBody post={latest} site={site} branding={branding} timeZone={timeZone} hrefs={hrefs} />
+          <TopAd post={latest} site={site} base={base} hrefs={hrefs} />
+          <PostBody post={latest} site={site} base={base} branding={branding} timeZone={timeZone} hrefs={hrefs} />
         </>
       ) : (
         <div className="mb-card" style={{ textAlign: "center" }}>

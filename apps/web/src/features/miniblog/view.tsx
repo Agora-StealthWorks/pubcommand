@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { RichContentStyles } from "@/components/rich-text-editor/content-css";
 import { parseAdCodes, resolveAd, splitAtContentAd, stripContentAd, type ResolvedAd } from "../../../../../modules/miniblog/ads";
+import { parseAdLibrary, parseBottomPosition, type AdSlot } from "../../../../../modules/miniblog/custom-ads";
 import { rewriteLinks } from "../../../../../modules/miniblog/links";
 import { subscribeKind } from "../../../../../modules/miniblog/mediums";
 import { emailComplianceLines } from "../../../../../modules/miniblog/sms";
 import { formatZonedDate } from "../../../../../modules/miniblog/time";
-import { AdCodeSlot, ArchiveCard, BlogHeader, LookRoot, PostArticle, SubscribeBox, TLetterFooter, TextAd, type ArchiveLink } from "./article";
+import { AdCodeSlot, ArchiveCard, BlogHeader, CustomAdView, LookRoot, PostArticle, SubscribeBox, TLetterFooter, type AdLinks, type ArchiveLink } from "./article";
 import type { Branding, PostRow, SiteRow } from "./data";
 import { MiniBlogTracker } from "./tracker";
 import { sanitizeRich } from "./sanitize";
@@ -117,22 +118,38 @@ export function SubscribeCard({ site, base }: { site: SiteRow; branding?: Brandi
   return <SubscribeBox title={`Get ${site.programName || site.name} by email`} tagline={site.tagline} href={`${base}/subscribe`} cta="Subscribe by email" />;
 }
 
-function AdZone({ ad, hrefs, label, postKey }: { ad: ResolvedAd; hrefs?: Map<string, string>; label: string; postKey?: string }) {
+function AdZone({ ad, links, label, postKey }: { ad: ResolvedAd; links: AdLinks; label: string; postKey?: string }) {
   if (!ad) return null;
-  if (ad.kind === "text") return <TextAd text={ad.text} href={ad.link ? hrefs?.get(ad.link) ?? ad.link : null} />;
+  if (ad.kind === "custom") return <CustomAdView ad={ad.ad} links={links} />;
   return <AdCodeSlot key={`${label}:${ad.code.id}:${postKey ?? ""}`} html={ad.code.code} label={`${label}:${ad.code.id}`} />;
 }
 
+/** Tracked links (stored URL → /go/ path) and image paths for a post's custom ads. */
+function adLinks(base: string, hrefs?: Map<string, string>): AdLinks {
+  return { href: (url) => hrefs?.get(url) ?? url, imageSrc: (id) => `${base}/asset/${id}` };
+}
+
+/** What fills one of a post's ad slots. */
+export function postSlotAd(post: PostRow, site: SiteRow, slot: AdSlot): ResolvedAd {
+  const codes = parseAdCodes(site.adCodes);
+  const library = parseAdLibrary(site.adLibrary);
+  if (slot === "top") return resolveAd(post.topAd, { text: post.topAdText, link: post.topAdLink, custom: post.topAdCustom }, codes, library);
+  if (slot === "content") return resolveAd(post.contentAd, { text: post.contentAdText, link: post.contentAdLink, custom: post.contentAdCustom }, codes, library);
+  return resolveAd(post.bottomAd, { text: post.bottomAdText, link: post.bottomAdLink, custom: post.bottomAdCustom }, codes, library);
+}
+
 /** The top ad for a post (above its card). */
-export function TopAd({ post, site, hrefs }: { post: PostRow; site: SiteRow; hrefs?: Map<string, string> }) {
-  return <AdZone ad={resolveAd(post.topAd, post.topAdText, post.topAdLink, parseAdCodes(site.adCodes))} hrefs={hrefs} label="top" postKey={post.id} />;
+export function TopAd({ post, site, base, hrefs }: { post: PostRow; site: SiteRow; base: string; hrefs?: Map<string, string> }) {
+  return <AdZone ad={postSlotAd(post, site, "top")} links={adLinks(base, hrefs)} label="top" postKey={post.id} />;
 }
 
 /** A post. `hrefs` (stored URL → tracked /go/ path) turns its links into counted links. */
-export function PostBody({ post, site, branding, timeZone, hrefs }: { post: PostRow; site: SiteRow; branding: Branding; timeZone: string; hrefs?: Map<string, string> }) {
+export function PostBody({ post, site, base, branding, timeZone, hrefs }: { post: PostRow; site: SiteRow; base: string; branding: Branding; timeZone: string; hrefs?: Map<string, string> }) {
   const clean = sanitizeRich(post.bodyHtml);
   const html = hrefs?.size ? rewriteLinks(clean, (url) => hrefs.get(url) ?? null) : clean;
-  const contentAd = resolveAd(post.contentAd, post.contentAdText, post.contentAdLink, parseAdCodes(site.adCodes));
+  const links = adLinks(base, hrefs);
+  const contentAd = postSlotAd(post, site, "content");
+  const bottomAd = postSlotAd(post, site, "bottom");
   const { before, after } = contentAd ? splitAtContentAd(html) : { before: stripContentAd(html), after: null };
   const buttonHref = post.buttonUrl ? hrefs?.get(post.buttonUrl.trim()) ?? post.buttonUrl : null;
   return (
@@ -142,10 +159,12 @@ export function PostBody({ post, site, branding, timeZone, hrefs }: { post: Post
       title={post.title}
       bodyBefore={before}
       bodyAfter={after}
-      contentAd={<AdZone ad={contentAd} hrefs={hrefs} label="content" postKey={post.id} />}
+      contentAd={<AdZone ad={contentAd} links={links} label="content" postKey={post.id} />}
       actionToTake={post.actionToTake}
       actionSecondary={post.actionSecondary}
       button={post.buttonText && buttonHref ? { text: post.buttonText, href: buttonHref } : null}
+      bottomAd={bottomAd ? <AdZone ad={bottomAd} links={links} label="bottom" postKey={post.id} /> : null}
+      bottomPosition={parseBottomPosition(post.bottomAdPosition)}
     />
   );
 }

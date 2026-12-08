@@ -15,6 +15,7 @@ import { can } from "@pubcommand/core";
 import { deletePost, savePost } from "@/features/miniblog/actions";
 import { miniBlogPath } from "../../../../../../../../../../../modules/miniblog/paths";
 import { parseAdCodes } from "../../../../../../../../../../../modules/miniblog/ads";
+import { parseAdLibrary, parseBottomPosition } from "../../../../../../../../../../../modules/miniblog/custom-ads";
 import { postState } from "../../../../../../../../../../../modules/miniblog/site";
 import { utcToZonedLocal, zoneLabel } from "../../../../../../../../../../../modules/miniblog/time";
 
@@ -90,12 +91,6 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
           category: post.category ?? "",
           tickers: post.tickers ?? "",
           bodyHtml: post.bodyHtml,
-          topAd: post.topAd,
-          topAdText: post.topAdText ?? "",
-          topAdLink: post.topAdLink ?? "",
-          contentAd: post.contentAd,
-          contentAdText: post.contentAdText ?? "",
-          contentAdLink: post.contentAdLink ?? "",
           actionToTake: post.actionToTake ?? "",
           actionSecondary: post.actionSecondary ?? "",
           buttonText: post.buttonText ?? "",
@@ -106,6 +101,13 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
         siteName={site.name}
         categories={site.postCategories}
         adCodes={codes}
+        library={parseAdLibrary(site.adLibrary)}
+        ads={{
+          top: { choice: post.topAd, text: post.topAdText, link: post.topAdLink, custom: post.topAdCustom },
+          content: { choice: post.contentAd, text: post.contentAdText, link: post.contentAdLink, custom: post.contentAdCustom },
+          bottom: { choice: post.bottomAd, text: post.bottomAdText, link: post.bottomAdLink, custom: post.bottomAdCustom },
+        }}
+        bottomPosition={parseBottomPosition(post.bottomAdPosition)}
         zoneLabel={zoneLabel(post.publishAt, timeZone)}
         canWrite={canWrite}
         buttons={buttons}

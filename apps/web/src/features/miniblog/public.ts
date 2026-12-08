@@ -205,7 +205,7 @@ export async function handleBeacon(request: Request, orgSlug: string, siteSlug: 
     const loaded = await loadPublicSite(orgSlug, siteSlug);
     if (!loaded || loaded.preview) return NO_CONTENT();
     const db = tenantDb(loaded.organizationId);
-    const post = await db.textPost.findFirst({ where: { id: beacon.postId, siteId: loaded.site.id, deletedAt: null, status: "published", publishAt: { lte: loaded.now } }, select: { id: true, topAd: true, contentAd: true } });
+    const post = await db.textPost.findFirst({ where: { id: beacon.postId, siteId: loaded.site.id, deletedAt: null, status: "published", publishAt: { lte: loaded.now } }, select: { id: true, topAd: true, contentAd: true, bottomAd: true } });
     if (!post) return NO_CONTENT();
     // Both kinds need a recorded view of this post by this visitor in the last 6 hours.
     const since = new Date(loaded.now.getTime() - 6 * 3600 * 1000);
@@ -232,8 +232,8 @@ export async function handleBeacon(request: Request, orgSlug: string, siteSlug: 
   return NO_CONTENT();
 }
 
-async function recordZoneClick(request: Request, loaded: LoadedSite, post: { id: string; topAd: string; contentAd: string }, slot: AdZoneSlot, zoneId: string, visitorId: string): Promise<void> {
-  const choice = parseAdChoice(slot === "top" ? post.topAd : post.contentAd);
+async function recordZoneClick(request: Request, loaded: LoadedSite, post: { id: string; topAd: string; contentAd: string; bottomAd: string }, slot: AdZoneSlot, zoneId: string, visitorId: string): Promise<void> {
+  const choice = parseAdChoice(slot === "top" ? post.topAd : slot === "content" ? post.contentAd : post.bottomAd);
   if (choice.kind !== "code" || choice.id !== zoneId) return;
   const zone = parseAdCodes(loaded.site.adCodes).find((code) => code.id === zoneId);
   if (!zone) return;
