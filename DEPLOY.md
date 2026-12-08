@@ -240,4 +240,4 @@ Not built. A later phase can let an organization attach its own hostname, for ex
 
 ## Object storage
 
-Keys, when uploads exist, are `org/{organizationId}/brand/{brandId}/workspace/{workspaceId}/{moduleId}/{object}`. The helper is `storagePrefix` in `@pubcommand/core`. Nothing is uploaded in this phase.
+Keys, when uploads exist, are `org/{organizationId}/brand/{brandId}/workspace/{workspaceId}/{moduleId}/{object}`. The helper is `storagePrefix` in `@pubcommand/core`. Rooms uploads branding images and evergreen recordings to `org/{organizationId}/brand/{brandId}/rooms/{uuid}.{ext}` and serves them at `<org host>/p/rooms-file/<brandId>/<uuid>.<ext>` (`modules/rooms/README.md`).

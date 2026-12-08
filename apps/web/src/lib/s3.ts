@@ -82,3 +82,21 @@ export async function s3Delete(config: S3Config, key: string): Promise<void> {
   const response = await send(config, "DELETE", key);
   if (!response.ok && response.status !== 404) throw new Error(`Bucket delete failed (${response.status})`);
 }
+
+/**
+ * The object as a streaming response (for serving files and video without loading them into memory).
+ * `range` is passed through (e.g. "bytes=0-1023"), so video players can seek. Not retried.
+ */
+export async function s3Open(config: S3Config, key: string, range?: string | null): Promise<Response> {
+  const signed = signS3Request(config, { method: "GET", key });
+  const { host: _host, ...headers } = signed.headers;
+  const safeRange = range && /^bytes=\d*-\d*$/.test(range) ? range : null;
+  // Time out only while waiting for the answer's headers: a viewer may read the body for a whole show.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    return await fetch(signed.url, { method: "GET", headers: { ...headers, ...(safeRange ? { range: safeRange } : {}) }, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}

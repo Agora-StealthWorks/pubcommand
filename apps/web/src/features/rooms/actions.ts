@@ -7,8 +7,12 @@ import {
   MODE_LABELS,
   ROOM_MODES,
   SIDEBARS,
+  THEME_FIELDS,
+  parseChannelForm,
   parseCtaForm,
+  parseHostPost,
   parseRoomForm,
+  parseScript,
   parseStreamForm,
   parseThemeForm,
   roomModeNow,
@@ -19,7 +23,19 @@ import {
 } from "../../../../../modules/rooms/rooms";
 import { RoomsApiError } from "./client";
 import { roomsAction, withMessage } from "./guard";
-import { apiErrorMessage, brandRoom, brandStream, brandTheme, brandThemeDefaults, localToIso, roomPublications, roomsZone } from "./server";
+import {
+  apiErrorMessage,
+  brandRoom,
+  brandStream,
+  brandTheme,
+  brandThemeDefaults,
+  discardRoomFiles,
+  formFile,
+  localToIso,
+  roomPublications,
+  roomsZone,
+  uploadRoomFile,
+} from "./server";
 
 /**
  * Rooms server actions. Each one: permission check, brand check (the record's brandRef must be the
@@ -93,8 +109,42 @@ export async function updateRoomAction(formData: FormData) {
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
   const { room } = result.value;
-  await audit(ctx, "rooms.room.updated", "room", room.id, { slug: room.slug, gate: room.gate, streamId: room.streamId, accessPublicationIds: room.accessPublicationIds, signupPublicationIds: room.signupPublicationIds });
+  await audit(ctx, "rooms.room.updated", "room", room.id, {
+    slug: room.slug,
+    gate: room.gate,
+    gateStyle: room.gateStyle ?? null,
+    streamId: room.streamId,
+    videoSource: room.videoSource ?? null,
+    videoWidth: room.videoWidth ?? null,
+    evergreenEveryMinutes: room.evergreenEveryMinutes ?? null,
+    accessPublicationIds: room.accessPublicationIds,
+    signupPublicationIds: room.signupPublicationIds,
+  });
   redirect(withMessage(back, "notice", "Room saved."));
+}
+
+/** Upload an MP4 recording for Evergreen to PubCommand's file storage and use it as the room's recording. */
+export async function uploadRecordingAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}`;
+  const ctx = await roomsAction("rooms.write", back);
+  const file = formFile(formData, "recording");
+  if (!file) redirect(withMessage(back, "error", "Pick an MP4 file to upload."));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const upload = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file, want: "video" });
+    try {
+      // The old length belongs to the old recording: staff type the new one in Settings.
+      await ctx.api.updateRoom(roomId, { recordingUrl: upload.url, recordingSeconds: null });
+    } catch (error) {
+      await discardRoomFiles(ctx.resolved.id, ctx.brand.id, [upload.name]);
+      throw error;
+    }
+    return upload;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.recording.uploaded", "room_file", result.value.name, { roomId, size: result.value.size });
+  redirect(withMessage(back, "notice", "Recording uploaded and set for this room. Add its length so Evergreen knows when a showing ends."));
 }
 
 // Live controls --------------------------------------------------------------------------------
@@ -151,28 +201,45 @@ export async function saveThemeAction(formData: FormData) {
   const back = `/rooms/${roomId}/theme`;
   const ctx = await roomsAction("rooms.write", back);
   const useBrand = text(formData, "intent") === "brand";
+  const uploaded: string[] = [];
   const result = await attempt(async () => {
     const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
     const { theme, owned } = await brandTheme(ctx.api, room, ctx.brand.id);
     let values: Record<string, string>;
     if (useBrand) values = { ...(await brandThemeDefaults(ctx.resolved.id, ctx.brand.id, ctx.origin)), name: theme.name };
     else {
-      const parsed = parseThemeForm(formData);
+      // Images are uploads, never typed links: a new file replaces the image, "Remove" clears it,
+      // otherwise the saved image stays (read from the theme, not from the form).
+      const images: Record<string, string> = {};
+      for (const field of THEME_FIELDS.filter((f) => f.kind === "image")) {
+        const file = formFile(formData, `${field.key}File`);
+        if (file) {
+          const upload = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file, want: "image" });
+          images[field.key] = upload.url;
+          uploaded.push(upload.name);
+        } else if (text(formData, `${field.key}Remove`) === "on") images[field.key] = "";
+        else images[field.key] = String((theme as unknown as Record<string, unknown>)[field.key] ?? "");
+      }
+      const parsed = parseThemeForm({ get: (key: string) => (key in images ? images[key] : formData.get(key)) });
       if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
       values = parsed.values;
     }
     const body = { ...themeApiBody(values), ownerRef: ctx.brand.id };
     if (owned) {
       await ctx.api.updateTheme(theme.id, body);
-      return { themeId: theme.id };
+      return { themeId: theme.id, uploaded };
     }
     // A theme no brand owns may be shared with other brands' rooms: give this room its own copy.
     const copy = await ctx.api.createTheme(body);
     await ctx.api.updateRoom(room.id, { themeId: copy.id });
-    return { themeId: copy.id };
+    return { themeId: copy.id, uploaded };
   });
-  if (!result.ok) redirect(withMessage(back, "error", result.error));
-  await audit(ctx, useBrand ? "rooms.theme.reset_to_brand" : "rooms.theme.updated", "room_theme", result.value.themeId, { roomId });
+  if (!result.ok) {
+    // Files uploaded before a later step failed are not used by any theme.
+    await discardRoomFiles(ctx.resolved.id, ctx.brand.id, uploaded);
+    redirect(withMessage(back, "error", result.error));
+  }
+  await audit(ctx, useBrand ? "rooms.theme.reset_to_brand" : "rooms.theme.updated", "room_theme", result.value.themeId, { roomId, uploadedFiles: result.value.uploaded });
   redirect(withMessage(back, "notice", useBrand ? "Theme reset to the brand's look. Open rooms repaint without a reload." : "Theme saved. Open rooms repaint without a reload."));
 }
 
@@ -232,7 +299,12 @@ export async function saveCtaAction(formData: FormData) {
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
   const { cta, created } = result.value;
-  await audit(ctx, created ? "rooms.cta.created" : "rooms.cta.updated", "room_cta", cta.id, { roomId, kind: cta.kind, trigger: cta.trigger });
+  await audit(ctx, created ? "rooms.cta.created" : "rooms.cta.updated", "room_cta", cta.id, {
+    roomId,
+    kind: cta.kind,
+    trigger: cta.trigger,
+    ownColors: [cta.colorBg, cta.colorText, cta.colorButton, cta.colorButtonText].some(Boolean),
+  });
   redirect(withMessage(back, "notice", created ? "Call-to-action added." : "Call-to-action saved."));
 }
 
@@ -293,4 +365,108 @@ export async function questionStatusAction(formData: FormData) {
   // The question text stays out of the audit row: it is a viewer's private message.
   await audit(ctx, `rooms.question.${status.toLowerCase()}`, "room_question", questionId, { roomId });
   redirect(back);
+}
+
+// Chat -----------------------------------------------------------------------------------------
+
+/** Add a chat channel to a room, or rename / reorder / make staff-only. */
+export async function saveChannelAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const channelId = text(formData, "channelId", 64);
+  const back = `/rooms/${roomId}/chat`;
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const parsed = parseChannelForm(formData);
+    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    if (channelId) {
+      // Channel ids are checked against this room's channels: Webinar Rooms' channel routes are not room-scoped.
+      if (!(await ctx.api.listChannels(roomId)).some((c) => c.id === channelId)) throw new RoomsApiError(400, "form", "That channel is not in this room.");
+      return { channel: await ctx.api.updateChannel(channelId, parsed.values), created: false };
+    }
+    return { channel: await ctx.api.createChannel(roomId, parsed.values), created: true };
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  const { channel, created } = result.value;
+  await audit(ctx, created ? "rooms.channel.created" : "rooms.channel.updated", "room_channel", channel.id, { roomId, staffOnly: channel.staffOnly });
+  redirect(withMessage(back, "notice", created ? `Channel "${channel.name}" added.` : "Channel saved."));
+}
+
+export async function deleteChannelAction(formData: FormData) {
+  await assertAgentMay("delete", "rooms");
+  const roomId = text(formData, "roomId", 64);
+  const channelId = text(formData, "channelId", 64);
+  const back = `/rooms/${roomId}/chat`;
+  const ctx = await roomsAction("rooms.write", back);
+  if (text(formData, "confirm") !== "on") redirect(withMessage(back, "error", "Tick \"Delete its messages too\" to delete a channel."));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const channel = (await ctx.api.listChannels(roomId)).find((c) => c.id === channelId);
+    if (!channel) throw new RoomsApiError(400, "form", "That channel is not in this room.");
+    await ctx.api.deleteChannel(channelId);
+    return channel;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.channel.deleted", "room_channel", channelId, { roomId });
+  redirect(withMessage(back, "notice", `Channel "${result.value.name}" and its messages deleted.`));
+}
+
+/** Hide a chat message for everyone (or restore it). */
+export async function setMessageHiddenAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const messageId = text(formData, "messageId", 64);
+  const hidden = text(formData, "hidden") === "yes";
+  const back = `/rooms/${roomId}/live`;
+  if (hidden) await assertAgentMay("delete", "rooms");
+  const ctx = await roomsAction("rooms.live", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    // The message must be one of this room's (the moderation list: the latest 200).
+    if (!(await ctx.api.listMessages(roomId)).some((m) => m.id === messageId)) throw new RoomsApiError(400, "form", "That message is not in this room's recent chat.");
+    await ctx.api.setMessageHidden(messageId, hidden);
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  // The message text and the viewer's name stay out of the audit row.
+  await audit(ctx, hidden ? "rooms.message.hidden" : "rooms.message.restored", "room_message", messageId, { roomId });
+  redirect(withMessage(back, "notice", hidden ? "Message hidden for everyone." : "Message restored."));
+}
+
+/** Post in the room's chat as the host (staff-only channels included). */
+export async function hostPostAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/live`;
+  const ctx = await roomsAction("rooms.live", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const channels = await ctx.api.listChannels(roomId);
+    const parsed = parseHostPost(formData, channels.map((c) => c.id));
+    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    return ctx.api.postMessage(roomId, parsed.values);
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.message.posted", "room_message", result.value.id, { roomId, channelId: result.value.channelId });
+  redirect(withMessage(back, "notice", "Posted."));
+}
+
+/** Replace the evergreen chat script (the messages shown at set seconds of the recording). */
+export async function saveScriptAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/chat`;
+  const raw = formData.get("script");
+  const parsed = parseScript(typeof raw === "string" ? raw.slice(0, 1_500_000) : "");
+  // Clearing the script removes every scripted message: it needs the delete gate and a ticked box.
+  if (parsed.ok && parsed.values.length === 0) await assertAgentMay("delete", "rooms");
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    if (parsed.values.length === 0 && text(formData, "confirmClear") !== "on") {
+      const saved = await ctx.api.getScript(roomId);
+      if (saved.length) throw new RoomsApiError(400, "form", "The script is empty. Tick \"Clear the whole script\" to remove every scripted message.");
+    }
+    return ctx.api.putScript(roomId, parsed.values);
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.script.replaced", "room", roomId, { count: result.value.count });
+  redirect(withMessage(back, "notice", `Chat script saved: ${result.value.count} message${result.value.count === 1 ? "" : "s"}.`));
 }

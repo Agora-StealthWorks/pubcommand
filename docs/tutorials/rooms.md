@@ -4,7 +4,7 @@ app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live webinar rooms for your brand, brand them, decide who may enter, and run the show with live controls and a private question queue.
+summary: Set up live, evergreen and community rooms for your brand, brand them, decide who may enter, run the show with live controls and chat moderation, and see each room's stats.
 ---
 
 # Run webinar rooms
@@ -15,7 +15,7 @@ Rooms is where you set up and run your brand's webinar rooms. Viewers watch at t
 
 ## When to use it
 
-- You are putting on a live webinar, a members' briefing or a replay.
+- You are putting on a live webinar, a members' briefing, an evergreen replay or a community chat room.
 - You want to switch the room between modes while people watch.
 - You want to show an offer at the right moment, or read viewers' questions privately.
 
@@ -23,7 +23,7 @@ Rooms is where you set up and run your brand's webinar rooms. Viewers watch at t
 
 1. Open **Rooms** and press **New room**.
 2. Type a **Title**. The **Link name** is the end of the room's address; leave it empty to use the title.
-3. Pick a **Mode** (Live only or Live + chat work today) and a **Stream**.
+3. Pick a **Mode**: **Live only**, **Live + chat**, **Evergreen** (a recording that plays like a live show) or **Community** (chat channels, no video). Pick a **Stream** if the video comes from your own stream.
 4. Press **Create room**. The room starts in your brand's colors, fonts and logo, with a free sign-up.
 
 ## Decide who may enter
@@ -33,21 +33,51 @@ Rooms is where you set up and run your brand's webinar rooms. Viewers watch at t
 3. For Free sign-up, tick the free publications people are signed up to. For Paid members only, tick the publications that unlock the room (tick none to let in any paying member).
 4. Press **Save room**.
 
-Members sign in with their website account, the same one they use on your website.
+Members sign in with their website account, the same one they use on your website. In an **Open** room, guests can chat with just a name.
+
+## Change the entry screen
+
+1. In the room's **Settings**, find **Entry screen**.
+2. Pick **A sign-up page before the room** or **The room blurred, with the sign-up as a pop-up over it**.
+3. Type your own **Headline**, **Text** and **Button** wording, or leave them blank for the standard wording.
+4. Press **Save room**.
+
+## Choose the video
+
+1. In the room's **Settings**, find **Video**.
+2. Pick **Our stream (Amazon IVS)**, or **YouTube, Vimeo or Wistia link** and paste the link. Links to other sites are not accepted.
+3. Set **Video size** in pixels wide (480 to 1920; normal is 960). On small screens the video still shrinks to fit.
+4. Press **Save room**.
+
+## Set up an Evergreen room
+
+1. In the room's **Settings**, find **Evergreen**.
+2. Add the recording: under **Upload a recording**, pick an MP4 (up to 55 MB) and press **Upload recording**. For a bigger file, put it on a video host and paste its MP4 or HLS link into **Recording link**.
+3. Type the **Length** (like 1:02:30) and the **Starts** time.
+4. Under **Showings**, pick **One showing** or **Repeat every** and the number of minutes (5 to 1440).
+5. Press **Save room**. To add chat messages that appear during the recording, see "Chat" below.
 
 ## Change the look
 
 1. In the room, open **Branding**.
-2. Change any logo, color, font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
-3. To make the logo bigger or smaller, type a number in **Logo size** (in pixels, from 24 to 160; the normal size is 56), then press **Save theme**. The preview at the top shows the new size.
-4. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56.
+2. To add or change a logo or the square icon, press the file button under it and pick an image from your computer (PNG, JPG, WebP, GIF or SVG, up to 5 MB). Tick **Remove** to take one away.
+3. Change any color, font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
+4. To make the logo bigger or smaller, type a number in **Logo size** (in pixels, from 24 to 160; the normal size is 56), then press **Save theme**. The preview at the top shows the new size.
+5. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56.
 
 ## Add calls-to-action
 
 1. In the room, open **Calls-to-action**.
 2. Fill in **New call-to-action**: a name only staff see, the kind (Banner, Pinned note, Pop-up, Highlight), the headline, text, button and link.
 3. Under **Shows**, pick **By hand** (you fire it during the show) or a trigger: minutes into the show, a clock time, or after a viewer has watched some minutes.
-4. Press **Add call-to-action**.
+4. Under **Colors**, tick a color and pick it to give this offer its own background, text, button or button text color. Unticked colors follow the room's Branding.
+5. Press **Add call-to-action**.
+
+## Chat
+
+1. In the room, open **Chat**.
+2. **Chat channels:** type a name under **New channel** and press **Add channel**. Tick **Staff only** for an announcements channel that viewers can read but only staff post in. Change a name or **Order** and press **Save**. To delete a channel, tick **Delete its messages too** and press **Delete**. A room always keeps at least one channel.
+3. **Evergreen chat script:** type one message per line as `time, name, message` (like `2:05, Host, Welcome everyone`), or paste three columns from a spreadsheet. Press **Save script**. Saving replaces the whole script. To remove it all, empty the box, tick **Clear the whole script** and save.
 
 ## Run the show
 
@@ -57,6 +87,11 @@ Members sign in with their website account, the same one they use on your websit
 4. Under **Beside the stream**, pick **Chat** or **Q&A box**. Viewers see one or the other, never both.
 5. Under **Calls-to-action**, press **Fire now** to show one and **Hide** to take it down.
 6. Under **Private questions**, press **Answered** or **Archive** as you go. Only staff see questions.
+7. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back.
+
+## See the stats
+
+Admins can open **Stats** in a room: who is watching now, how many came, paid members and free viewers, average minutes watched, how many stayed 10 and 30 minutes, offer clicks and the click rate, clicks for each call-to-action, questions, chat activity and joins per hour for the last two days. Stats show numbers only, never names or emails.
 
 ## Streams
 
@@ -65,7 +100,8 @@ A stream is one Amazon IVS channel. Admins add them under **Rooms → Streams** 
 ## Tips
 
 - One broadcast can feed two rooms: a free room and a members room on the same stream.
-- The settings page shows viewers, members, sign-ups, average watch time and offer clicks for the room.
+- The settings page shows a quick summary: watching now, viewers, paid members, average minutes and offer clicks.
+- Use the blurred pop-up entry screen to let people see the room before they sign up.
 
 ## Common questions
 
@@ -74,3 +110,7 @@ A stream is one Amazon IVS channel. Admins add them under **Rooms → Streams** 
 **I can see rooms but not Live controls.** Running a show needs the live permission. Ask your organization admin.
 
 **Can viewers see other people's questions?** No. A viewer sees only their own question; staff see them all here.
+
+**My recording won't upload.** Uploads are MP4 only, up to 55 MB. For longer recordings, put the file on a video host and paste the link in **Recording link**.
+
+**Why can't I paste a logo link?** Logos are uploaded so they always load in the room. Use the file button under each logo.

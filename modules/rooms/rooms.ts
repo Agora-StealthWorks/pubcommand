@@ -12,8 +12,13 @@ export const MODE_LABELS: Record<RoomMode, string> = {
   EVERGREEN: "Evergreen",
   COMMUNITY: "Community",
 };
-/** Modes the viewer app can show today; the others show a "being built" panel. */
-export const MODE_READY: Record<RoomMode, boolean> = { LIVE_ONLY: true, LIVE_CHAT: true, EVERGREEN: false, COMMUNITY: false };
+/** What each mode shows viewers. */
+export const MODE_HELP: Record<RoomMode, string> = {
+  LIVE_ONLY: "The live video and offers, no chat.",
+  LIVE_CHAT: "The live video with chat or the Q&A box beside it.",
+  EVERGREEN: "A recording that plays like a live show, with a scripted chat.",
+  COMMUNITY: "Chat channels only, no video.",
+};
 /** Modes with a sidebar beside the stream (a chat or the private Q&A box). */
 export const MODE_HAS_SIDEBAR: Record<RoomMode, boolean> = { LIVE_ONLY: false, LIVE_CHAT: true, EVERGREEN: true, COMMUNITY: false };
 
@@ -52,6 +57,18 @@ export const CTA_TRIGGER_LABELS: Record<CtaTrigger, string> = {
   AT_MINUTE: "Minutes into the show",
   AT_TIME: "At a clock time",
   WATCHED_MINUTES: "After a viewer watched N minutes",
+};
+
+export const VIDEO_SOURCES = ["IVS", "EMBED"] as const;
+export type VideoSource = (typeof VIDEO_SOURCES)[number];
+export const VIDEO_SOURCE_LABELS: Record<VideoSource, string> = { IVS: "Our stream (Amazon IVS)", EMBED: "YouTube, Vimeo or Wistia link" };
+export const VIDEO_WIDTH = { min: 480, max: 1920, fallback: 960 } as const;
+
+export const GATE_STYLES = ["PAGE", "OVERLAY"] as const;
+export type GateStyle = (typeof GATE_STYLES)[number];
+export const GATE_STYLE_LABELS: Record<GateStyle, string> = {
+  PAGE: "A sign-up page before the room",
+  OVERLAY: "The room blurred, with the sign-up as a pop-up over it",
 };
 
 export const QUESTION_STATUSES = ["NEW", "ANSWERED", "ARCHIVED"] as const;
@@ -273,9 +290,73 @@ export type RoomFormValues = {
   signupPublicationIds: string[];
   startsAt: string | null;
   recordingUrl: string | null;
+  recordingSeconds: number | null;
+  evergreenEveryMinutes: number | null;
+  videoSource: VideoSource;
+  embedUrl: string | null;
+  videoWidth: number;
+  gateStyle: GateStyle;
+  gateHeadline: string;
+  gateText: string;
+  gateButton: string;
   questionsEnabled: boolean;
   offlineMessage: string;
 };
+
+/**
+ * Only YouTube, Vimeo and Wistia links over https (Webinar Rooms checks the exact link too).
+ * Returns the provider, or null.
+ */
+export function embedProvider(link: string): "youtube" | "vimeo" | "wistia" | null {
+  let u: URL;
+  try {
+    u = new URL(link.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  // The same hosts and video-id checks as Webinar Rooms (src/lib/embed.ts), so a bad link is caught here.
+  const host = u.hostname.toLowerCase().replace(/^www\.|^m\./, "");
+  const parts = u.pathname.split("/").filter(Boolean);
+  const idOk = (id: string | null | undefined) => !!id && /^[\w-]{4,64}$/.test(id);
+  if (host === "youtube.com" || host === "youtube-nocookie.com" || host === "youtu.be") {
+    const id = host === "youtu.be" ? parts[0] : parts[0] === "watch" ? u.searchParams.get("v") : ["live", "embed", "shorts"].includes(parts[0] ?? "") ? parts[1] : null;
+    return idOk(id) ? "youtube" : null;
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    if (parts[0] === "event") return /^\d+$/.test(parts[1] ?? "") ? "vimeo" : null;
+    const id = host === "player.vimeo.com" && parts[0] === "video" ? parts[1] : parts[0];
+    return /^\d+$/.test(id ?? "") ? "vimeo" : null;
+  }
+  if (host === "wistia.com" || host.endsWith(".wistia.com") || host === "fast.wistia.net" || host === "fast.wistia.com") {
+    const i = parts.findIndex((p) => p === "medias" || p === "iframe");
+    return idOk(i >= 0 ? parts[i + 1] : null) ? "wistia" : null;
+  }
+  return null;
+}
+
+/** "1:02:30", "45:10" or plain minutes ("45") → seconds; "" → null; anything else → NaN. */
+export function parseDuration(input: string): number | null {
+  const raw = input.trim();
+  if (!raw) return null;
+  if (/^\d{1,4}$/.test(raw)) return Number(raw) * 60;
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(raw);
+  if (!m) return Number.NaN;
+  const [h, min, sec] = [Number(m[1] ?? 0), Number(m[2]), Number(m[3])];
+  // "75:00" (no hours) is fine; with hours, minutes stop at 59.
+  if (sec > 59 || (m[1] !== undefined && min > 59)) return Number.NaN;
+  return h * 3600 + min * 60 + sec;
+}
+
+/** Seconds → "1:02:30" or "45:10". */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null) return "";
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
 
 /**
  * The room settings form. Only the brand's own streams and publications are accepted (a room can
@@ -306,6 +387,26 @@ export function parseRoomForm(
   if (startsRaw && !startsAt) return { ok: false, error: "Use a real start date and time." };
   const recordingUrl = str(form, "recordingUrl", 2000);
   if (!HTTPS(recordingUrl)) return { ok: false, error: "The recording must be an https:// link." };
+  const recordingSeconds = parseDuration(str(form, "recordingLength", 20));
+  if (recordingSeconds !== null && (!Number.isFinite(recordingSeconds) || recordingSeconds <= 0))
+    return { ok: false, error: "Recording length: use h:mm:ss (like 1:02:30) or minutes." };
+  let evergreenEveryMinutes: number | null = null;
+  if (str(form, "evergreenRepeat") === "yes") {
+    const every = Number(str(form, "evergreenEveryMinutes", 10));
+    if (!Number.isInteger(every) || every < 5 || every > 1440) return { ok: false, error: "Repeat every: a whole number of minutes from 5 to 1440." };
+    evergreenEveryMinutes = every;
+  }
+  const videoSource = (str(form, "videoSource") || "IVS") as VideoSource;
+  if (!VIDEO_SOURCES.includes(videoSource)) return { ok: false, error: "Pick where the video comes from." };
+  const embedUrl = str(form, "embedUrl", 500);
+  if (embedUrl && !embedProvider(embedUrl)) return { ok: false, error: "The video link must be a YouTube, Vimeo or Wistia https:// link." };
+  if (videoSource === "EMBED" && !embedUrl) return { ok: false, error: "Paste the YouTube, Vimeo or Wistia link." };
+  const widthRaw = str(form, "videoWidth", 10);
+  const videoWidth = widthRaw ? Number(widthRaw) : VIDEO_WIDTH.fallback;
+  if (!Number.isInteger(videoWidth) || videoWidth < VIDEO_WIDTH.min || videoWidth > VIDEO_WIDTH.max)
+    return { ok: false, error: `Video size: a whole number of pixels from ${VIDEO_WIDTH.min} to ${VIDEO_WIDTH.max}.` };
+  const gateStyle = (str(form, "gateStyle") || "PAGE") as GateStyle;
+  if (!GATE_STYLES.includes(gateStyle)) return { ok: false, error: "Pick how the entry screen looks." };
   return {
     ok: true,
     values: {
@@ -321,6 +422,15 @@ export function parseRoomForm(
       signupPublicationIds: gate === "SIGNUP" ? signup : [],
       startsAt,
       recordingUrl: recordingUrl || null,
+      recordingSeconds,
+      evergreenEveryMinutes,
+      videoSource,
+      embedUrl: embedUrl || null,
+      videoWidth,
+      gateStyle,
+      gateHeadline: str(form, "gateHeadline", 120),
+      gateText: str(form, "gateText", 600),
+      gateButton: str(form, "gateButton", 40),
       questionsEnabled: form.get("questionsEnabled") === "on" || form.get("questionsEnabled") === "yes",
       offlineMessage: str(form, "offlineMessage", 500) || "The broadcast has not started yet.",
     },
@@ -383,7 +493,20 @@ export type CtaFormValues = {
   trigger: CtaTrigger;
   triggerMinute: number | null;
   triggerAt: string | null;
+  colorBg: string | null;
+  colorText: string | null;
+  colorButton: string | null;
+  colorButtonText: string | null;
 };
+
+/** An offer's own colors; null means the room theme's. Defaults are the theme fallbacks shown in the picker. */
+export const CTA_COLOR_FIELDS = [
+  { key: "colorBg", label: "Background", fallback: "#18304f" },
+  { key: "colorText", label: "Text", fallback: "#f3ede1" },
+  { key: "colorButton", label: "Button", fallback: "#c49a4e" },
+  { key: "colorButtonText", label: "Button text", fallback: "#10213a" },
+] as const;
+export type CtaColorKey = (typeof CTA_COLOR_FIELDS)[number]["key"];
 
 export function parseCtaForm(form: FormLike, toIso: (local: string) => string | null): Parsed<CtaFormValues> {
   const kind = str(form, "kind") as CtaKind;
@@ -404,6 +527,17 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
   const countdownRaw = str(form, "countdownEndsAt", 40);
   const countdownEndsAt = countdownRaw ? toIso(countdownRaw) : null;
   if (countdownRaw && !countdownEndsAt) return { ok: false, error: "Use a real countdown end time." };
+  // Each color is either the theme's (the "own color" box unticked) or a #rrggbb.
+  const colors = {} as Record<CtaColorKey, string | null>;
+  for (const field of CTA_COLOR_FIELDS) {
+    if (str(form, `${field.key}Own`) !== "on" && str(form, `${field.key}Own`) !== "yes") {
+      colors[field.key] = null;
+      continue;
+    }
+    const color = normalizeColor(str(form, field.key, 20));
+    if (!color) return { ok: false, error: `${field.label} color: use a color like #1d4ed8.` };
+    colors[field.key] = color;
+  }
   return {
     ok: true,
     values: {
@@ -417,6 +551,7 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
       trigger,
       triggerMinute: trigger === "AT_MINUTE" || trigger === "WATCHED_MINUTES" ? minute : null,
       triggerAt: trigger === "AT_TIME" ? triggerAt : null,
+      ...colors,
     },
   };
 }
@@ -433,15 +568,148 @@ export function ctaOnAir(cta: { trigger: string; showing: boolean; hidden: boole
   return cta.trigger === "MANUAL" ? cta.showing : !cta.hidden;
 }
 
+// Chat -----------------------------------------------------------------------------------------
+
+export type ChannelFormValues = { name: string; staffOnly: boolean; sortOrder: number };
+
+export function parseChannelForm(form: FormLike): Parsed<ChannelFormValues> {
+  const name = str(form, "name", 60);
+  if (!name) return { ok: false, error: "Give the channel a name." };
+  const orderRaw = str(form, "sortOrder", 6);
+  const sortOrder = orderRaw === "" ? 0 : Number(orderRaw);
+  if (!Number.isInteger(sortOrder) || Math.abs(sortOrder) > 9999) return { ok: false, error: "Order: a whole number." };
+  const staff = str(form, "staffOnly");
+  return { ok: true, values: { name, staffOnly: staff === "on" || staff === "yes", sortOrder } };
+}
+
+export type HostPost = { channelId: string; body: string; name: string };
+
+export function parseHostPost(form: FormLike, channelIds: readonly string[]): Parsed<HostPost> {
+  const channelId = str(form, "channelId", 64);
+  if (!channelIds.includes(channelId)) return { ok: false, error: "Pick one of this room's channels." };
+  const body = str(form, "body", 500);
+  if (!body) return { ok: false, error: "Type a message." };
+  return { ok: true, values: { channelId, body, name: str(form, "name", 60) || "Host" } };
+}
+
+export type ScriptLine = { atSecond: number; name: string; body: string };
+export const SCRIPT_MAX_LINES = 2000;
+
+/** A time in the recording: "75" (seconds), "1:15" or "1:01:15". */
+function scriptTime(raw: string): number | null {
+  const t = raw.trim();
+  if (/^\d{1,5}$/.test(t)) return Number(t);
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(t);
+  if (!m || Number(m[3]) > 59 || (m[1] !== undefined && Number(m[2]) > 59)) return null;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+/**
+ * The evergreen chat script editor: one message per line, "time, name, message" (CSV pasted from a
+ * spreadsheet works too: tabs or commas; the message may itself contain commas; quotes are removed).
+ * Blank lines and a header row ("time, name, message") are skipped. Sorted by time.
+ */
+export function parseScript(input: string): Parsed<ScriptLine[]> {
+  const lines = input.replace(/\r\n?/g, "\n").split("\n");
+  const out: ScriptLine[] = [];
+  // Only a quoted CSV field has its quotes removed and "" turned into ".
+  const unquote = (v: string) => {
+    const t = v.trim();
+    return /^".*"$/s.test(t) && t.length >= 2 ? t.slice(1, -1).replace(/""/g, '"').trim() : t;
+  };
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const sep = line.includes("\t") ? "\t" : ",";
+    const first = line.indexOf(sep);
+    const second = first < 0 ? -1 : line.indexOf(sep, first + 1);
+    if (first < 0 || second < 0) return { ok: false, error: `Line ${index + 1}: use time, name, message.` };
+    const [timeRaw, nameRaw, bodyRaw] = [line.slice(0, first), line.slice(first + 1, second), line.slice(second + 1)];
+    if (out.length === 0 && /^\s*"?(time|at|seconds?)"?\s*$/i.test(timeRaw)) continue;
+    const atSecond = scriptTime(unquote(timeRaw));
+    if (atSecond === null || atSecond > 24 * 3600) return { ok: false, error: `Line ${index + 1}: the time must be seconds or m:ss (like 1:15).` };
+    const name = unquote(nameRaw).slice(0, 60);
+    const body = unquote(bodyRaw).slice(0, 500);
+    if (!name || !body) return { ok: false, error: `Line ${index + 1}: needs a name and a message.` };
+    out.push({ atSecond, name, body });
+    if (out.length > SCRIPT_MAX_LINES) return { ok: false, error: `A script can have up to ${SCRIPT_MAX_LINES} messages.` };
+  }
+  return { ok: true, values: out.sort((a, b) => a.atSecond - b.atSecond) };
+}
+
+/** The script back into the editor's text: "m:ss, name, message" per line. */
+export function formatScript(lines: readonly ScriptLine[]): string {
+  // A message that starts and ends with a quote is quoted so the editor keeps it as typed.
+  const field = (v: string) => (/^\s*".*"\s*$/s.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return lines.map((l) => `${formatDuration(l.atSecond)}, ${l.name.replace(/[,\t\n]/g, " ")}, ${field(l.body.replace(/\n/g, " "))}`).join("\n");
+}
+
+// Uploads --------------------------------------------------------------------------------------
+
+/** Files staff upload for rooms: branding images and evergreen recordings. Served by PubCommand. */
+export const ROOM_FILE_TYPES = {
+  png: { mime: "image/png", kind: "image" },
+  jpg: { mime: "image/jpeg", kind: "image" },
+  webp: { mime: "image/webp", kind: "image" },
+  gif: { mime: "image/gif", kind: "image" },
+  svg: { mime: "image/svg+xml", kind: "image" },
+  mp4: { mime: "video/mp4", kind: "video" },
+} as const;
+export type RoomFileExt = keyof typeof ROOM_FILE_TYPES;
+/** Images up to 5 MB; recordings up to 55 MB (under the 60 MB upload limit). Larger recordings: paste an https link. */
+export const ROOM_FILE_MAX_BYTES = { image: 5 * 1024 * 1024, video: 55 * 1024 * 1024 } as const;
+export const ROOM_FILE_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp|gif|svg|mp4)$/;
+
+/**
+ * What kind of file this really is, from its first bytes (never trusting the name or the browser's type).
+ * Returns the extension to store it under, or null when it is not an allowed type.
+ */
+export function sniffRoomFile(bytes: Uint8Array): RoomFileExt | null {
+  const at = (i: number, ...b: number[]) => b.every((v, k) => bytes[i + k] === v);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return "png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "jpg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return "gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "webp";
+  if (at(4, 0x66, 0x74, 0x79, 0x70)) {
+    // ISO media "ftyp" box: only MP4 video brands (not MOV, HEIC, 3GP or M4A audio).
+    const brand = new TextDecoder().decode(bytes.subarray(8, 12));
+    return ["isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "dash"].includes(brand) ? "mp4" : null;
+  }
+  const head = new TextDecoder().decode(bytes.subarray(0, 2048)).trimStart().toLowerCase();
+  // An SVG may begin with an XML declaration, comments or a DOCTYPE before <svg.
+  const rest = head.replace(/^(<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->|<!doctype[^>]*>|\s+)*/, "");
+  if (rest.startsWith("<svg")) return "svg";
+  return null;
+}
+
 // Links ----------------------------------------------------------------------------------------
 
 export function roomUrl(base: string, slug: string): string {
   return `${base.replace(/\/+$/, "")}/r/${encodeURIComponent(slug)}`;
 }
 
-/** Seconds as "12m 05s". */
-export function formatWatch(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  const m = Math.floor(s / 60);
-  return m ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
+
+// Stats ----------------------------------------------------------------------------------------
+
+/** 0.1234 → "12.3%". */
+export function percent(rate: number): string {
+  if (!Number.isFinite(rate) || rate <= 0) return "0%";
+  return `${Math.round(rate * 1000) / 10}%`;
+}
+
+/** Share of a whole, as a percent string ("0%" when the whole is 0). */
+export function shareOf(part: number, whole: number): string {
+  return whole > 0 ? percent(part / whole) : "0%";
+}
+
+/**
+ * Joins per hour for the last 48 hours, with the empty hours filled in (Webinar Rooms sends only
+ * hours that had joins). Hours are UTC ISO starts.
+ */
+export function fillJoinHours(rows: readonly { hour: string; joins: number }[], now = Date.now(), hours = 48): { hour: string; joins: number }[] {
+  const byHour = new Map(rows.map((r) => [new Date(r.hour).getTime(), r.joins]));
+  const end = Math.floor(now / 3_600_000) * 3_600_000;
+  return Array.from({ length: hours }, (_, i) => {
+    const t = end - (hours - 1 - i) * 3_600_000;
+    return { hour: new Date(t).toISOString(), joins: byHour.get(t) ?? 0 };
+  });
 }

@@ -1,14 +1,14 @@
-import { Button } from "@pubcommand/ui";
+import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { AutoRefresh } from "@/features/promos/auto-refresh";
-import { questionStatusAction, setRoomModeAction, setRoomStatusAction, setSidebarAction, showCtaAction } from "@/features/rooms/actions";
+import { hostPostAction, questionStatusAction, setMessageHiddenAction, setRoomModeAction, setRoomStatusAction, setSidebarAction, showCtaAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, roomsZone } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import { formatZoned } from "../../../../../../../../../../modules/miniblog/time";
-import { CTA_KIND_LABELS, MODE_HAS_SIDEBAR, MODE_LABELS, MODE_READY, ROOM_MODES, SIDEBAR_LABELS, SIDEBARS, ctaOnAir, ctaWhen, roomModeNow } from "../../../../../../../../../../modules/rooms/rooms";
+import { CTA_KIND_LABELS, MODE_HAS_SIDEBAR, MODE_LABELS, ROOM_MODES, SIDEBAR_LABELS, SIDEBARS, ctaOnAir, ctaWhen, roomModeNow } from "../../../../../../../../../../modules/rooms/rooms";
 
 export default async function LiveControlsPage({
   params,
@@ -28,12 +28,18 @@ export default async function LiveControlsPage({
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
-    const [questions, zone] = await Promise.all([api.listQuestions(roomId, showDone ? "ANSWERED" : "NEW"), roomsZone(ctx.resolved.id)]);
-    data = { room, questions, zone };
+    const [questions, zone, channels, messages] = await Promise.all([
+      api.listQuestions(roomId, showDone ? "ANSWERED" : "NEW"),
+      roomsZone(ctx.resolved.id),
+      api.listChannels(roomId),
+      api.listMessages(roomId),
+    ]);
+    data = { room, questions, zone, channels, messages: messages.slice(0, 60) };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, questions, zone } = data;
+  const { room, questions, zone, channels, messages } = data;
+  const channelName = new Map(channels.map((c) => [c.id, c.name]));
   const ctas = room.ctas ?? [];
   const live = room.status === "LIVE";
   const { mode: modeNow, switchingTo } = roomModeNow(room);
@@ -49,7 +55,7 @@ export default async function LiveControlsPage({
               <ModeBadge mode={modeNow} pending={switchingTo} />
             </div>
             <p className="mt-1 text-xs text-muted">
-              {live && room.wentLiveAt ? `Live since ${formatZoned(new Date(room.wentLiveAt), zone)}` : room.stream?.name ? `Stream: ${room.stream.name}` : "No stream picked (Settings)."} · refreshes every 5s (<AutoRefresh everyMs={5000} />)
+              {live && room.wentLiveAt ? `Live since ${formatZoned(new Date(room.wentLiveAt), zone)}` : room.videoSource === "EMBED" ? "Video: a YouTube, Vimeo or Wistia link (Settings)." : room.stream?.name ? `Stream: ${room.stream.name}` : "No stream picked (Settings)."} · refreshes every 5s (<AutoRefresh everyMs={5000} />)
             </p>
           </div>
           <form action={setRoomStatusAction}>
@@ -74,7 +80,6 @@ export default async function LiveControlsPage({
                 <input type="hidden" name="mode" value={mode} />
                 <Button type="submit" variant={current ? "primary" : "secondary"} disabled={current} aria-pressed={current}>
                   {MODE_LABELS[mode]}
-                  {MODE_READY[mode] ? "" : " (soon)"}
                 </Button>
               </form>
             );
@@ -169,6 +174,62 @@ export default async function LiveControlsPage({
                   ))}
                 </div>
               </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+        <h3 className="text-base font-semibold">Chat</h3>
+        {channels.length ? (
+          <form action={hostPostAction} className="grid gap-3 sm:grid-cols-[10rem_10rem_1fr_auto] sm:items-end">
+            <input type="hidden" name="roomId" value={room.id} />
+            <div className="space-y-1.5">
+              <Label htmlFor="hp-channel">Channel</Label>
+              <select id="hp-channel" name="channelId" className="pc-control w-full" defaultValue={channels[0]?.id}>
+                {channels.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.staffOnly ? " (staff only)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hp-name">Post as</Label>
+              <Input id="hp-name" name="name" maxLength={60} defaultValue={room.hostName || "Host"} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hp-body">Message</Label>
+              <Input id="hp-body" name="body" required maxLength={500} placeholder="Welcome in, everyone!" />
+            </div>
+            <Button type="submit">Post as host</Button>
+          </form>
+        ) : (
+          <p className="text-sm text-muted">The room&apos;s chat starts the first time it opens. Channels are on the Chat tab.</p>
+        )}
+        <p className="text-xs text-muted">Newest first. Hiding a message removes it for every viewer; you can restore it.</p>
+        {messages.length === 0 ? <p className="text-sm text-muted">No chat messages yet.</p> : null}
+        <ul className="divide-y divide-line">
+          {messages.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm [overflow-wrap:anywhere] ${m.hidden ? "text-muted line-through" : ""}`}>
+                  <span className="font-semibold">{m.name}</span>
+                  {m.staff ? <span className="ml-1 rounded bg-canvas px-1.5 py-0.5 text-xs">Staff</span> : null} {m.body}
+                </p>
+                <p className="text-xs text-muted">
+                  {channelName.get(m.channelId) ?? "Channel"} · {formatZoned(new Date(m.createdAt), zone)}
+                  {m.hidden ? " · hidden" : ""}
+                </p>
+              </div>
+              <form action={setMessageHiddenAction}>
+                <input type="hidden" name="roomId" value={room.id} />
+                <input type="hidden" name="messageId" value={m.id} />
+                <input type="hidden" name="hidden" value={m.hidden ? "no" : "yes"} />
+                <Button type="submit" size="sm" variant={m.hidden ? "secondary" : "danger"}>
+                  {m.hidden ? "Restore" : "Hide"}
+                </Button>
+              </form>
             </li>
           ))}
         </ul>

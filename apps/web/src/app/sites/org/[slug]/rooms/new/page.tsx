@@ -6,7 +6,7 @@ import type { RemoteStream } from "@/features/rooms/client";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage } from "@/features/rooms/server";
 import { ApiProblem, BackToRooms, NotConnected } from "@/features/rooms/ui";
-import { MODE_LABELS, MODE_READY, ROOM_MODES } from "../../../../../../../../../modules/rooms/rooms";
+import { MODE_HELP, MODE_LABELS, ROOM_MODES } from "../../../../../../../../../modules/rooms/rooms";
 
 export default async function NewRoomPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug } = await params;
@@ -43,8 +43,7 @@ export default async function NewRoomPage({ params, searchParams }: { params: Pr
           <select id="r-mode" name="mode" className="pc-control w-full" defaultValue="LIVE_CHAT">
             {ROOM_MODES.map((mode) => (
               <option key={mode} value={mode}>
-                {MODE_LABELS[mode]}
-                {MODE_READY[mode] ? "" : " (being built)"}
+                {MODE_LABELS[mode]}: {MODE_HELP[mode]}
               </option>
             ))}
           </select>
