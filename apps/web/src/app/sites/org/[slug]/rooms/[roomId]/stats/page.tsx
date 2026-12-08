@@ -33,6 +33,9 @@ export default async function RoomStatsPage({ params }: { params: Promise<{ slug
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
   const { report: r, zone } = data;
+  if (!r.questions || !Array.isArray(r.ctas) || !Array.isArray(r.joinsByHour)) {
+    return <ApiProblem message="Webinar Rooms needs its latest update before stats can show here." />;
+  }
   const hours = fillJoinHours(r.joinsByHour);
   const peak = Math.max(1, ...hours.map((h) => h.joins));
   const totalJoins = hours.reduce((sum, h) => sum + h.joins, 0);

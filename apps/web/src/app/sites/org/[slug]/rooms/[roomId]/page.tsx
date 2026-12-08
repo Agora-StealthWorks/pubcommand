@@ -55,11 +55,12 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
         </a>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
           {[
-            ["Watching now", report.watchingNow],
-            ["Viewers", report.viewers],
-            ["Paid members", report.paidMembers],
-            ["Avg. minutes", report.avgWatchMinutes],
-            ["Offer clicks", report.ctaClicks],
+            // "—" while Webinar Rooms runs a build older than the stats report.
+            ["Watching now", report.watchingNow ?? "—"],
+            ["Viewers", report.viewers ?? "—"],
+            ["Paid members", report.paidMembers ?? "—"],
+            ["Avg. minutes", report.avgWatchMinutes ?? "—"],
+            ["Offer clicks", report.ctaClicks ?? "—"],
           ].map(([label, value]) => (
             <div key={String(label)} className="rounded-lg bg-canvas p-3">
               <dt className="text-xs text-muted">{label}</dt>
