@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AdCodeRunner } from "./tracker";
+import type { CustomAd, SpaceItem } from "../../../../../modules/miniblog/custom-ads";
 import { contrastText, safeColor } from "../../../../../modules/miniblog/site";
 import { FONT_STACKS, themeById, type MiniBlogTheme } from "../../../../../modules/miniblog/themes";
 
@@ -87,6 +88,22 @@ a.mb-textad{color:var(--mb-accent);text-decoration:underline}
 .mb-body img{border-radius:8px;height:auto;max-width:100%}
 .mb-body table{border-collapse:collapse;width:100%;font-size:15px}.mb-body th,.mb-body td{border:1px solid var(--mb-line);padding:8px 10px;text-align:left}
 .mb-inline-ad{margin:1.2em 0}
+.mb-bottom-ad{margin-top:22px}
+.mb-space{display:flex;gap:16px;align-items:flex-start;text-align:left}
+.mb-space-body{flex:1;min-width:0}
+.mb-space-h{display:block;color:var(--mb-accent);text-decoration:underline;font-size:19px;line-height:1.3;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
+.mb-space-t{color:var(--mb-ink);font-size:15px;line-height:1.6;margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.mb-space-t a{color:var(--mb-accent);text-decoration:underline}
+.mb-space-img{flex:none;width:34%;max-width:200px}
+.mb-space-img img{display:block;width:100%;height:auto;border-radius:4px}
+.mb-space .mb-btn{margin:12px 0 0}
+.mb-spacead{background:var(--mb-card);border:1px solid var(--mb-card-line);border-radius:var(--mb-radius);padding:18px 20px}
+.mb-stack-h{color:var(--mb-accent);font-size:20px;font-weight:700;margin:0 0 6px}
+.mb-stack-item{padding:16px 0;border-bottom:1px solid var(--mb-line)}.mb-stack-item:last-child{border-bottom:0;padding-bottom:0}
+.mb-card .mb-spacead{border:0;padding:0;background:transparent}
+.mb-card .mb-stack{border-top:1px solid var(--mb-line);padding-top:14px}
+.mb-space-top{display:block}.mb-space-top .mb-space-img{width:100%;max-width:none;margin:0 0 12px}
+@media (max-width:480px){.mb-space{flex-direction:column-reverse}.mb-space-img{width:100%;max-width:none}}
 .mb-action{margin-top:24px;border-radius:8px;padding:20px}
 .mb-action.tletter{background:var(--mb-ad)}
 .mb-action.boxed{border:2px solid var(--mb-accent)}
@@ -201,6 +218,99 @@ export function AdPlaceholder({ label }: { label: string }) {
   return <div className="mb-adph">Ad: {label}</div>;
 }
 
+/** Where a custom ad's link and image point (tracked /go/ links on public pages, "#" in previews). */
+export type AdLinks = { href: (url: string) => string | null; imageSrc: (imageId: string) => string };
+
+function SpaceBody({ item, links, button, layout = "side" }: { item: SpaceItem; links: AdLinks; button?: string | null; layout?: "top" | "side" }) {
+  const href = item.link ? links.href(item.link) : null;
+  const rel = "nofollow sponsored noopener";
+  const headline = item.headline ? (
+    href ? (
+      <a className="mb-space-h" href={href} rel={rel}>
+        {item.headline}
+      </a>
+    ) : (
+      <span className="mb-space-h" style={{ textDecoration: "none" }}>
+        {item.headline}
+      </span>
+    )
+  ) : null;
+  const details =
+    href && !button ? (
+      <a href={href} rel={rel}>
+        Details here
+      </a>
+    ) : null;
+  const text = item.text ? (
+    <p className="mb-space-t">
+      {item.text}
+      {details ? <> {details}.</> : null}
+    </p>
+  ) : details ? (
+    <p className="mb-space-t">{details}</p>
+  ) : null;
+  const cta =
+    href && button ? (
+      <a className="mb-btn" href={href} rel={rel}>
+        {button}
+      </a>
+    ) : null;
+  const image = item.imageId ? (
+    <div className="mb-space-img">
+      {href ? (
+        <a href={href} rel={rel} aria-hidden tabIndex={-1}>
+          <img src={links.imageSrc(item.imageId)} alt="" loading="lazy" />
+        </a>
+      ) : (
+        <img src={links.imageSrc(item.imageId)} alt="" loading="lazy" />
+      )}
+    </div>
+  ) : null;
+  if (layout === "top")
+    return (
+      <div className="mb-space mb-space-top">
+        {headline}
+        {image}
+        {text}
+        {cta}
+      </div>
+    );
+  return (
+    <div className="mb-space">
+      <div className="mb-space-body">
+        {headline}
+        {text}
+        {cta}
+      </div>
+      {image}
+    </div>
+  );
+}
+
+/** A custom ad: the T-Letter text ad, a space ad (headline, image, text, link or button) or a stack of space ads under a header. */
+export function CustomAdView({ ad, links }: { ad: CustomAd; links: AdLinks }) {
+  if (ad.type === "text") return <TextAd text={ad.text} href={ad.link ? links.href(ad.link) : null} />;
+  const boxed = ad.bg || ad.border;
+  const style = boxed ? { background: ad.bg ?? "transparent", border: ad.border ? `2px solid ${ad.border}` : "0", padding: "16px 18px" } : undefined;
+  if (ad.type === "space") {
+    return (
+      <aside className="mb-spacead" data-ad="space" style={style}>
+        <SpaceBody item={ad} links={links} button={ad.button} layout={ad.layout} />
+      </aside>
+    );
+  }
+  return (
+    <aside className="mb-spacead mb-stack" data-ad="stack" style={style}>
+      {ad.header ? <p className="mb-stack-h">{ad.header}</p> : null}
+      {ad.items.map((item, index) => (
+        <div key={index} className="mb-stack-item">
+          <SpaceBody item={item} links={links} />
+        </div>
+      ))}
+    </aside>
+  );
+}
+
 export type ArticleProps = {
   look: Look;
   date: string;
@@ -213,10 +323,14 @@ export type ArticleProps = {
   actionToTake: string | null;
   actionSecondary: string | null;
   button: { text: string; href: string } | null;
+  /** The bottom ad and where it goes around the "Action to take" box. */
+  bottomAd?: ReactNode;
+  bottomPosition?: "before" | "after";
 };
 
-export function PostArticle({ look, date, title, bodyBefore, bodyAfter, contentAd, actionToTake, actionSecondary, button }: ArticleProps) {
+export function PostArticle({ look, date, title, bodyBefore, bodyAfter, contentAd, actionToTake, actionSecondary, button, bottomAd, bottomPosition = "after" }: ArticleProps) {
   const style = look.theme.action;
+  const bottom = bottomAd ? <div className="mb-bottom-ad">{bottomAd}</div> : null;
   return (
     <article className="mb-card">
       <p className="mb-date">{date}</p>
@@ -224,6 +338,7 @@ export function PostArticle({ look, date, title, bodyBefore, bodyAfter, contentA
       {bodyBefore ? <div className="mb-body rte-content" dangerouslySetInnerHTML={{ __html: bodyBefore }} /> : null}
       {bodyAfter !== null && contentAd ? <div className="mb-inline-ad">{contentAd}</div> : null}
       {bodyAfter ? <div className="mb-body rte-content" dangerouslySetInnerHTML={{ __html: bodyAfter }} /> : null}
+      {bottomPosition === "before" ? bottom : null}
       {actionToTake?.trim() ? (
         <div className={`mb-action ${style}`}>
           <p className="mb-action-line">
@@ -242,6 +357,7 @@ export function PostArticle({ look, date, title, bodyBefore, bodyAfter, contentA
           {button.text}
         </a>
       ) : null}
+      {bottomPosition === "after" ? bottom : null}
     </article>
   );
 }

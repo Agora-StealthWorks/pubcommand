@@ -46,8 +46,8 @@ export default async function MiniBlogPostPage({ params, searchParams }: { param
   return (
     <BlogShell site={site} branding={branding} base={base} preview={loaded.preview} archives={archives} pixel={`${base}/px`} postId={post.id} engage>
       {loaded.preview && post.status !== "published" ? <p className="text-xs font-semibold text-[#b54708]">Draft preview.</p> : null}
-      <TopAd post={post} site={site} hrefs={hrefs} />
-      <PostBody post={post} site={site} branding={branding} timeZone={timeZone} hrefs={hrefs} />
+      <TopAd post={post} site={site} base={base} hrefs={hrefs} />
+      <PostBody post={post} site={site} base={base} branding={branding} timeZone={timeZone} hrefs={hrefs} />
       <SubscribeCard site={site} base={base} />
       <p style={{ textAlign: "center", fontSize: 14 }}>
         <a href={base || "/"} style={{ fontWeight: 600, textDecoration: "underline", color: "var(--mb-page-muted)" }}>

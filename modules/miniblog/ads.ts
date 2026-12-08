@@ -2,18 +2,22 @@
  * Mini-Blog ad zones. PURE.
  *
  * A Mini-Blog keeps a list of saved ad zones: ad network codes (AdSense, Taboola,
- * Kevel or any custom snippet), called "ad zones" in the app. Each post then picks
- * what fills its two slots:
+ * Kevel or any custom snippet), called "ad zones" in the app, and an ad library
+ * (custom-ads.ts). Each post then picks what fills its three slots:
  *  - the top ad, above the post card;
- *  - the content ad, wherever the writer typed the [content ad] shortcode.
- * A slot holds nothing, a custom ad set on the post itself (text + optional
- * tracked link, the T-Letter top ad) or one of the Mini-Blog's saved ad zones.
+ *  - the content ad, wherever the writer typed the [content ad] shortcode;
+ *  - the bottom ad, before or after the "Action to take" box.
+ * A slot holds nothing, a custom ad set on the post itself (text ad, space ad or
+ * space ad stack), an ad from the library, or one of the saved ad zones.
  *
  * Ad codes are raw HTML/script from an ad network. They are only editable with
  * miniblog.manage, never pass through the post sanitizer, and run on public
  * pages (their scripts re-created so they execute) and, in the admin, only
  * inside a sandboxed preview frame with no access to PubCommand.
  */
+
+import { isHttpUrl } from "./site";
+import { CUSTOM_AD_TYPES, CUSTOM_AD_TYPE_LABEL, customAdLinks, hasContent, parseCustomAd, type CustomAd, type CustomAdType, type LibraryAd } from "./custom-ads";
 
 export const AD_NETWORKS = [
   { id: "adsense", label: "Google AdSense" },
@@ -59,47 +63,79 @@ export function parseAdCodes(value: unknown): AdCode[] {
   return out;
 }
 
-/** What fills a zone. */
-export type AdChoice = { kind: "none" } | { kind: "text" } | { kind: "code"; id: string };
+/**
+ * What fills an ad slot: nothing, a custom ad written on the post (text, space
+ * ad or space ad stack, see custom-ads.ts), an ad from the Mini-Blog's ad
+ * library, or an ad zone (network code).
+ */
+export type AdChoice = { kind: "none" } | { kind: "custom"; type: CustomAdType } | { kind: "lib"; id: string } | { kind: "code"; id: string };
+
+const ID = "([a-z0-9-]{1,40})";
 
 export function parseAdChoice(value: string | null | undefined): AdChoice {
   const text = (value ?? "").trim();
-  if (text === "text") return { kind: "text" };
-  const code = /^code:([a-z0-9-]{1,40})$/.exec(text);
+  if ((CUSTOM_AD_TYPES as readonly string[]).includes(text)) return { kind: "custom", type: text as CustomAdType };
+  const code = new RegExp(`^code:${ID}$`).exec(text);
   if (code) return { kind: "code", id: code[1]! };
+  const lib = new RegExp(`^lib:${ID}$`).exec(text);
+  if (lib) return { kind: "lib", id: lib[1]! };
   return { kind: "none" };
 }
 
 export function adChoiceValue(choice: AdChoice): string {
-  return choice.kind === "code" ? `code:${choice.id}` : choice.kind;
+  if (choice.kind === "custom") return choice.type;
+  if (choice.kind === "code" || choice.kind === "lib") return `${choice.kind}:${choice.id}`;
+  return "none";
 }
 
-/** A submitted choice, kept only if it names a text ad or one of this Mini-Blog's codes. */
-export function acceptAdChoice(value: string | null | undefined, codes: readonly AdCode[]): string {
+/** A submitted choice, kept only if it names a custom ad type, one of this Mini-Blog's ad zones or one of its library ads. */
+export function acceptAdChoice(value: string | null | undefined, codes: readonly AdCode[], library: readonly LibraryAd[] = []): string {
   const choice = parseAdChoice(value);
   if (choice.kind === "code" && !codes.some((code) => code.id === choice.id)) return "none";
+  if (choice.kind === "lib" && !library.some((ad) => ad.id === choice.id)) return "none";
   return adChoiceValue(choice);
 }
 
-/** The options a post's zone dropdown offers. */
-export function adChoiceOptions(codes: readonly AdCode[]): { value: string; label: string }[] {
-  return [{ value: "none", label: "No ad" }, { value: "text", label: "Custom ad for this post (text + link)" }, ...codes.map((code) => ({ value: `code:${code.id}`, label: `${code.name} · ${networkLabel(code.network)}` }))];
+/** The options a slot dropdown offers (used where a single list is wanted, e.g. agents). */
+export function adChoiceOptions(codes: readonly AdCode[], library: readonly LibraryAd[] = []): { value: string; label: string }[] {
+  return [
+    { value: "none", label: "No ad" },
+    ...CUSTOM_AD_TYPES.map((type) => ({ value: type, label: `Custom ${CUSTOM_AD_TYPE_LABEL[type].toLowerCase()}` })),
+    ...library.map((ad) => ({ value: `lib:${ad.id}`, label: `${ad.name} · ad library` })),
+    ...codes.map((code) => ({ value: `code:${code.id}`, label: `${code.name} · ${networkLabel(code.network)}` })),
+  ];
 }
 
-export type ResolvedAd = { kind: "text"; text: string; link: string | null } | { kind: "code"; code: AdCode } | null;
+/** What a slot renders: a custom or library ad, an ad zone's code, or nothing. */
+export type ResolvedAd = { kind: "custom"; ad: CustomAd; libraryId: string | null } | { kind: "code"; code: AdCode } | null;
 
-/** What a zone renders: null when empty, a text ad without text, or a code that no longer exists. */
-export function resolveAd(choiceValue: string | null | undefined, text: string | null | undefined, link: string | null | undefined, codes: readonly AdCode[]): ResolvedAd {
+/** A slot's stored content: the text ad's text and link (columns) and the space ad / stack JSON. */
+export type SlotContent = { text?: string | null; link?: string | null; custom?: unknown };
+
+/**
+ * What a slot renders: null when empty, an ad without content, or a library ad
+ * or zone that no longer exists.
+ */
+export function resolveAd(choiceValue: string | null | undefined, content: SlotContent, codes: readonly AdCode[], library: readonly LibraryAd[] = []): ResolvedAd {
   const choice = parseAdChoice(choiceValue);
-  if (choice.kind === "text") {
-    const body = (text ?? "").trim();
-    return body ? { kind: "text", text: body, link: (link ?? "").trim() || null } : null;
+  if (choice.kind === "custom") {
+    const ad: CustomAd | null = choice.type === "text" ? { type: "text", text: (content.text ?? "").trim(), link: isHttpUrl(content.link) ? content.link!.trim() : null } : parseCustomAd(content.custom);
+    return ad && ad.type === choice.type && hasContent(ad) ? { kind: "custom", ad, libraryId: null } : null;
+  }
+  if (choice.kind === "lib") {
+    const item = library.find((ad) => ad.id === choice.id);
+    return item && hasContent(item.ad) ? { kind: "custom", ad: item.ad, libraryId: item.id } : null;
   }
   if (choice.kind === "code") {
     const code = codes.find((item) => item.id === choice.id);
     return code ? { kind: "code", code } : null;
   }
   return null;
+}
+
+/** The links a resolved ad sends readers to (tracked as Ad links on the post). */
+export function resolvedAdLinks(ad: ResolvedAd): { url: string; label: string }[] {
+  return ad?.kind === "custom" ? customAdLinks(ad.ad) : [];
 }
 
 const SHORTCODE_RE = /\[\s*content[\s_-]*ad\s*\]/i;

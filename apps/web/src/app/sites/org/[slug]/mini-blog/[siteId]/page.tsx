@@ -14,9 +14,11 @@ import { publicLinker } from "@/features/domains/public-links";
 import { previewScope } from "@/features/miniblog/public";
 import { sanitizeRich } from "@/features/miniblog/sanitize";
 import { loadPostStats, loadSiteTotals } from "@/features/miniblog/stats";
-import { createPost, deleteSite, restorePost, saveAdCodes, saveSite, setSiteStatus } from "@/features/miniblog/actions";
+import { createPost, deleteLibraryAd, deleteSite, restorePost, saveAdCodes, saveLibraryAd, saveSite, setSiteStatus } from "@/features/miniblog/actions";
+import { LibraryAdForm } from "@/features/miniblog/ad-fields";
 import { miniBlogPath } from "../../../../../../../../../modules/miniblog/paths";
 import { AD_NETWORKS, CONTENT_AD_SHORTCODE, networkLabel, parseAdCodes } from "../../../../../../../../../modules/miniblog/ads";
+import { customAdSummary, libraryAdStats, parseAdLibrary } from "../../../../../../../../../modules/miniblog/custom-ads";
 import { mediumOptions, subscribeKind } from "../../../../../../../../../modules/miniblog/mediums";
 import { checkSite, postState } from "../../../../../../../../../modules/miniblog/site";
 import { formatPct, type PostStats } from "../../../../../../../../../modules/miniblog/stats";
@@ -47,7 +49,7 @@ function StatTile({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function MiniBlogPage({ params, searchParams }: { params: Promise<{ slug: string; siteId: string }>; searchParams: Promise<{ tab?: string; cat?: string; edit?: string; error?: string; notice?: string }> }) {
+export default async function MiniBlogPage({ params, searchParams }: { params: Promise<{ slug: string; siteId: string }>; searchParams: Promise<{ tab?: string; cat?: string; edit?: string; lib?: string; error?: string; notice?: string }> }) {
   const { slug, siteId } = await params;
   const query = await searchParams;
   const access = await miniblogAccess(slug);
@@ -69,7 +71,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
     loadMediums(ctx.resolved.id),
     tab === "trash" ? db.textPost.findMany({ where: { siteId: site.id, deletedAt: { not: null } }, orderBy: { deletedAt: "desc" }, take: 100 }) : [],
   ]);
-  const stats = tab === "posts" || tab === "stats" ? await loadPostStats(ctx.resolved.id, posts.map((post) => post.id)) : new Map<string, PostStats>();
+  const stats = tab === "posts" || tab === "stats" || tab === "ads" ? await loadPostStats(ctx.resolved.id, posts.map((post) => post.id)) : new Map<string, PostStats>();
   const totals = tab === "stats" ? await loadSiteTotals(ctx.resolved.id, site.id) : null;
   // The Mini-Blog's custom domain when one is Active (Settings → Domains); the PubCommand address only without one.
   const links = await publicLinker({ organizationId: ctx.resolved.id, orgSlug: ctx.resolved.slug, requestHost: ctx.request.host });
@@ -85,6 +87,12 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
   const branding = siteBranding(site, ctx.brand.name, publicUrl.replace(/\/(\?.*)?$/, ""));
   const latest = posts[0];
   const editing = codes.find((code) => code.id === query.edit) ?? null;
+  const library = parseAdLibrary(site.adLibrary);
+  const editingLib = query.lib === "new" ? "new" : (library.find((item) => item.id === query.lib) ?? null);
+  const slotUse = (field: "topAd" | "contentAd" | "bottomAd") => {
+    const used = posts.filter((post) => post[field] !== "none").length;
+    return `${used} of ${posts.length} post${posts.length === 1 ? "" : "s"} use it`;
+  };
 
   return (
     <div>
@@ -435,7 +443,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
         <div className="space-y-4">
           <Section
             title="How ads work on this Mini-Blog"
-            description="Every post has two ad slots. On each post, the writer fills each one with a custom ad or a saved ad zone (Kevel, Taboola, AdSense…)."
+            description="Every post has three ad slots. Writers fill them on each post."
           >
             <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
               <ul className="list-disc space-y-1.5 pl-5 text-sm">
@@ -445,24 +453,81 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 <li>
                   <strong>Content ad</strong>: inside the post, where the writer clicks “+ Content ad” (it puts {CONTENT_AD_SHORTCODE} in the body).
                 </li>
+                <li>
+                  <strong>Bottom ad</strong>: at the end of the post, above or below “Action to take” (picked on each post).
+                </li>
               </ul>
-              <AdSlotMap
-                top={(() => {
-                  const used = posts.filter((post) => post.topAd !== "none").length;
-                  return `${used} of ${posts.length} post${posts.length === 1 ? "" : "s"} use it`;
-                })()}
-                content={(() => {
-                  const used = posts.filter((post) => post.contentAd !== "none").length;
-                  return `${used} of ${posts.length} post${posts.length === 1 ? "" : "s"} use it`;
-                })()}
-              />
+              <AdSlotMap top={slotUse("topAd")} content={slotUse("contentAd")} bottom={slotUse("bottomAd")} />
             </div>
+          </Section>
+          <Section title="Ad library" description="Ads saved for reuse. Pick one on any post under “From ad library”. Editing an ad here changes it on every post that uses it.">
+            {library.length ? (
+              <TableScroll>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-left text-xs text-muted">
+                      <th className="py-2 pr-3 font-semibold">Ad</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Posts</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Clicks</th>
+                      <th className="py-2 pr-3 text-right font-semibold">Click rate</th>
+                      {canWrite ? <th className="py-2" /> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {library.map((item) => {
+                      const perf = libraryAdStats(item, posts, stats);
+                      return (
+                        <tr key={item.id} className="border-b border-line align-top last:border-0">
+                          <td className="py-2 pr-3">
+                            <span className="block font-semibold [overflow-wrap:anywhere]">{item.name}</span>
+                            <span className="block text-xs text-muted [overflow-wrap:anywhere]">{customAdSummary(item.ad)}</span>
+                          </td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{perf.posts}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{perf.clicks}</td>
+                          <td className="py-2 pr-3 text-right tabular-nums">{formatPct(perf.ctr)}</td>
+                          {canWrite ? (
+                            <td className="py-2">
+                              <span className="flex justify-end gap-2">
+                                <Link href={`/mini-blog/${site.id}?tab=ads&lib=${item.id}#library-ad-form`} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 font-semibold hover:bg-canvas">
+                                  Edit
+                                </Link>
+                                <form action={deleteLibraryAd}>
+                                  <input type="hidden" name="siteId" value={site.id} />
+                                  <input type="hidden" name="id" value={item.id} />
+                                  <Button type="submit" variant="secondary">
+                                    {perf.posts ? `Remove (on ${perf.posts} post${perf.posts === 1 ? "" : "s"})` : "Remove"}
+                                  </Button>
+                                </form>
+                              </span>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+            ) : (
+              <p className="text-sm text-muted">No saved ads yet. Add one here, or name a custom ad under “Save to ad library as” on a post.</p>
+            )}
+            {library.length ? <p className="text-xs text-muted">Removing an ad also takes it off the posts that use it.</p> : null}
+            {canWrite && !editingLib ? (
+              <Link href={`/mini-blog/${site.id}?tab=ads&lib=new#library-ad-form`} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+                + Add an ad
+              </Link>
+            ) : null}
+            {canWrite && editingLib ? (
+              <div id="library-ad-form" className="scroll-mt-4 rounded-lg border border-line p-3">
+                <p className="mb-3 text-sm font-semibold">{editingLib === "new" ? "New library ad" : `Edit “${editingLib.name}”`}</p>
+                <LibraryAdForm key={editingLib === "new" ? "new" : editingLib.id} action={saveLibraryAd} siteId={site.id} siteSlug={site.slug} item={editingLib === "new" ? null : editingLib} cancelHref={`/mini-blog/${site.id}?tab=ads`} look={branding} />
+              </div>
+            ) : null}
           </Section>
           <Section title="Saved ad zones" description="Live previews. Some networks only show ads on your live site, so an empty preview can still work.">
             {codes.length ? (
               <ul className="space-y-3">
                 {codes.map((code) => {
-                  const users = posts.filter((post) => post.topAd === `code:${code.id}` || post.contentAd === `code:${code.id}`);
+                  const users = posts.filter((post) => post.topAd === `code:${code.id}` || post.contentAd === `code:${code.id}` || post.bottomAd === `code:${code.id}`);
                   return (
                     <li key={code.id} className="rounded-lg border border-line p-3">
                       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -481,7 +546,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                             <form action={saveAdCodes}>
                               <input type="hidden" name="siteId" value={site.id} />
                               <Button type="submit" name="intent" value={`delete:${code.id}`} variant="secondary">
-                                Remove
+                                {users.length ? `Remove (on ${users.length} post${users.length === 1 ? "" : "s"})` : "Remove"}
                               </Button>
                             </form>
                           </span>
@@ -495,7 +560,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted">No ad zones yet. Custom ads need none: pick “Custom ad for this post” on a post.</p>
+              <p className="text-sm text-muted">No ad zones yet. Custom ads need none: pick “Custom ad” on a post.</p>
             )}
           </Section>
           {canManage ? (

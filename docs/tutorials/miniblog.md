@@ -15,6 +15,8 @@ summary: "Run a small public blog for a short letter you publish often: the late
 > - **T-Letter**: a short, frequent letter.
 > - **Medium**: how readers get it: email, push, social, text, any medium you use. Only Email Mini-Blogs have a sign-up form.
 > - **Ad zone**: an ad from an ad network (Kevel, Taboola, AdSense…) saved once, so any post can use it.
+> - **Space ad**: an ad with a headline, a picture, a few lines of text and a link or button.
+> - **Ad library**: your saved ads, so you can reuse one on many posts.
 
 ## Create a Mini-Blog
 
@@ -35,21 +37,40 @@ Pick a theme in its **Settings → Look** and set your colours. Mini-Blogs follo
 
 ## Add ads to a post
 
-Every post has two ad spots: the **Top ad** (above the post) and the **Content ad** (inside the post).
+Every post has three ad spots: the **Top ad** (above the post), the **Content ad** (inside the post) and the **Bottom ad** (at the end of the post).
 
 1. Open a post and scroll to **Ads**.
 2. For **Top ad**, pick one:
    - **No ad**.
-   - **Custom ad for this post**: type the **Ad text** and, if you want, an **Ad link**.
-   - **Saved ad zone**: pick a zone from the list.
+   - **Custom ad**: write it right there. Pick the type:
+     - **Text ad**: a short line in a grey box, with an optional link.
+     - **Space ad**: a **Headline**, an image (click **Upload image**), some **Short text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, or **Image on the right**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text).
+     - **Space ad stack**: a **Header** like “Further reading”, then up to 4 small space ads. Click **+ Add another ad to the stack** for each one.
+
+     For a space ad or a stack, tick **Background** or **Border** under **Box** to put a colored box behind it, and pick the color.
+   - **From ad library**: pick a saved ad.
+   - **Ad zone**: pick a zone from the list.
 3. Do the same for **Content ad**. Then click **+ Content ad** in the body's toolbar where it should show.
-4. Click **Save changes**.
-   *You'll see:* the ad in the **Live preview** on the right (for an ad zone, click **Load live preview**).
+4. For **Bottom ad**, also pick **Above “Action to take”** or **Below “Action to take”**.
+
+   *You'll see:* the ads in the **Live preview** on the right (for an ad zone, click **Load live preview**).
+
+**Tip:** to reuse a custom ad later, type a name under **Save to ad library as** before you save the post.
+
+## Use the ad library
+
+1. Open your Mini-Blog and click the **Ads** tab.
+2. Under **Ad library**, click **+ Add an ad**, give it a **Name**, pick the type and fill it in.
+3. Click **Add to library**.
+   *You'll see:* the ad in the list with how many posts use it, its clicks and its click rate.
+
+- Click **Edit** to change an ad. **Every post that uses it changes too.**
+- Click **Remove** to take it out. The button says how many posts use it: those posts go back to no ad in that spot.
 
 ## Save an ad zone (admins)
 
 1. Open your Mini-Blog and click the **Ads** tab.
-   *You'll see:* a small picture of a post showing where the top ad and content ad go.
+   *You'll see:* a small picture of a post showing where the top, content and bottom ads go.
 2. Under **Add an ad zone**, type a **Name**, pick the **Network** and paste the **Code** from your ad network.
 3. Click **Add ad zone**.
    *You'll see:* the zone in the list. Click **Load live preview** to see the ad. Some networks only show ads on your live site, so a blank preview can be normal.
@@ -59,7 +80,7 @@ Every post has two ad spots: the **Top ad** (above the post) and the **Content a
 Open the post and scroll to **Stats**. You'll see:
 
 - **Views**, **Unique views**, **Avg time on page** and **Read to the end** (people who scrolled almost all the way).
-- **What was clicked**: every link, the button, custom ads and ad zones, with clicks and click rate.
+- **What was clicked**: every link, the button, custom ads (each headline of a space ad or stack), library ads and ad zones, with clicks and click rate.
 - **Where readers came from**: one table for each tracking code in your links (like `utm_source` or `utm_campaign`), plus the site they came from and their device.
 
 **Tip:** add tracking codes to the links you send out, for example `?utm_source=email&utm_campaign=monday`. The list of tracking codes is shared with Funnels (**Funnels → Settings**).

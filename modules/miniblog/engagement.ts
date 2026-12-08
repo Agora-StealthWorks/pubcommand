@@ -16,7 +16,7 @@
  *   organization's Funnels list (Funnels → Settings), so both apps count the same keys.
  */
 
-export const AD_ZONE_SLOTS = ["top", "content"] as const;
+export const AD_ZONE_SLOTS = ["top", "content", "bottom"] as const;
 export type AdZoneSlot = (typeof AD_ZONE_SLOTS)[number];
 
 /** The longest single visit we keep (longer = the tab was left open). */
@@ -45,13 +45,13 @@ export function isAdZoneUrl(url: string | null | undefined): boolean {
 
 /** "Top ad · Kevel leaderboard" for the link table. */
 export function adZoneLabel(slot: AdZoneSlot, zoneName: string): string {
-  return `${slot === "top" ? "Top ad" : "Content ad"} zone · ${zoneName}`;
+  return `${slot === "top" ? "Top ad" : slot === "content" ? "Content ad" : "Bottom ad"} zone · ${zoneName}`;
 }
 
 /** A human name for a stored link url: ad zones read "Ad zone (Top)", others the url itself. */
 export function linkUrlLabel(url: string): string {
   const zone = url.startsWith("adzone:") ? parseZoneKey(url.slice("adzone:".length)) : null;
-  return zone ? `Clicks inside the ${zone.slot === "top" ? "top" : "content"} ad zone “${zone.zoneId}”` : url;
+  return zone ? `Clicks inside the ${zone.slot} ad zone “${zone.zoneId}”` : url;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

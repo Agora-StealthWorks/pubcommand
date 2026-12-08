@@ -1,7 +1,7 @@
 "use server";
 
 import { assertAgentMay } from "@/lib/auth";
-import { appendOrgAudit, loadBrandLook, syncBrandLook, tenantDb, type Prisma } from "@pubcommand/db";
+import { Prisma, appendOrgAudit, loadBrandLook, syncBrandLook, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { miniBlogPath } from "../../../../../modules/miniblog/paths";
@@ -9,7 +9,20 @@ import { RESERVED_POST_SLUGS, checkSite, isValidSlug, normalizeSlug } from "../.
 import { teachPost } from "./brain";
 import { removePostFromCalendar, syncPostToCalendar } from "./calendar";
 import { UUID_RE, loadMediums, orgTimezone } from "./data";
-import { MAX_AD_CODE_LENGTH, acceptAdChoice, newAdCodeId, parseAdCodes, type AdCode, type AdNetwork, AD_NETWORKS } from "../../../../../modules/miniblog/ads";
+import { MAX_AD_CODE_LENGTH, acceptAdChoice, newAdCodeId, parseAdChoice, parseAdCodes, resolveAd, resolvedAdLinks, type AdCode, type AdNetwork, AD_NETWORKS } from "../../../../../modules/miniblog/ads";
+import {
+  AD_SLOTS,
+  MAX_LIBRARY_ADS,
+  customAdImages,
+  hasContent,
+  newLibraryId,
+  parseAdLibrary,
+  parseBottomPosition,
+  parseCustomAd,
+  type AdSlot,
+  type CustomAd,
+  type LibraryAd,
+} from "../../../../../modules/miniblog/custom-ads";
 import { acceptMedium, mediumsFromText } from "../../../../../modules/miniblog/mediums";
 import { acceptCategory, categoriesFromText } from "../../../../../modules/miniblog/post-fields";
 import { DEFAULT_THEME, isThemeId, themeById } from "../../../../../modules/miniblog/themes";
@@ -27,6 +40,58 @@ async function ownSite(ctx: MiniBlogCtx, siteId: string) {
   const site = UUID_RE.test(siteId) ? await tenantDb(ctx.resolved.id).textSite.findFirst({ where: { id: siteId, brandId: ctx.brand.id, deletedAt: null } }) : null;
   if (!site) redirect(withMessage("/mini-blog", "error", "That Mini-Blog no longer exists."));
   return site;
+}
+
+/** The form-field prefix of each ad slot (topAd, contentAd, bottomAd). */
+const SLOT_FIELD: Record<AdSlot, string> = { top: "topAd", content: "contentAd", bottom: "bottomAd" };
+
+/** The custom ad JSON under a form key, parsed but not yet checked (null when it is not one). */
+function parseCustomField(formData: FormData, key: string): CustomAd | null {
+  try {
+    return parseCustomAd(JSON.parse(String(formData.get(key) ?? "null").slice(0, 20_000)));
+  } catch {
+    return null;
+  }
+}
+
+/** Which of the image ids submitted under these form keys were uploaded to this Mini-Blog (ad images must be). */
+async function siteImageIds(organizationId: string, siteId: string, formData: FormData, keys: readonly string[]): Promise<Set<string>> {
+  const wanted = [...new Set(keys.flatMap((key) => customAdImages(parseCustomField(formData, key))))];
+  if (!wanted.length) return new Set();
+  const rows = await tenantDb(organizationId).funnelAsset.findMany({ where: { id: { in: wanted }, ownerId: siteId, kind: { in: ["post_image", "logo"] } }, select: { id: true } });
+  return new Set(rows.map((row) => row.id.toLowerCase()));
+}
+
+/** A custom ad with any image that is not this Mini-Blog's removed. */
+function keepOwnImages(ad: CustomAd, images: Set<string>): CustomAd {
+  if (ad.type === "space") return { ...ad, imageId: ad.imageId && images.has(ad.imageId) ? ad.imageId : null };
+  if (ad.type === "stack") return { ...ad, items: ad.items.map((item) => ({ ...item, imageId: item.imageId && images.has(item.imageId) ? item.imageId : null })) };
+  return ad;
+}
+
+/** A custom ad submitted as JSON (`<field>Custom`, or the library form's `ad`), cleaned; null when it is not one. */
+function readCustomJson(formData: FormData, key: string, images: Set<string>): CustomAd | null {
+  const ad = parseCustomField(formData, key);
+  return ad ? keepOwnImages(ad, images) : null;
+}
+
+/**
+ * One ad slot from the post form: its choice (kept only if valid), the text ad's
+ * text and link, and the space ad / stack content. `ad` is the custom ad typed on
+ * the post (for "Save to ad library").
+ */
+function readSlot(formData: FormData, slot: AdSlot, codes: readonly AdCode[], library: readonly LibraryAd[], images: Set<string>) {
+  const field = SLOT_FIELD[slot];
+  const choice = acceptAdChoice(text(formData, field, 60), codes, library);
+  const kind = parseAdChoice(choice);
+  const textValue = optional(formData, `${field}Text`, 400);
+  const link = url(formData, `${field}Link`);
+  // Kept whatever the slot shows now, like the text ad's columns, so switching back does not lose the work.
+  const stored = readCustomJson(formData, `${field}Custom`, images);
+  const custom = stored && stored.type !== "text" ? stored : null;
+  const typedCustom = custom && kind.kind === "custom" && custom.type === kind.type ? custom : null;
+  const ad: CustomAd | null = kind.kind === "custom" ? (kind.type === "text" ? { type: "text", text: textValue ?? "", link } : typedCustom) : null;
+  return { choice, text: textValue, link, custom: typedCustom as Prisma.InputJsonValue | null, ad };
 }
 
 async function uniqueSiteSlug(organizationId: string, wanted: string, exceptId?: string): Promise<string> {
@@ -198,12 +263,27 @@ export async function savePost(formData: FormData) {
   const buttonUrl = url(formData, "buttonUrl");
   const bodyHtml = richFromInput(text(formData, "bodyHtml", 100_000));
   const codes = parseAdCodes(site.adCodes);
-  const topAd = acceptAdChoice(text(formData, "topAd", 60), codes);
-  const contentAd = acceptAdChoice(text(formData, "contentAd", 60), codes);
-  const topAdText = optional(formData, "topAdText", 400);
-  const topAdLink = url(formData, "topAdLink");
-  const contentAdText = optional(formData, "contentAdText", 400);
-  const contentAdLink = url(formData, "contentAdLink");
+  // The three ad slots. "Save to ad library" turns a custom ad into a library ad the slot then points at.
+  let library = parseAdLibrary(site.adLibrary);
+  const images = await siteImageIds(ctx.resolved.id, site.id, formData, AD_SLOTS.map((slot) => `${SLOT_FIELD[slot]}Custom`));
+  const saved: string[] = [];
+  const slots = {} as Record<AdSlot, ReturnType<typeof readSlot>>;
+  for (const slot of AD_SLOTS) {
+    const read = readSlot(formData, slot, codes, library, images);
+    const libName = text(formData, `${SLOT_FIELD[slot]}LibName`, 80);
+    if (bool(formData, `${SLOT_FIELD[slot]}SaveLib`) && read.ad && hasContent(read.ad) && libName && library.length < MAX_LIBRARY_ADS) {
+      const id = newLibraryId(libName, library);
+      library = [...library, { id, name: libName, ad: read.ad }];
+      saved.push(libName);
+      // The library ad is now the one record: no second copy stays on the post.
+      slots[slot] = { ...read, choice: `lib:${id}`, text: null, link: null, custom: null };
+    } else slots[slot] = read;
+  }
+  if (saved.length) {
+    await db.textSite.updateMany({ where: { id: site.id }, data: { adLibrary: library } });
+    await audit(ctx, "miniblog.ad_library.updated", "text_site", site.id, { added: saved });
+  }
+  const { top, content, bottom } = slots;
   await db.textPost.updateMany({
     where: { id: post.id },
     data: {
@@ -218,23 +298,28 @@ export async function savePost(formData: FormData) {
       buttonUrl: buttonText && buttonUrl ? buttonUrl : null,
       category: acceptCategory(text(formData, "category", 60), site.postCategories),
       tickers: optional(formData, "tickers", 120)?.toUpperCase() ?? null,
-      topAd,
-      topAdText,
-      topAdLink,
-      contentAd,
-      contentAdText,
-      contentAdLink,
+      topAd: top.choice,
+      topAdText: top.text,
+      topAdLink: top.link,
+      topAdCustom: top.custom ?? Prisma.DbNull,
+      contentAd: content.choice,
+      contentAdText: content.text,
+      contentAdLink: content.link,
+      contentAdCustom: content.custom ?? Prisma.DbNull,
+      bottomAd: bottom.choice,
+      bottomAdText: bottom.text,
+      bottomAdLink: bottom.link,
+      bottomAdCustom: bottom.custom ?? Prisma.DbNull,
+      bottomAdPosition: parseBottomPosition(text(formData, "bottomAdPosition", 10)),
     },
   });
-  // Every link becomes a tracked link (click counts per post): body links, the button (CTA) and text-ad links (Ad).
-  const adLinks = [
-    ...(topAd === "text" ? [{ url: topAdLink, label: topAdText ?? "Top ad" }] : []),
-    ...(contentAd === "text" ? [{ url: contentAdLink, label: contentAdText ?? "Content ad" }] : []),
-  ];
+  // Every link becomes a tracked link (click counts per post): body links, the button (CTA) and every ad link (Ad).
+  const adLinks = AD_SLOTS.flatMap((slot) => resolvedAdLinks(resolveAd(slots[slot].choice, { text: slots[slot].text, link: slots[slot].link, custom: slots[slot].custom }, codes, library)));
   await syncPostLinks(ctx.resolved.id, { id: post.id, siteId: site.id, bodyHtml, buttonUrl: buttonText && buttonUrl ? buttonUrl : null, buttonText, adLinks }).catch((error: unknown) => console.error("[miniblog] link sync failed", post.id, error));
   await audit(ctx, publishing ? "miniblog.post.published" : intent === "unpublish" ? "miniblog.post.unpublished" : "miniblog.post.updated", "text_post", post.id);
   let notice = intent === "unpublish" ? "Moved back to draft." : "Saved.";
   if (status === "published") notice = publishAt > new Date() ? (publishing ? "Scheduled. It goes live at the publish time." : "Saved. Still scheduled.") : publishing ? "Published." : "Saved.";
+  if (saved.length) notice += ` Added to the ad library: ${saved.join(", ")}.`;
   // Drafts are on the Calendar too (Drafting), on the publish date; saving keeps the issue in step.
   if (ctx.subject.entitledModuleIds.includes("editorial")) {
     const publicUrl = (await publicLinker({ organizationId: ctx.resolved.id, orgSlug: ctx.resolved.slug, requestHost: ctx.request.host })).url(miniBlogPath(site.slug, slug));
@@ -359,4 +444,69 @@ export async function uploadPostImage(formData: FormData): Promise<{ ok: true; s
   await tenantDb(ctx.resolved.id).funnelAsset.updateMany({ where: { id: stored.id }, data: { kind: "post_image" } });
   await appendOrgAudit(ctx.resolved.id, { actorId: ctx.auth.user.id, action: "miniblog.asset.uploaded", targetType: "funnel_asset", targetId: stored.id });
   return { ok: true, src: miniBlogPath(site.slug, `asset/${stored.id}`) };
+}
+
+/** Upload an image for a space ad. Stored like post images; returns its id (what the ad keeps) and its path. */
+export async function uploadAdImage(formData: FormData): Promise<{ ok: true; id: string; src: string } | { ok: false; error: string }> {
+  const result = await uploadPostImage(formData);
+  if (!result.ok) return result;
+  const id = /asset\/([0-9a-f-]{36})$/i.exec(result.src)?.[1];
+  return id ? { ok: true, id, src: result.src } : { ok: false, error: "The image could not be saved." };
+}
+
+/**
+ * Ads tab → Ad library: add or edit a library ad (name + custom ad). Editing
+ * changes every post that uses it, so their tracked links are re-synced.
+ * Writers can do this (miniblog.write): library ads are text and images, not code.
+ */
+export async function saveLibraryAd(formData: FormData) {
+  const siteId = text(formData, "siteId", 40);
+  const back = `/mini-blog/${siteId}?tab=ads`;
+  const ctx = await miniblogAction(back, "miniblog.write");
+  const site = await ownSite(ctx, siteId);
+  const library = parseAdLibrary(site.adLibrary);
+  const id = text(formData, "id", 40);
+  const name = text(formData, "name", 80);
+  const ad = readCustomJson(formData, "ad", await siteImageIds(ctx.resolved.id, site.id, formData, ["ad"]));
+  if (!name || !ad || !hasContent(ad)) redirect(withMessage(`${back}&lib=${id ? encodeURIComponent(id) : "new"}`, "error", "Give the ad a name and some content."));
+  const existing = library.find((item) => item.id === id);
+  if (!existing && library.length >= MAX_LIBRARY_ADS) redirect(withMessage(back, "error", `The ad library holds up to ${MAX_LIBRARY_ADS} ads. Remove one first.`));
+  const savedId = existing ? existing.id : newLibraryId(name, library);
+  const next = existing ? library.map((item) => (item.id === id ? { id: item.id, name, ad } : item)) : [...library, { id: savedId, name, ad }];
+  const db = tenantDb(ctx.resolved.id);
+  await db.textSite.updateMany({ where: { id: site.id }, data: { adLibrary: next } });
+  await audit(ctx, existing ? "miniblog.ad_library.updated" : "miniblog.ad_library.added", "text_site", site.id, { id: savedId, name, type: ad.type });
+  if (existing) await resyncLibraryLinks(ctx.resolved.id, site.id, savedId, next);
+  redirect(withMessage(back, "notice", existing ? "Ad saved. Every post that uses it shows the new version." : "Ad added to the library."));
+}
+
+/** Ads tab → remove a library ad. Posts that used it go back to no ad in that slot. */
+export async function deleteLibraryAd(formData: FormData) {
+  const siteId = text(formData, "siteId", 40);
+  const back = `/mini-blog/${siteId}?tab=ads`;
+  const ctx = await miniblogAction(back, "miniblog.write");
+  const site = await ownSite(ctx, siteId);
+  const id = text(formData, "id", 40);
+  const library = parseAdLibrary(site.adLibrary);
+  const item = library.find((ad) => ad.id === id);
+  if (!item) redirect(withMessage(back, "error", "That ad is no longer in the library."));
+  const db = tenantDb(ctx.resolved.id);
+  await db.textSite.updateMany({ where: { id: site.id }, data: { adLibrary: library.filter((ad) => ad.id !== id) } });
+  const value = `lib:${id}`;
+  await db.textPost.updateMany({ where: { siteId: site.id, topAd: value }, data: { topAd: "none" } });
+  await db.textPost.updateMany({ where: { siteId: site.id, contentAd: value }, data: { contentAd: "none" } });
+  await db.textPost.updateMany({ where: { siteId: site.id, bottomAd: value }, data: { bottomAd: "none" } });
+  await audit(ctx, "miniblog.ad_library.removed", "text_site", site.id, { id, name: item.name });
+  redirect(withMessage(back, "notice", "Ad removed from the library."));
+}
+
+/** Posts that show a library ad get tracked links for its (possibly new) URLs. */
+async function resyncLibraryLinks(organizationId: string, siteId: string, libraryId: string, library: readonly LibraryAd[]) {
+  const value = `lib:${libraryId}`;
+  const ad = library.find((item) => item.id === libraryId);
+  if (!ad) return;
+  const db = tenantDb(organizationId);
+  const posts = await db.textPost.findMany({ where: { siteId, deletedAt: null, OR: [{ topAd: value }, { contentAd: value }, { bottomAd: value }] }, select: { id: true, siteId: true, bodyHtml: true, buttonUrl: true, buttonText: true } });
+  const adLinks = resolvedAdLinks({ kind: "custom", ad: ad.ad, libraryId });
+  for (const post of posts) await syncPostLinks(organizationId, { ...post, adLinks }).catch((error: unknown) => console.error("[miniblog] library link sync failed", post.id, error));
 }

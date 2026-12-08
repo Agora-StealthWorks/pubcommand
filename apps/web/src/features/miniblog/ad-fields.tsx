@@ -1,0 +1,481 @@
+"use client";
+
+import { Button, Input, Textarea } from "@pubcommand/ui";
+import { useEffect, useRef, useState } from "react";
+import { networkLabel, parseAdChoice, type AdCode } from "../../../../../modules/miniblog/ads";
+import {
+  CUSTOM_AD_TYPES,
+  CUSTOM_AD_TYPE_LABEL,
+  MAX_STACK_ITEMS,
+  customAdSummary,
+  emptyCustomAd,
+  hasContent,
+  parseCustomAd,
+  type AdSlot,
+  type BottomPosition,
+  type CustomAd,
+  type CustomAdType,
+  type LibraryAd,
+  type SpaceItem,
+  type SpaceLayout,
+} from "../../../../../modules/miniblog/custom-ads";
+import { miniBlogPath } from "../../../../../modules/miniblog/paths";
+import { uploadAdImage } from "./actions";
+import { AdPreviewFrame } from "./ad-preview";
+import { CustomAdView, LookRoot, type AdLinks, type Look } from "./article";
+import { Field } from "./fields";
+
+export type AdZoneSummary = Pick<AdCode, "id" | "name" | "network" | "code">;
+
+/** What a slot holds in the editor: the submitted choice and the custom ad being written. */
+export type SlotState = { choice: string; custom: CustomAd };
+
+type Mode = "none" | "custom" | "lib" | "code";
+
+/** The custom ad a slot starts with: the post's text ad columns or its stored space ad / stack. */
+export function initialSlot(choice: string, text: string | null, link: string | null, custom: unknown): SlotState {
+  const parsed = parseAdChoice(choice);
+  const stored = parseCustomAd(custom);
+  if (parsed.kind === "custom" && parsed.type === "text") return { choice, custom: { type: "text", text: text ?? "", link } };
+  if (parsed.kind === "custom" && stored && stored.type === parsed.type) return { choice, custom: stored };
+  return { choice, custom: text ? { type: "text", text, link } : (stored ?? emptyCustomAd("text")) };
+}
+
+/** Image upload for a space ad: stored on the Mini-Blog, kept by id. */
+function ImagePicker({ siteId, imageId, imageSrc, onChange, disabled }: { siteId: string; imageId: string | null; imageSrc: (id: string) => string; onChange: (id: string | null) => void; disabled?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const body = new FormData();
+    body.set("siteId", siteId);
+    body.set("file", file);
+    const result = await uploadAdImage(body).catch(() => ({ ok: false as const, error: "The upload failed. Try again." }));
+    setBusy(false);
+    if (result.ok) onChange(result.id);
+    else setError(result.error);
+    if (input.current) input.current.value = "";
+  };
+  return (
+    <div className="flex items-start gap-3">
+      {imageId ? <img src={imageSrc(imageId)} alt="" className="h-16 w-16 flex-none rounded border border-line object-cover" /> : <div className="flex h-16 w-16 flex-none items-center justify-center rounded border border-dashed border-line text-[11px] text-muted">No image</div>}
+      <div className="min-w-0 space-y-1">
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(event) => void pick(event.target.files?.[0])} disabled={disabled || busy} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" size="sm" onClick={() => input.current?.click()} disabled={disabled || busy}>
+            {busy ? "Uploading…" : imageId ? "Change image" : "Upload image"}
+          </Button>
+          {imageId ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)} disabled={disabled}>
+              Remove
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-[11px] text-muted">PNG, JPG, WebP or GIF, up to 3 MB.</p>
+        {error ? <p className="text-xs font-semibold text-[#b42318]">{error}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function SpaceItemFields({ item, onChange, siteId, imageSrc, disabled, idPrefix }: { item: SpaceItem; onChange: (item: SpaceItem) => void; siteId: string; imageSrc: (id: string) => string; disabled?: boolean; idPrefix: string }) {
+  return (
+    <div className="space-y-3">
+      <Field label="Headline" htmlFor={`${idPrefix}-h`}>
+        <Input id={`${idPrefix}-h`} value={item.headline} onChange={(event) => onChange({ ...item, headline: event.target.value })} maxLength={200} disabled={disabled} placeholder="There are just 15 trading days left to move your money" />
+      </Field>
+      <Field label="Image" htmlFor={`${idPrefix}-img`}>
+        <ImagePicker siteId={siteId} imageId={item.imageId} imageSrc={imageSrc} onChange={(imageId) => onChange({ ...item, imageId })} disabled={disabled} />
+      </Field>
+      <Field label="Short text" htmlFor={`${idPrefix}-t`} hint="Two to four sentences.">
+        <Textarea id={`${idPrefix}-t`} value={item.text} onChange={(event) => onChange({ ...item, text: event.target.value })} maxLength={600} className="min-h-20" disabled={disabled} />
+      </Field>
+      <Field label="Link" htmlFor={`${idPrefix}-l`} hint="Where the headline and image link to. Clicks count as ad clicks.">
+        <Input id={`${idPrefix}-l`} type="url" value={item.link ?? ""} onChange={(event) => onChange({ ...item, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
+      </Field>
+    </div>
+  );
+}
+
+/** Small pill radio group (layout, link or button). */
+function Choice<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm" role="radiogroup" aria-label={label}>
+      <span className="text-xs font-semibold text-muted">{label}</span>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          disabled={disabled}
+          className={`inline-flex min-h-9 items-center rounded-md border px-3 font-semibold disabled:opacity-50 ${value === option.value ? "border-accent bg-accent/10 text-accent" : "border-line bg-white"}`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** An optional color: off = none (the page's own look). */
+function OptionalColor({ label, value, fallback, onChange, disabled }: { label: string; value: string | null; fallback: string; onChange: (value: string | null) => void; disabled?: boolean }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <label className="inline-flex items-center gap-2">
+        <input type="checkbox" checked={value !== null} onChange={(event) => onChange(event.target.checked ? fallback : null)} disabled={disabled} />
+        {label}
+      </label>
+      {value !== null ? <input type="color" value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} aria-label={`${label} color`} className="h-8 w-10 cursor-pointer rounded border border-line bg-white p-0.5" /> : null}
+    </div>
+  );
+}
+
+/** Background and border behind a space ad or stack. */
+function BoxFields<T extends { bg: string | null; border: string | null }>({ ad, onChange, disabled }: { ad: T; onChange: (ad: T) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <span className="text-xs font-semibold text-muted">Box</span>
+      <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
+      <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
+    </div>
+  );
+}
+
+/** The fields of a custom ad (text ad, space ad or space ad stack). Controlled. */
+export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPrefix }: { ad: CustomAd; onChange: (ad: CustomAd) => void; siteId: string; imageSrc: (id: string) => string; disabled?: boolean; idPrefix: string }) {
+  const setType = (type: CustomAdType) => {
+    if (type === ad.type) return;
+    // Carry the headline/text/link over where it fits, so switching type does not lose the writing.
+    const first: SpaceItem | null = ad.type === "space" ? ad : ad.type === "stack" ? (ad.items[0] ?? null) : null;
+    if (type === "text") onChange({ type: "text", text: ad.type === "text" ? ad.text : (first?.headline ?? ""), link: ad.type === "text" ? ad.link : (first?.link ?? null) });
+    else if (type === "space") {
+      const empty = emptyCustomAd("space") as Extract<CustomAd, { type: "space" }>;
+      const colors = ad.type === "stack" ? { bg: ad.bg, border: ad.border } : {};
+      onChange(first ? { ...empty, ...first, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
+    } else {
+      const colors = ad.type === "space" ? { bg: ad.bg, border: ad.border } : { bg: null, border: null };
+      const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
+      onChange({ type: "stack", header: "Further reading", items: [item], ...colors });
+    }
+  };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Custom ad type">
+        {CUSTOM_AD_TYPES.map((type) => (
+          <button
+            key={type}
+            type="button"
+            role="radio"
+            aria-checked={ad.type === type}
+            onClick={() => setType(type)}
+            disabled={disabled}
+            className={`inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-semibold ${ad.type === type ? "border-accent bg-accent/10 text-accent" : "border-line bg-white"}`}
+          >
+            {CUSTOM_AD_TYPE_LABEL[type]}
+          </button>
+        ))}
+      </div>
+      {ad.type === "text" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Ad text" htmlFor={`${idPrefix}-text`} hint="Two short lines work best. Shown in the light-grey ad box.">
+            <Textarea id={`${idPrefix}-text`} value={ad.text} onChange={(event) => onChange({ ...ad, text: event.target.value })} className="min-h-16" maxLength={400} disabled={disabled} />
+          </Field>
+          <Field label="Ad link (optional)" htmlFor={`${idPrefix}-link`} hint="Clicks count as ad clicks.">
+            <Input id={`${idPrefix}-link`} type="url" value={ad.link ?? ""} onChange={(event) => onChange({ ...ad, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
+          </Field>
+        </div>
+      ) : null}
+      {ad.type === "space" ? (
+        <>
+          <Choice<SpaceLayout>
+            label="Layout"
+            value={ad.layout}
+            onChange={(layout) => onChange({ ...ad, layout })}
+            disabled={disabled}
+            options={[
+              { value: "top", label: "Headline, image, then text" },
+              { value: "side", label: "Image on the right" },
+            ]}
+          />
+          <SpaceItemFields item={ad} onChange={(item) => onChange({ ...ad, ...item })} siteId={siteId} imageSrc={imageSrc} disabled={disabled} idPrefix={idPrefix} />
+          <Choice<"link" | "button">
+            label="Under the text"
+            value={ad.button === null ? "link" : "button"}
+            onChange={(value) => onChange({ ...ad, button: value === "link" ? null : ad.button || "Learn more" })}
+            disabled={disabled}
+            options={[
+              { value: "link", label: "“Details here” link" },
+              { value: "button", label: "Button" },
+            ]}
+          />
+          {ad.button !== null ? (
+            <Field label="Button text" htmlFor={`${idPrefix}-btn`}>
+              <Input id={`${idPrefix}-btn`} value={ad.button} onChange={(event) => onChange({ ...ad, button: event.target.value })} maxLength={60} disabled={disabled} placeholder="Watch the briefing" />
+            </Field>
+          ) : null}
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} />
+        </>
+      ) : null}
+      {ad.type === "stack" ? (
+        <>
+          <Field label="Header" htmlFor={`${idPrefix}-header`} hint="Shown above the ads, e.g. “Further reading” or “Recommended links”.">
+            <Input id={`${idPrefix}-header`} value={ad.header} onChange={(event) => onChange({ ...ad, header: event.target.value })} maxLength={80} disabled={disabled} />
+          </Field>
+          {ad.items.map((item, index) => (
+            <div key={index} className="rounded-lg border border-line p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-semibold">Ad {index + 1}</p>
+                {ad.items.length > 1 ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...ad, items: ad.items.filter((_, i) => i !== index) })} disabled={disabled}>
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              <SpaceItemFields item={item} onChange={(next) => onChange({ ...ad, items: ad.items.map((old, i) => (i === index ? next : old)) })} siteId={siteId} imageSrc={imageSrc} disabled={disabled} idPrefix={`${idPrefix}-${index}`} />
+            </div>
+          ))}
+          {ad.items.length < MAX_STACK_ITEMS ? (
+            <Button type="button" variant="secondary" size="sm" onClick={() => onChange({ ...ad, items: [...ad.items, { headline: "", imageId: null, text: "", link: null }] })} disabled={disabled}>
+              + Add another ad to the stack
+            </Button>
+          ) : (
+            <p className="text-xs text-muted">A stack holds up to {MAX_STACK_ITEMS} ads.</p>
+          )}
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** The live preview of what a slot holds (links go nowhere; ad zones load on click). */
+export function SlotPreview({ state, library, codes, imageSrc }: { state: SlotState; library: readonly LibraryAd[]; codes: readonly AdZoneSummary[]; imageSrc: (id: string) => string }) {
+  const links: AdLinks = { href: () => "#", imageSrc };
+  const parsed = parseAdChoice(state.choice);
+  if (parsed.kind === "custom") return hasContent(state.custom) ? <CustomAdView ad={state.custom} links={links} /> : null;
+  if (parsed.kind === "lib") {
+    const item = library.find((ad) => ad.id === parsed.id);
+    return item ? <CustomAdView ad={item.ad} links={links} /> : null;
+  }
+  if (parsed.kind === "code") {
+    const code = codes.find((item) => item.id === parsed.id);
+    return code ? <AdPreviewFrame code={code.code} title={`Ad zone ${code.name}`} /> : null;
+  }
+  return null;
+}
+
+/**
+ * One ad slot of a post: No ad, a custom ad written here (text ad, space ad or
+ * space ad stack, optionally saved to the ad library), an ad from the library,
+ * or an ad zone. Submits `<field>` (the choice), `<field>Text`/`<field>Link`
+ * (text ad), `<field>Custom` (space ad / stack JSON), and `<field>SaveLib` /
+ * `<field>LibName`.
+ */
+export function AdSlotFields({
+  slot,
+  field,
+  label,
+  hint,
+  initial,
+  codes,
+  library,
+  siteId,
+  imageSrc,
+  adsTabHref,
+  onChange,
+  disabled,
+  position,
+  onPosition,
+}: {
+  slot: AdSlot;
+  field: string;
+  label: string;
+  hint: string;
+  initial: SlotState;
+  codes: readonly AdZoneSummary[];
+  library: readonly LibraryAd[];
+  siteId: string;
+  imageSrc: (id: string) => string;
+  adsTabHref: string;
+  onChange: (state: SlotState) => void;
+  disabled?: boolean;
+  position?: BottomPosition;
+  onPosition?: (position: BottomPosition) => void;
+}) {
+  const start = parseAdChoice(initial.choice);
+  const removed = (start.kind === "code" && !codes.some((code) => code.id === start.id)) || (start.kind === "lib" && !library.some((ad) => ad.id === start.id));
+  const [mode, setMode] = useState<Mode>(removed ? "none" : start.kind);
+  const [custom, setCustom] = useState<CustomAd>(initial.custom);
+  const [libId, setLibId] = useState(start.kind === "lib" && !removed ? start.id : (library[0]?.id ?? ""));
+  const [zone, setZone] = useState(start.kind === "code" && !removed ? start.id : (codes[0]?.id ?? ""));
+  const [libName, setLibName] = useState("");
+  const [missing, setMissing] = useState(removed);
+
+  const choice = mode === "custom" ? custom.type : mode === "lib" ? (libId ? `lib:${libId}` : "none") : mode === "code" ? (zone ? `code:${zone}` : "none") : "none";
+  useEffect(() => onChange({ choice, custom }), [choice, custom, onChange]);
+
+  const modes: { value: Mode; label: string; detail: string }[] = [
+    { value: "none", label: "No ad", detail: "Nothing shows here." },
+    { value: "custom", label: "Custom ad", detail: "Written on this post." },
+    { value: "lib", label: "From ad library", detail: "An ad saved for reuse." },
+    { value: "code", label: "Ad zone", detail: "Kevel, Taboola, AdSense…" },
+  ];
+  const pick = (value: Mode) => {
+    setMode(value);
+    setMissing(false);
+  };
+  const libraryAd = library.find((ad) => ad.id === libId);
+
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-line p-3">
+      <legend className="px-1 text-sm font-semibold">{label}</legend>
+      <p className="text-xs text-muted">{hint}</p>
+      <input type="hidden" name={field} value={choice} />
+      <input type="hidden" name={`${field}Text`} value={custom.type === "text" ? custom.text : ""} />
+      <input type="hidden" name={`${field}Link`} value={custom.type === "text" ? (custom.link ?? "") : ""} />
+      <input type="hidden" name={`${field}Custom`} value={custom.type === "text" ? "" : JSON.stringify(custom)} />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="radiogroup" aria-label={label}>
+        {modes.map((option) => (
+          <label key={option.value} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${mode === option.value ? "border-accent bg-accent/5" : "border-line bg-white"}`}>
+            <input type="radio" name={`${field}Mode`} value={option.value} checked={mode === option.value} onChange={() => pick(option.value)} disabled={disabled} className="mt-1" />
+            <span>
+              <span className="block font-semibold">{option.label}</span>
+              <span className="hidden text-xs text-muted sm:block">{option.detail}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+
+      {slot === "bottom" && mode !== "none" && position && onPosition ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-xs font-semibold text-muted">Position</span>
+          {(["before", "after"] as const).map((value) => (
+            <label key={value} className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 ${position === value ? "border-accent bg-accent/5" : "border-line bg-white"}`}>
+              <input type="radio" name="bottomAdPosition" value={value} checked={position === value} onChange={() => onPosition(value)} disabled={disabled} />
+              {value === "before" ? "Above “Action to take”" : "Below “Action to take”"}
+            </label>
+          ))}
+        </div>
+      ) : null}
+
+      {mode === "custom" ? (
+        <div className="space-y-3">
+          <CustomAdFields ad={custom} onChange={setCustom} siteId={siteId} imageSrc={imageSrc} disabled={disabled} idPrefix={field} />
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-canvas px-3 py-2 text-sm">
+            <label htmlFor={`${field}LibName`}>Save to ad library as</label>
+            {libName.trim() ? <input type="hidden" name={`${field}SaveLib`} value="1" /> : null}
+            <Input id={`${field}LibName`} name={`${field}LibName`} value={libName} onChange={(event) => setLibName(event.target.value)} maxLength={80} placeholder="Name (leave empty to skip)" className="min-w-0 flex-1" disabled={disabled} />
+          </div>
+        </div>
+      ) : null}
+
+      {mode === "lib" ? (
+        library.length ? (
+          <Field label="Ad from the library" htmlFor={`${field}Lib`} hint={libraryAd ? customAdSummary(libraryAd.ad) : undefined}>
+            <select
+              id={`${field}Lib`}
+              value={libId}
+              onChange={(event) => {
+                setLibId(event.target.value);
+                setMissing(false);
+              }}
+              disabled={disabled}
+              className="pc-control w-full text-sm"
+            >
+              {library.map((ad) => (
+                <option key={ad.id} value={ad.id}>
+                  {ad.name} · {CUSTOM_AD_TYPE_LABEL[ad.ad.type]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <p className="text-xs text-muted">
+            The ad library is empty. Write a custom ad and name it under “Save to ad library as”, or add one on the <a href={adsTabHref} className="font-semibold text-accent underline">Ads tab</a>.
+          </p>
+        )
+      ) : null}
+
+      {mode === "code" ? (
+        codes.length ? (
+          <Field label="Ad zone" htmlFor={`${field}Zone`} hint="Clicks inside the zone are counted in this post's stats.">
+            <select
+              id={`${field}Zone`}
+              value={zone}
+              onChange={(event) => {
+                setZone(event.target.value);
+                setMissing(false);
+              }}
+              disabled={disabled}
+              className="pc-control w-full text-sm"
+            >
+              {codes.map((code) => (
+                <option key={code.id} value={code.id}>
+                  {code.name} · {networkLabel(code.network)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <p className="text-xs text-muted">
+            No ad zones saved yet. An admin adds them on the <a href={adsTabHref} className="font-semibold text-accent underline">Ads tab</a> (paste the code from Kevel, Taboola, AdSense…).
+          </p>
+        )
+      ) : null}
+      {missing ? <p className="text-xs font-semibold text-[#b54708]">The ad this slot used was removed. Pick another one and save.</p> : null}
+    </fieldset>
+  );
+}
+
+/** Ads tab → add or edit a library ad: a name and the ad itself, posted as JSON to saveLibraryAd. */
+export function LibraryAdForm({
+  action,
+  siteId,
+  siteSlug,
+  item,
+  cancelHref,
+  look,
+}: {
+  action: (formData: FormData) => void | Promise<void>;
+  siteId: string;
+  siteSlug: string;
+  item: LibraryAd | null;
+  cancelHref: string;
+  look: Look;
+}) {
+  const [ad, setAd] = useState<CustomAd>(item?.ad ?? emptyCustomAd("space"));
+  const imageSrc = (id: string) => `${miniBlogPath(siteSlug, "asset")}/${id}`;
+  return (
+    <form action={action} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
+      <div className="min-w-0 space-y-4">
+        <input type="hidden" name="siteId" value={siteId} />
+        {item ? <input type="hidden" name="id" value={item.id} /> : null}
+        <input type="hidden" name="ad" value={JSON.stringify(ad)} />
+        <Field label="Name" htmlFor="lib-name" hint="Writers pick it by this name on a post. Readers never see it.">
+          <Input id="lib-name" name="name" defaultValue={item?.name ?? ""} maxLength={80} required placeholder="Navellier 15 days" />
+        </Field>
+        <CustomAdFields ad={ad} onChange={setAd} siteId={siteId} imageSrc={imageSrc} idPrefix="lib" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit">{item ? "Save ad" : "Add to library"}</Button>
+          <a href={cancelHref} className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">
+            Cancel
+          </a>
+        </div>
+        {item ? <p className="text-xs text-muted">Saving changes this ad on every post that uses it.</p> : null}
+      </div>
+      <div className="min-w-0">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Preview</p>
+        <div className="overflow-hidden rounded-lg border border-line">
+          <LookRoot look={look}>
+            <div className="mb-wrap">{hasContent(ad) ? <CustomAdView ad={ad} links={{ href: () => "#", imageSrc }} /> : <p className="text-xs text-muted">Fill in the ad to see it.</p>}</div>
+          </LookRoot>
+        </div>
+      </div>
+    </form>
+  );
+}

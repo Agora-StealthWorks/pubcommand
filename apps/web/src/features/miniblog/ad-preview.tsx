@@ -55,10 +55,10 @@ export function AdPreviewFrame({ code, title, minHeight = 90, maxHeight = 1200 }
 }
 
 /**
- * Where the two ad slots sit on a Mini-Blog post, with what fills them. Used on
+ * Where the three ad slots sit on a Mini-Blog post, with what fills them. Used on
  * the Ads tab so it is clear what a zone is before picking one on a post.
  */
-export function AdSlotMap({ top, content }: { top: string; content: string }) {
+export function AdSlotMap({ top, content, bottom }: { top: string; content: string; bottom: string }) {
   const slot = (label: string, value: string) => (
     <div className="rounded-md border-2 border-dashed border-[#f79009] bg-[#fffaeb] px-3 py-2 text-center text-xs">
       <span className="block font-semibold text-[#93370d]">{label}</span>
@@ -78,6 +78,7 @@ export function AdSlotMap({ top, content }: { top: string; content: string }) {
         <div className="py-1">{slot("Content ad: where the writer puts [content ad]", content)}</div>
         {line("100%")}
         {line("80%")}
+        <div className="pt-1">{slot("Bottom ad: before or after the action box", bottom)}</div>
         <div className="mt-2 h-8 rounded bg-[#f2f4f7]" />
       </div>
     </div>

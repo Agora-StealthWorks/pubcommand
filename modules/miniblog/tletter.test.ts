@@ -27,15 +27,15 @@ describe("ad zones", () => {
     expect(acceptAdChoice("code:gone", CODES)).toBe("none");
     expect(acceptAdChoice("<script>", CODES)).toBe("none");
     expect(parseAdChoice("code:taboola")).toEqual({ kind: "code", id: "taboola" });
-    expect(adChoiceOptions(CODES).map((option) => option.value)).toEqual(["none", "text", "code:adsense-top", "code:taboola"]);
+    expect(adChoiceOptions(CODES).map((option) => option.value)).toEqual(["none", "text", "space", "stack", "code:adsense-top", "code:taboola"]);
   });
 
   it("resolves what a zone renders", () => {
-    expect(resolveAd("text", " Buy now ", "https://x.test", CODES)).toEqual({ kind: "text", text: "Buy now", link: "https://x.test" });
-    expect(resolveAd("text", "", "https://x.test", CODES)).toBeNull();
-    expect(resolveAd("code:taboola", null, null, CODES)).toMatchObject({ kind: "code", code: { id: "taboola" } });
-    expect(resolveAd("code:gone", null, null, CODES)).toBeNull();
-    expect(resolveAd("none", "text", null, CODES)).toBeNull();
+    expect(resolveAd("text", { text: " Buy now ", link: "https://x.test" }, CODES)).toEqual({ kind: "custom", ad: { type: "text", text: "Buy now", link: "https://x.test" }, libraryId: null });
+    expect(resolveAd("text", { text: "", link: "https://x.test" }, CODES)).toBeNull();
+    expect(resolveAd("code:taboola", {}, CODES)).toMatchObject({ kind: "code", code: { id: "taboola" } });
+    expect(resolveAd("code:gone", {}, CODES)).toBeNull();
+    expect(resolveAd("none", { text: "text" }, CODES)).toBeNull();
   });
 
   it("splits the body at the first [content ad] and drops the rest", () => {

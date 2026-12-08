@@ -55,6 +55,10 @@ model TextSite {
   /// [{ id, name, network, code }]. Posts pick which one fills their top ad and
   /// [content ad] slots. Edited with miniblog.manage only (it is raw HTML/script).
   adCodes          Json         @default("[]") @map("ad_codes")
+  /// The ad library: reusable custom ads (text ad, space ad, space ad stack), as
+  /// [{ id, name, ad }] (modules/miniblog/custom-ads.ts). A post's slot points at
+  /// one with "lib:<id>"; editing it changes every post that uses it.
+  adLibrary        Json         @default("[]") @map("ad_library")
   /// Marketing Calendar publication code; when set, each published post adds a calendar issue.
   calendarCode     String?      @map("calendar_code")
   brainSyncEnabled Boolean      @default(true) @map("brain_sync_enabled")
@@ -91,14 +95,25 @@ model TextPost {
   category        String?
   /// Internal-only ticker symbols as typed ("NVDA, AMD"). Copied to the Calendar issue.
   tickers         String?
-  /// Top ad slot: none | text | code:<ad code id>.
+  /// Top ad slot: none | text | space | stack | lib:<library ad id> | code:<ad zone id>.
   topAd           String     @default("none") @map("top_ad")
+  /// Text ad text and link (when the slot is "text").
   topAdText       String?    @map("top_ad_text")
   topAdLink       String?    @map("top_ad_link")
-  /// What fills the [content ad] shortcode in the body: none | text | code:<ad code id>.
+  /// Space ad or stack content (when the slot is "space" or "stack"), see modules/miniblog/custom-ads.ts.
+  topAdCustom     Json?      @map("top_ad_custom")
+  /// What fills the [content ad] shortcode in the body (same values as topAd).
   contentAd       String     @default("none") @map("content_ad")
   contentAdText   String?    @map("content_ad_text")
   contentAdLink   String?    @map("content_ad_link")
+  contentAdCustom Json?      @map("content_ad_custom")
+  /// Bottom ad slot (same values as topAd), shown before or after the "Action to take" box.
+  bottomAd         String    @default("none") @map("bottom_ad")
+  bottomAdText     String?   @map("bottom_ad_text")
+  bottomAdLink     String?   @map("bottom_ad_link")
+  bottomAdCustom   Json?     @map("bottom_ad_custom")
+  /// before | after (the "Action to take" box).
+  bottomAdPosition String    @default("after") @map("bottom_ad_position")
   buttonText      String?    @map("button_text")
   buttonUrl       String?    @map("button_url")
   /// The Marketing Calendar issue this post created (idempotent re-saves).
@@ -182,7 +197,7 @@ model TextLink {
   /// The link text (or "Button") the first time it was seen.
   label          String          @default("")
   /// content (in the body) | cta (the action button) | ad (a text ad, or an ad zone:
-  /// url "adzone:<top|content>:<zone id>", counted when a reader clicks inside the zone; never redirected to)
+  /// url "adzone:<top|content|bottom>:<zone id>", counted when a reader clicks inside the zone; never redirected to)
   kind           String          @default("content")
   createdAt      DateTime        @default(now()) @map("created_at")
   site           TextSite        @relation(fields: [siteId], references: [id], onDelete: Cascade)
