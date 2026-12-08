@@ -146,6 +146,22 @@ Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the 
 | `INTEL_VIDEO_SCREENSHOTS` | optional: screenshots per video, default 12, at most 30. |
 | `INTEL_VIDEO_MAX_MINUTES`, `INTEL_VIDEO_MAX_MB` | optional: longest video (default 120 min, max 240) and largest download (default 600 MB). |
 
+## Webinar Rooms (Rooms app)
+
+The **Rooms** app in PubCommand is the admin for Webinar Rooms, a separate service (its own repo, `webinar-rooms`,
+and its own Postgres) that viewers open at `watch.freemarketsociety.org`. PubCommand calls its admin API
+(`/api/admin/*`) from the server; viewers never talk to PubCommand through it. Set on the **pubcommand** web service:
+
+| Variable | Value |
+| --- | --- |
+| `ROOMS_API_URL` | The Webinar Rooms service address PubCommand calls, e.g. its Railway private address `http://webinar-rooms.railway.internal:3110` or `https://watch.freemarketsociety.org`. Local: `http://localhost:3110`. |
+| `ROOMS_API_TOKEN` | The same value as `ADMIN_API_TOKEN` on the Webinar Rooms service (16+ characters, random). Rotate both together. |
+| `ROOMS_PUBLIC_URL` | optional: the viewer address used in room links (`https://watch.freemarketsociety.org`). Default: `ROOMS_API_URL`. |
+
+Without `ROOMS_API_URL` and `ROOMS_API_TOKEN`, the Rooms pages say "Rooms is not connected yet" and change nothing.
+Room themes that use the brand's logo point at `https://<org host>/p/rooms-logo/<brandId>/<dark|light>`, a public
+PubCommand link that works only while the organization has the Rooms app.
+
 ## Calendar sync (Microsoft 365 and Google)
 
 Calendar → Sync pushes the Calendar's dates to a connected Microsoft 365 or Google calendar (`modules/editorial/README.md`,

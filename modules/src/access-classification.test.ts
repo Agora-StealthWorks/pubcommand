@@ -9,10 +9,10 @@ import { moduleRegistry } from "./index";
  */
 const READ = [
   "aggregator.read", "charts.read", "copy-tools.read", "editorial.read", "example.view", "forms.read", "funnels.read", "intel.read", "knowledge.read", "miniblog.read",
-  "performance.positions.edit", "performance.read", "promo.read", "reporting.read", "research.read", "support.read", "testimonials.read", "vidripper.read", "websites.read", "wiki.read",
+  "performance.positions.edit", "performance.read", "promo.read", "reporting.read", "research.read", "rooms.read", "support.read", "testimonials.read", "vidripper.read", "websites.read", "wiki.read",
 ];
 const ADMIN = [
-  "agents.manage", "copy-tools.settings", "domains.manage", "editorial.drafts.view_all", "editorial.settings", "miniblog.manage", "pubsetup.manage", "settings.audit.read", "settings.manage", "settings.modules.manage", "settings.roles.manage", "settings.users.manage", "websites.settings",
+  "agents.manage", "copy-tools.settings", "domains.manage", "editorial.drafts.view_all", "editorial.settings", "miniblog.manage", "pubsetup.manage", "rooms.manage", "settings.audit.read", "settings.manage", "settings.modules.manage", "settings.roles.manage", "settings.users.manage", "websites.settings",
 ];
 
 describe("permission classification of the real manifests", () => {
@@ -46,12 +46,16 @@ describe("permission classification of the real manifests", () => {
     // given to every role that had performance.read by 20261202140000_reporting_app, and
     // performance.positions.edit (on for everyone, Stephen 2026-12-03) by 20261203120000_live_portfolios, and
     // copy-tools.read to every role that had research.read by 20261205100000_copy_tools_app, and
-    // aggregator.read to every role that had research.read by 20261207100000_content_aggregator.
+    // aggregator.read to every role that had research.read by 20261207100000_content_aggregator, and
+    // rooms.read to every role that had websites.read by 20261210120000_rooms_app.
     expect(
-      [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((key) => key !== "billing.read").concat("charts.read", "vidripper.read", "reporting.read", "performance.positions.edit", "copy-tools.read", "aggregator.read").sort(),
+      [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((key) => key !== "billing.read").concat("charts.read", "vidripper.read", "reporting.read", "performance.positions.edit", "copy-tools.read", "aggregator.read", "rooms.read").sort(),
     ).toEqual(READ);
     const copy = readFileSync(new URL("../../packages/db/prisma/schema/migrations/20261205100000_copy_tools_app/migration.sql", import.meta.url), "utf8");
     expect(copy).toMatch(/INSERT INTO role_permissions[\s\S]*WHEN 'research\.read' THEN 'copy-tools\.read'[\s\S]*WHERE permission IN \('research\.read', 'research\.write'\)/);
+    const rooms = readFileSync(new URL("../../packages/db/prisma/schema/migrations/20261210120000_rooms_app/migration.sql", import.meta.url), "utf8");
+    expect(rooms).toMatch(/INSERT INTO role_permissions[\s\S]*WHEN 'websites\.read' THEN 'rooms\.read'[\s\S]*WHERE permission IN \('websites\.read'/);
+    expect(rooms).toMatch(/INSERT INTO platform_role_template_grants[\s\S]*'rooms\.read'/);
     const live = readFileSync(new URL("../../packages/db/prisma/schema/migrations/20261203120000_live_portfolios/migration.sql", import.meta.url), "utf8");
     expect(live).toMatch(/INSERT INTO role_permissions[\s\S]*'performance\.positions\.edit'[\s\S]*WHERE permission = 'performance\.read'/);
     expect(live).toMatch(/INSERT INTO platform_role_template_grants[\s\S]*'performance\.positions\.edit'/);

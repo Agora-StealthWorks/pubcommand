@@ -96,6 +96,17 @@ const DRAWINGS: Record<string, React.ReactNode> = {
       ))}
     </Frame>
   ),
+  rooms: (
+    <Frame tint="#ECFDF3">
+      <rect x="28" y="42" width="184" height="96" rx="6" fill="#10213A" />
+      <rect x="36" y="50" width="34" height="12" rx="3" fill="#D92D20" />
+      <rect x="40" y="54" width="26" height="4" rx="2" fill="#fff" />
+      <rect x="36" y="116" width="168" height="14" rx="3" fill="#C49A4E" />
+      <rect x="222" y="42" width="70" height="96" rx="6" fill="#fff" stroke={L} />
+      <Lines x={228} y={50} n={5} w={56} />
+      <rect x="228" y="118" width="56" height="12" rx="3" fill={G} />
+    </Frame>
+  ),
   vidripper: (
     <Frame tint="#FEF3F2">
       <rect x="28" y="42" width="160" height="90" rx="6" fill="#1D2939" />

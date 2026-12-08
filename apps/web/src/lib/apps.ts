@@ -130,6 +130,13 @@ const CARDS: AppCard[] = [
     category: "Media & Audience",
   },
   {
+    moduleId: "rooms",
+    name: "Rooms",
+    description: "Webinar rooms for live and evergreen shows: branding, sign-up gates, calls-to-action, live controls and private questions.",
+    icon: "🎥",
+    category: "Media & Audience",
+  },
+  {
     moduleId: "miniblog",
     name: "Mini-Blog",
     description: "Small public blogs (T-Letters) with themes, an archive, ad zones, stats and an email sign-up.",

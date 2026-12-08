@@ -15,6 +15,7 @@ import { manifest as reporting } from "../reporting/manifest";
 import { manifest as promoStudio } from "../promo-studio/manifest";
 import { manifest as pubsetup } from "../pubsetup/manifest";
 import { manifest as research } from "../research/manifest";
+import { manifest as rooms } from "../rooms/manifest";
 import { manifest as settings } from "../settings/manifest";
 import { manifest as testimonials } from "../testimonials/manifest";
 import { manifest as wiki } from "../wiki/manifest";
@@ -38,6 +39,7 @@ export const moduleManifests = [
   funnels,
   miniblog,
   websites,
+  rooms,
   pubsetup,
   wiki,
   testimonials,
@@ -63,6 +65,7 @@ export const PRODUCT_MODULE_IDS = [
   "funnels",
   "miniblog",
   "websites",
+  "rooms",
   "pubsetup",
   "wiki",
   "testimonials",
@@ -86,6 +89,7 @@ export {
   pubsetup,
   reporting,
   research,
+  rooms,
   settings,
   testimonials,
   wiki,

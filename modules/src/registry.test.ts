@@ -21,6 +21,7 @@ describe("module registry", () => {
       "funnels",
       "miniblog",
       "websites",
+      "rooms",
       "pubsetup",
       "wiki",
       "testimonials",
@@ -46,6 +47,8 @@ describe("module registry", () => {
     expect(moduleRegistry.getById("miniblog")?.nav[0]?.href).toBe("/mini-blog");
     expect(moduleRegistry.permissionModules()["websites.members"]).toBe("websites");
     expect(moduleRegistry.getById("websites")?.nav[0]?.href).toBe("/websites");
+    expect(moduleRegistry.getById("rooms")?.nav[0]?.href).toBe("/rooms");
+    expect(moduleRegistry.permissionModules()["rooms.live"]).toBe("rooms");
     expect(moduleRegistry.jobs().some((job) => job.name === "example.ping")).toBe(true);
   });
 });
