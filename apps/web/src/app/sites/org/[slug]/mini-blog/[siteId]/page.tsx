@@ -340,18 +340,13 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 </>
               )}
               <Section title="Look" description="Pick a theme, then make it yours. The preview shows the page as visitors will see it.">
-                <Check
-                  name="followBrand"
-                  label="Use the brand look"
-                  defaultChecked={site.followBrand}
-                  hint={`Header and link colors and the logo come from ${ctx.brand.name}'s branding (Settings → Brands) and update when it changes. The theme, logo size, button color and page background stay yours.`}
-                />
                 <LookEditor
                   initial={{ theme: site.theme, headerBg: branding.headerBg, accentColor: branding.accentColor, logoHeight: branding.logoHeight, pageBg: site.pageBg, buttonColor: site.buttonColor, borderColor: site.borderColor }}
                   logoSrc={branding.logoSrc}
                   siteName={site.name}
                   companyName={branding.companyName}
                   followBrand={site.followBrand}
+                  brandName={ctx.brand.name}
                   disabled={!canWrite}
                   sample={
                     latest
