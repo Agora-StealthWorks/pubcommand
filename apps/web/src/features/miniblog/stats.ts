@@ -9,6 +9,13 @@ import { loadFunnelsSettings } from "../funnels/tracking-data";
  * clicks typed Ad / CTA / Content. Counted in SQL inside the org's RLS context.
  */
 
+/**
+ * Reset stats (`text_posts.stats_reset_at`): a view or click from before its post's reset
+ * is left out everywhere stats are shown. The rows are kept, so a reset can be undone.
+ * `t` is the text_views / text_link_clicks alias. Rows with no post (home page) always count.
+ */
+export const SINCE_RESET = `NOT EXISTS (SELECT 1 FROM text_posts rp WHERE rp.id = t.post_id AND rp.stats_reset_at IS NOT NULL AND t.created_at < rp.stats_reset_at)`;
+
 const UNIQUE = `COUNT(DISTINCT visitor_id) FILTER (WHERE visitor_id IS NOT NULL) + COUNT(*) FILTER (WHERE visitor_id IS NULL)`;
 
 type Num = number | bigint | string;
@@ -25,7 +32,7 @@ export async function loadPostStats(organizationId: string, postIds: string[]): 
                 COALESCE(SUM(active_ms) FILTER (WHERE active_ms > 0), 0) AS active_total,
                 COUNT(*) FILTER (WHERE scroll_pct IS NOT NULL) AS scrolled,
                 COUNT(*) FILTER (WHERE scroll_pct >= ${READ_TO_END_PCT}) AS read_end
-         FROM text_views WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) GROUP BY post_id`,
+         FROM text_views t WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) AND ${SINCE_RESET} GROUP BY post_id`,
         organizationId,
         postIds,
       ),
@@ -33,12 +40,12 @@ export async function loadPostStats(organizationId: string, postIds: string[]): 
         `SELECT post_id, COUNT(*) FILTER (WHERE bot_reason IS NULL) AS clicks,
                 COUNT(DISTINCT visitor_id) FILTER (WHERE bot_reason IS NULL AND visitor_id IS NOT NULL) + COUNT(*) FILTER (WHERE bot_reason IS NULL AND visitor_id IS NULL) AS uniq,
                 COUNT(*) FILTER (WHERE bot_reason IS NOT NULL) AS flagged
-         FROM text_link_clicks WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) GROUP BY post_id`,
+         FROM text_link_clicks t WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) AND ${SINCE_RESET} GROUP BY post_id`,
         organizationId,
         postIds,
       ),
       tx.$queryRawUnsafe<{ link_id: string; clicks: Num; uniq: Num }[]>(
-        `SELECT link_id, COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) AND bot_reason IS NULL GROUP BY link_id`,
+        `SELECT link_id, COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks t WHERE organization_id = $1::uuid AND post_id = ANY($2::uuid[]) AND bot_reason IS NULL AND ${SINCE_RESET} GROUP BY link_id`,
         organizationId,
         postIds,
       ),
@@ -71,28 +78,28 @@ export async function loadPostTraffic(organizationId: string, postId: string): P
       tx.$queryRawUnsafe<{ k: string; v: string; views: Num; uniq: Num }[]>(
         `SELECT p.key AS k, p.value AS v, COUNT(*) AS views, ${UNIQUE} AS uniq
          FROM text_views t, jsonb_each_text(CASE WHEN jsonb_typeof(t.params) = 'object' THEN t.params ELSE '{}'::jsonb END) p
-         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid GROUP BY 1, 2`,
+         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid AND ${SINCE_RESET} GROUP BY 1, 2`,
         organizationId,
         postId,
       ),
       tx.$queryRawUnsafe<{ k: string; v: string; clicks: Num; uniq: Num }[]>(
         `SELECT p.key AS k, p.value AS v, COUNT(*) AS clicks, ${UNIQUE} AS uniq
          FROM text_link_clicks t, jsonb_each_text(CASE WHEN jsonb_typeof(t.params) = 'object' THEN t.params ELSE '{}'::jsonb END) p
-         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid AND t.bot_reason IS NULL GROUP BY 1, 2`,
+         WHERE t.organization_id = $1::uuid AND t.post_id = $2::uuid AND t.bot_reason IS NULL AND ${SINCE_RESET} GROUP BY 1, 2`,
         organizationId,
         postId,
       ),
       tx.$queryRawUnsafe<{ d: string; v: string | null; views: Num; uniq: Num }[]>(
-        `SELECT 'referrer' AS d, referrer_host AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid GROUP BY 2
+        `SELECT 'referrer' AS d, referrer_host AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views t WHERE organization_id = $1::uuid AND post_id = $2::uuid AND ${SINCE_RESET} GROUP BY 2
          UNION ALL
-         SELECT 'device' AS d, device AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid GROUP BY 2
+         SELECT 'device' AS d, device AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views t WHERE organization_id = $1::uuid AND post_id = $2::uuid AND ${SINCE_RESET} GROUP BY 2
          UNION ALL
-         SELECT 'total' AS d, NULL AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views WHERE organization_id = $1::uuid AND post_id = $2::uuid`,
+         SELECT 'total' AS d, NULL AS v, COUNT(*) AS views, ${UNIQUE} AS uniq FROM text_views t WHERE organization_id = $1::uuid AND post_id = $2::uuid AND ${SINCE_RESET}`,
         organizationId,
         postId,
       ),
       tx.$queryRawUnsafe<{ clicks: Num; uniq: Num }[]>(
-        `SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks WHERE organization_id = $1::uuid AND post_id = $2::uuid AND bot_reason IS NULL`,
+        `SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks t WHERE organization_id = $1::uuid AND post_id = $2::uuid AND bot_reason IS NULL AND ${SINCE_RESET}`,
         organizationId,
         postId,
       ),
@@ -124,11 +131,11 @@ export async function loadSiteTotals(organizationId: string, siteId: string): Pr
   const [views, clicks] = await withOrgContext(rawPrisma(), organizationId, async (tx) =>
     Promise.all([
       tx.$queryRawUnsafe<{ views: Num; uniq: Num; avg_ms: Num | null }[]>(
-        `SELECT COUNT(*) AS views, ${UNIQUE} AS uniq, ROUND(AVG(active_ms) FILTER (WHERE active_ms > 0)) AS avg_ms FROM text_views WHERE organization_id = $1::uuid AND site_id = $2::uuid`,
+        `SELECT COUNT(*) AS views, ${UNIQUE} AS uniq, ROUND(AVG(active_ms) FILTER (WHERE active_ms > 0)) AS avg_ms FROM text_views t WHERE organization_id = $1::uuid AND site_id = $2::uuid AND ${SINCE_RESET}`,
         organizationId,
         siteId,
       ),
-      tx.$queryRawUnsafe<{ clicks: Num; uniq: Num }[]>(`SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks WHERE organization_id = $1::uuid AND site_id = $2::uuid AND bot_reason IS NULL`, organizationId, siteId),
+      tx.$queryRawUnsafe<{ clicks: Num; uniq: Num }[]>(`SELECT COUNT(*) AS clicks, ${UNIQUE} AS uniq FROM text_link_clicks t WHERE organization_id = $1::uuid AND site_id = $2::uuid AND bot_reason IS NULL AND ${SINCE_RESET}`, organizationId, siteId),
     ]),
   );
   const subscribers = await tenantDb(organizationId).textOptin.count({ where: { siteId } });

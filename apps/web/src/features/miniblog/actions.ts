@@ -348,6 +348,26 @@ export async function deletePost(formData: FormData) {
   redirect(withMessage(`/mini-blog/${site.id}`, "notice", `Post moved to the Recycle bin.${offCalendar ? " Its Calendar issue was removed." : ""}`));
 }
 
+/**
+ * Reset one post's stats: views and clicks from before now stop counting (Stats panel, posts
+ * table, Ads tab, Calendar, Brain). Nothing is deleted, so "Undo reset" brings them back.
+ */
+export async function resetPostStats(formData: FormData) {
+  const siteId = text(formData, "siteId", 40);
+  const postId = text(formData, "postId", 40);
+  const undo = text(formData, "undo", 5) === "1";
+  const back = `/mini-blog/${siteId}/posts/${postId}`;
+  const ctx = await miniblogAction(back, "miniblog.write");
+  const site = await ownSite(ctx, siteId);
+  if (!UUID_RE.test(postId)) redirect(`/mini-blog/${site.id}`);
+  const updated = await tenantDb(ctx.resolved.id).textPost.updateMany({ where: { id: postId, siteId: site.id, deletedAt: null }, data: { statsResetAt: undo ? null : new Date() } });
+  if (!updated.count) redirect(withMessage(`/mini-blog/${site.id}`, "error", "That post was not found."));
+  await audit(ctx, undo ? "miniblog.post.stats_reset_undone" : "miniblog.post.stats_reset", "text_post", postId);
+  // The Brain note carries the post's view count: refresh it (skips drafts and Brain sync off).
+  after(() => teachPost({ organizationId: ctx.resolved.id, postId, actorId: ctx.actorId }));
+  redirect(withMessage(back, "notice", undo ? "Stats reset undone. All views and clicks count again." : "Stats reset. Views and clicks count from now."));
+}
+
 /** Recycle bin → restore a deleted post with its status and stats (a fresh link name if its old one was taken), and put it back on the Calendar. */
 export async function restorePost(formData: FormData) {
   const siteId = text(formData, "siteId", 40);

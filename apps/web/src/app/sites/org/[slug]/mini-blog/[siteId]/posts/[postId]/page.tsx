@@ -17,7 +17,7 @@ import { miniBlogPath } from "../../../../../../../../../../../modules/miniblog/
 import { parseAdCodes } from "../../../../../../../../../../../modules/miniblog/ads";
 import { parseAdLibrary, parseBottomPosition } from "../../../../../../../../../../../modules/miniblog/custom-ads";
 import { postState } from "../../../../../../../../../../../modules/miniblog/site";
-import { utcToZonedLocal, zoneLabel } from "../../../../../../../../../../../modules/miniblog/time";
+import { formatZoned, utcToZonedLocal, zoneLabel } from "../../../../../../../../../../../modules/miniblog/time";
 
 export default async function MiniBlogPostEditor({ params, searchParams }: { params: Promise<{ slug: string; siteId: string; postId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, siteId, postId } = await params;
@@ -114,7 +114,13 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
         buttons={buttons}
       />
       <div className="mt-6">
-        <PostStatsPanel stats={stats} traffic={traffic.tables} trackedParams={traffic.trackedParams} canSeeFunnelsSettings={canSeeFunnelsSettings} />
+        <PostStatsPanel
+          stats={stats}
+          traffic={traffic.tables}
+          trackedParams={traffic.trackedParams}
+          canSeeFunnelsSettings={canSeeFunnelsSettings}
+          reset={{ siteId: site.id, postId: post.id, resetLabel: post.statsResetAt ? formatZoned(post.statsResetAt, timeZone, { year: true }) : null, canWrite }}
+        />
       </div>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <Section title="Links">
