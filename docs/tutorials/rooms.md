@@ -39,7 +39,8 @@ Members sign in with their website account, the same one they use on your websit
 
 1. In the room, open **Branding**.
 2. Change any logo, color, font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
-3. To start over from your brand's look, press **Reset to (brand)'s branding**.
+3. To make the logo bigger or smaller, type a number in **Logo size** (in pixels, from 24 to 160; the normal size is 56), then press **Save theme**. The preview at the top shows the new size.
+4. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56.
 
 ## Add calls-to-action
 

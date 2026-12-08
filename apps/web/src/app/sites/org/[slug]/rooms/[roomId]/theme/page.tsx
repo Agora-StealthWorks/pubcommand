@@ -5,7 +5,7 @@ import { saveThemeAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, brandTheme } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
-import { THEME_FIELDS } from "../../../../../../../../../../modules/rooms/rooms";
+import { LOGO_HEIGHT, THEME_FIELDS } from "../../../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomThemePage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, roomId } = await params;
@@ -25,11 +25,12 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
   const { room, theme, owned } = data;
   const value = (key: string) => {
     const v = (theme as unknown as Record<string, unknown>)[key];
-    return typeof v === "string" ? v : "";
+    return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
   };
+  const logoHeight = Number(value("logoHeight")) || LOGO_HEIGHT.fallback;
   const disabled = !access.can.write;
   const groups = [
-    ["Logos", THEME_FIELDS.filter((f) => f.kind === "image")],
+    ["Logos", THEME_FIELDS.filter((f) => f.kind === "image" || f.kind === "size")],
     ["Colors", THEME_FIELDS.filter((f) => f.kind === "color")],
     ["Fonts", THEME_FIELDS.filter((f) => f.kind === "font")],
     ["Footer", THEME_FIELDS.filter((f) => f.kind === "text")],
@@ -44,7 +45,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ background: value("colorPrimary") }}>
           {value("logoUrl") ? (
-            <img src={value("logoUrl")} alt="" className="h-7 w-auto max-w-[50%] object-contain" />
+            <img src={value("logoUrl")} alt="" className="w-auto max-w-[50%] object-contain" style={{ height: logoHeight }} />
           ) : (
             <span className="text-sm font-bold uppercase tracking-wide" style={{ fontFamily: `"${value("fontDisplay")}", sans-serif` }}>
               {ctx.brand.name}
@@ -94,6 +95,22 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
                         <input id={`t-${field.key}`} name={field.key} type="color" defaultValue={value(field.key) || field.fallback} className="h-11 w-14 shrink-0 cursor-pointer rounded border border-line bg-white" />
                         <span className="font-mono text-xs text-muted">{value(field.key)}</span>
                       </div>
+                    ) : field.kind === "size" ? (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id={`t-${field.key}`}
+                          name={field.key}
+                          type="number"
+                          inputMode="numeric"
+                          required
+                          min={field.min}
+                          max={field.max}
+                          step={1}
+                          defaultValue={value(field.key) || field.fallback}
+                          className="w-28"
+                        />
+                        <span className="text-sm text-muted">px</span>
+                      </div>
                     ) : field.kind === "text" ? (
                       <Textarea id={`t-${field.key}`} name={field.key} rows={4} maxLength={5000} defaultValue={value(field.key)} />
                     ) : (
@@ -124,7 +141,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
         )}
       </form>
       <p className="max-w-3xl text-xs text-muted">
-        Reset takes the brand&apos;s colors, fonts, logos and footer text from Settings → Brands → Brand defaults (or the organization&apos;s color), so the room matches the rest of the brand.
+        Reset takes the brand&apos;s colors, fonts, logos and footer text from Settings → Brands → Brand defaults (or the organization&apos;s color), so the room matches the rest of the brand. Logo size goes back to {LOGO_HEIGHT.fallback} px.
       </p>
     </div>
   );
