@@ -81,10 +81,12 @@ function AdZoneFields({
 }) {
   const initial = parseAdChoice(value.choice);
   const [mode, setMode] = useState<"none" | "text" | "code">(initial.kind);
-  const [zone, setZone] = useState(initial.kind === "code" ? initial.id : (codes[0]?.id ?? ""));
+  const removedZone = initial.kind === "code" && !codes.some((code) => code.id === initial.id);
+  const [zone, setZone] = useState(initial.kind === "code" && !removedZone ? initial.id : (codes[0]?.id ?? ""));
   const submitted = mode === "code" ? (zone ? `code:${zone}` : "none") : mode;
   useEffect(() => onChoice(submitted), [submitted, onChoice]);
-  const missing = initial.kind === "code" && !codes.some((code) => code.id === initial.id);
+  // Shown until the writer picks something else (the select already offers a zone that exists).
+  const [missing, setMissing] = useState(removedZone);
   const options: { value: "none" | "text" | "code"; label: string; detail: string }[] = [
     { value: "none", label: "No ad", detail: "Nothing shows here." },
     { value: "text", label: "Custom ad for this post", detail: "Your own text and link, set right here." },
@@ -98,7 +100,10 @@ function AdZoneFields({
       <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label={label}>
         {options.map((option) => (
           <label key={option.value} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${mode === option.value ? "border-accent bg-accent/5" : "border-line bg-white"}`}>
-            <input type="radio" name={`${prefix}Mode`} value={option.value} checked={mode === option.value} onChange={() => setMode(option.value)} disabled={disabled} className="mt-1" />
+            <input type="radio" name={`${prefix}Mode`} value={option.value} checked={mode === option.value} onChange={() => {
+                setMode(option.value);
+                setMissing(false);
+              }} disabled={disabled} className="mt-1" />
             <span>
               <span className="block font-semibold">{option.label}</span>
               <span className="hidden text-xs text-muted sm:block">{option.detail}</span>
@@ -117,7 +122,10 @@ function AdZoneFields({
       {mode === "code" ? (
         codes.length ? (
           <Field label="Ad zone" htmlFor={`${prefix}Zone`} hint="Clicks inside the zone are counted in this post's stats.">
-            <select id={`${prefix}Zone`} value={zone} onChange={(event) => setZone(event.target.value)} disabled={disabled} className="pc-control w-full text-sm">
+            <select id={`${prefix}Zone`} value={zone} onChange={(event) => {
+                setZone(event.target.value);
+                setMissing(false);
+              }} disabled={disabled} className="pc-control w-full text-sm">
               {codes.map((code) => (
                 <option key={code.id} value={code.id}>
                   {code.name} · {networkLabel(code.network)}
@@ -131,7 +139,7 @@ function AdZoneFields({
           </p>
         )
       ) : null}
-      {missing ? <p className="text-xs font-semibold text-[#b54708]">The ad zone this post used was removed. Pick another one or a custom ad.</p> : null}
+      {missing ? <p className="text-xs font-semibold text-[#b54708]">The ad zone this post used was removed. Pick a zone and save, or choose another option.</p> : null}
     </fieldset>
   );
 }

@@ -14,6 +14,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 export function AdPreviewFrame({ code, title, minHeight = 90, maxHeight = 1200 }: { code: string; title: string; minHeight?: number; maxHeight?: number }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(minHeight);
+  // Loading the code asks the network for a real impression from an unapproved page, which ad
+  // networks can count as invalid traffic: only load it when someone asks.
+  const [live, setLive] = useState(false);
   const token = useMemo(() => Math.random().toString(36).slice(2), []);
   const doc = useMemo(
     () => `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{margin:0;padding:0;font-family:system-ui,sans-serif;text-align:center}body{display:flex;justify-content:center}</style></head><body>${code}<script>(function(){function send(){parent.postMessage({mbAdPreview:${JSON.stringify(token)},h:document.documentElement.scrollHeight},"*")}addEventListener("load",send);if(window.ResizeObserver)new ResizeObserver(send).observe(document.documentElement);setInterval(send,1500)})()</script></body></html>`,
@@ -29,6 +32,15 @@ export function AdPreviewFrame({ code, title, minHeight = 90, maxHeight = 1200 }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [token, minHeight, maxHeight]);
+  if (!live)
+    return (
+      <div className="flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-white p-3 text-center text-xs text-muted">
+        <button type="button" onClick={() => setLive(true)} className="inline-flex min-h-9 items-center rounded-md border border-line bg-white px-3 text-sm font-semibold text-ink hover:bg-canvas">
+          Load live preview
+        </button>
+        <span>{title}. Loading it asks the ad network for an ad, which can count as an impression.</span>
+      </div>
+    );
   return (
     <iframe
       ref={frame}

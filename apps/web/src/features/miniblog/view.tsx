@@ -33,6 +33,7 @@ export function BlogShell({
   archives = [],
   pixel,
   postId = null,
+  engage = false,
 }: {
   site: SiteRow;
   branding: Branding;
@@ -44,6 +45,8 @@ export function BlogShell({
   pixel?: string | null;
   /** The post on the page: its views, time on page, scroll and ad-zone clicks are counted. */
   postId?: string | null;
+  /** Measure time on page, scroll and ad-zone clicks (a post's own page). */
+  engage?: boolean;
 }) {
   const lines = legalLines(site);
   const year = new Date().getFullYear();
@@ -98,7 +101,7 @@ export function BlogShell({
       {/* First-party tracker: views, unique visitors, time on page, scroll, UTMs and ad-zone clicks; previews never count. */}
       {pixel && !preview ? (
         <>
-          <MiniBlogTracker pixel={pixel} postId={postId} />
+          <MiniBlogTracker pixel={pixel} postId={postId} engage={engage} />
           <noscript>
             <img src={`${pixel}${postId ? `?p=${postId}` : ""}`} alt="" width={1} height={1} style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
           </noscript>
@@ -114,15 +117,15 @@ export function SubscribeCard({ site, base }: { site: SiteRow; branding?: Brandi
   return <SubscribeBox title={`Get ${site.programName || site.name} by email`} tagline={site.tagline} href={`${base}/subscribe`} cta="Subscribe by email" />;
 }
 
-function AdZone({ ad, hrefs, label }: { ad: ResolvedAd; hrefs?: Map<string, string>; label: string }) {
+function AdZone({ ad, hrefs, label, postKey }: { ad: ResolvedAd; hrefs?: Map<string, string>; label: string; postKey?: string }) {
   if (!ad) return null;
   if (ad.kind === "text") return <TextAd text={ad.text} href={ad.link ? hrefs?.get(ad.link) ?? ad.link : null} />;
-  return <AdCodeSlot html={ad.code.code} label={`${label}:${ad.code.id}`} />;
+  return <AdCodeSlot key={`${label}:${ad.code.id}:${postKey ?? ""}`} html={ad.code.code} label={`${label}:${ad.code.id}`} />;
 }
 
 /** The top ad for a post (above its card). */
 export function TopAd({ post, site, hrefs }: { post: PostRow; site: SiteRow; hrefs?: Map<string, string> }) {
-  return <AdZone ad={resolveAd(post.topAd, post.topAdText, post.topAdLink, parseAdCodes(site.adCodes))} hrefs={hrefs} label="top" />;
+  return <AdZone ad={resolveAd(post.topAd, post.topAdText, post.topAdLink, parseAdCodes(site.adCodes))} hrefs={hrefs} label="top" postKey={post.id} />;
 }
 
 /** A post. `hrefs` (stored URL → tracked /go/ path) turns its links into counted links. */
@@ -139,7 +142,7 @@ export function PostBody({ post, site, branding, timeZone, hrefs }: { post: Post
       title={post.title}
       bodyBefore={before}
       bodyAfter={after}
-      contentAd={<AdZone ad={contentAd} hrefs={hrefs} label="content" />}
+      contentAd={<AdZone ad={contentAd} hrefs={hrefs} label="content" postKey={post.id} />}
       actionToTake={post.actionToTake}
       actionSecondary={post.actionSecondary}
       button={post.buttonText && buttonHref ? { text: post.buttonText, href: buttonHref } : null}

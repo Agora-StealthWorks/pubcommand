@@ -198,7 +198,8 @@ export async function handleBeacon(request: Request, orgSlug: string, siteSlug: 
   }
   const beacon = parseBeacon(raw);
   const visitor = visitorOf(request);
-  if (!beacon || visitor.fresh || !sameOrigin(request)) return NO_CONTENT();
+  // A real page always sends Origin with a POST beacon; scripts that leave it out are ignored.
+  if (!beacon || visitor.fresh || !request.headers.get("origin") || !sameOrigin(request)) return NO_CONTENT();
   try {
     if (!(await publicSiteMatches(orgSlug))) return NO_CONTENT();
     const loaded = await loadPublicSite(orgSlug, siteSlug);
@@ -206,12 +207,13 @@ export async function handleBeacon(request: Request, orgSlug: string, siteSlug: 
     const db = tenantDb(loaded.organizationId);
     const post = await db.textPost.findFirst({ where: { id: beacon.postId, siteId: loaded.site.id, deletedAt: null, status: "published", publishAt: { lte: loaded.now } }, select: { id: true, topAd: true, contentAd: true } });
     if (!post) return NO_CONTENT();
+    // Both kinds need a recorded view of this post by this visitor in the last 6 hours.
+    const since = new Date(loaded.now.getTime() - 6 * 3600 * 1000);
+    const view = await db.textView.findFirst({ where: { postId: post.id, visitorId: visitor.id, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    if (!view) return NO_CONTENT();
     if (beacon.activeMs !== null || beacon.scrollPct !== null) {
-      const since = new Date(loaded.now.getTime() - 6 * 3600 * 1000);
-      const view = await db.textView.findFirst({ where: { postId: post.id, visitorId: visitor.id, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { id: true } });
       // GREATEST in the database, so two beacons arriving together never lower a stored value.
-      if (view)
-        await withOrgContext(rawPrisma(), loaded.organizationId, (tx) =>
+      await withOrgContext(rawPrisma(), loaded.organizationId, (tx) =>
           tx.$executeRawUnsafe(
             `UPDATE text_views SET active_ms = CASE WHEN $2::int IS NULL THEN active_ms ELSE GREATEST(COALESCE(active_ms, 0), $2::int) END,
                                    scroll_pct = CASE WHEN $3::int IS NULL THEN scroll_pct ELSE GREATEST(COALESCE(scroll_pct, -1), $3::int) END
@@ -243,6 +245,9 @@ async function recordZoneClick(request: Request, loaded: LoadedSite, post: { id:
       .create({ data: { organizationId: loaded.organizationId, siteId: loaded.site.id, postId: post.id, url, label: adZoneLabel(slot, zone.name), kind: "ad" }, select: { id: true } })
       .catch(() => db.textLink.findFirst({ where: { postId: post.id, url }, select: { id: true } })));
   if (!link) return;
+  // At most one counted click per visitor, post and zone per minute.
+  const recent = await db.textLinkClick.findFirst({ where: { linkId: link.id, visitorId, createdAt: { gte: new Date(loaded.now.getTime() - 60_000) } }, select: { id: true } });
+  if (recent) return;
   const settings = await loadFunnelsSettings(loaded.organizationId);
   const params = attributedParams(storedParamsOf(request), undefined, settings.trackedParams, settings.attribution);
   const botReason = classifyTraffic({ userAgent: request.headers.get("user-agent"), ip: clientIpOf(request.headers) });

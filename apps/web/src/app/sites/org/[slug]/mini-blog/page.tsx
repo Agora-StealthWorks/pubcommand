@@ -27,7 +27,7 @@ export default async function MiniBlogsPage({ params, searchParams }: { params: 
     <div>
       <PageHeader
         title="Mini-Blogs"
-        description={`Small public blogs (T-Letters) for ${ctx.brand.name}: the latest post, an archive, and and an email sign-up page for Email Mini-Blogs. Pick any medium: email, text, push, social or your own.`}
+        description={`Small public blogs (T-Letters) for ${ctx.brand.name}: the latest post, an archive and an email sign-up page for Email Mini-Blogs. Pick any medium: email, text, push, social or your own.`}
         actions={
           canManage ? (
             <Link href="/mini-blog/settings" className="inline-flex min-h-11 items-center rounded-md border border-line bg-white px-3.5 text-sm font-semibold hover:bg-canvas">

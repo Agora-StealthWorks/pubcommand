@@ -14,7 +14,7 @@ import { useEffect, useRef } from "react";
  *   moving into the network's iframe).
  * Without JavaScript the <noscript> pixel in BlogShell still counts the view.
  */
-export function MiniBlogTracker({ pixel, postId }: { pixel: string; postId: string | null }) {
+export function MiniBlogTracker({ pixel, postId, engage = true }: { pixel: string; postId: string | null; engage?: boolean }) {
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     query.delete("p");
@@ -27,7 +27,8 @@ export function MiniBlogTracker({ pixel, postId }: { pixel: string; postId: stri
       // No usable referrer.
     }
     new Image().src = `${pixel}?${query.toString()}`;
-    if (!postId) return;
+    // Time, scroll and ad clicks are measured on a post's own page only (the home page also shows the archive).
+    if (!postId || !engage) return;
 
     const send = (body: Record<string, unknown>) => {
       const json = JSON.stringify({ p: postId, ...body });
@@ -96,7 +97,8 @@ export function MiniBlogTracker({ pixel, postId }: { pixel: string; postId: stri
     const onBlur = () => {
       window.setTimeout(() => {
         const focused = document.activeElement;
-        if (focused instanceof HTMLIFrameElement) zoneClick(zoneOf(focused) ?? hoveredZone);
+        // Only when the pointer is over the zone that owns the focused iframe: ad units that focus themselves are not clicks.
+        if (focused instanceof HTMLIFrameElement && hoveredZone && zoneOf(focused) === hoveredZone) zoneClick(hoveredZone);
       }, 0);
     };
     const enter = (event: Event) => (hoveredZone = (event.currentTarget as HTMLElement).dataset.adZone ?? null);
@@ -134,7 +136,7 @@ export function MiniBlogTracker({ pixel, postId }: { pixel: string; postId: stri
         zone.removeEventListener("pointerleave", leave);
       }
     };
-  }, [pixel, postId]);
+  }, [pixel, postId, engage]);
   return null;
 }
 

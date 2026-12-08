@@ -44,7 +44,7 @@ Every post has two ad spots: the **Top ad** (above the post) and the **Content a
    - **Saved ad zone**: pick a zone from the list.
 3. Do the same for **Content ad**. Then click **+ Content ad** in the body's toolbar where it should show.
 4. Click **Save changes**.
-   *You'll see:* the ad in the **Live preview** on the right.
+   *You'll see:* the ad in the **Live preview** on the right (for an ad zone, click **Load live preview**).
 
 ## Save an ad zone (admins)
 
@@ -52,7 +52,7 @@ Every post has two ad spots: the **Top ad** (above the post) and the **Content a
    *You'll see:* a small picture of a post showing where the top ad and content ad go.
 2. Under **Add an ad zone**, type a **Name**, pick the **Network** and paste the **Code** from your ad network.
 3. Click **Add ad zone**.
-   *You'll see:* the zone with a live preview. Some networks only show ads on your live site, so a blank preview can be normal.
+   *You'll see:* the zone in the list. Click **Load live preview** to see the ad. Some networks only show ads on your live site, so a blank preview can be normal.
 
 ## See how a post did
 
