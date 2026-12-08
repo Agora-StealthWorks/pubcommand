@@ -59,7 +59,7 @@ Every post has two ad spots: the **Top ad** (above the post) and the **Content a
 Open the post and scroll to **Stats**. You'll see:
 
 - **Views**, **Unique views**, **Avg time on page** and **Read to the end** (people who scrolled almost all the way).
-- **What was clicked**: every link, the button, custom ads and ad zones, with clicks and CTR.
+- **What was clicked**: every link, the button, custom ads and ad zones, with clicks and click rate.
 - **Where readers came from**: one table for each tracking code in your links (like `utm_source` or `utm_campaign`), plus the site they came from and their device.
 
 **Tip:** add tracking codes to the links you send out, for example `?utm_source=email&utm_campaign=monday`. The list of tracking codes is shared with Funnels (**Funnels → Settings**).

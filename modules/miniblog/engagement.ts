@@ -101,10 +101,11 @@ export type TrafficTable = { dimension: string; label: string; rows: TrafficRow[
 
 export const NONE_VALUE = "(none)";
 
+const DIMENSION_LABELS: Record<string, string> = { referrer: "Came from", device: "Device", utm_source: "Source", utm_medium: "Medium", utm_campaign: "Campaign", utm_content: "Content", utm_term: "Term" };
+
+/** A plain name for a traffic table: "Source" for utm_source; any custom key as typed. */
 export function dimensionLabel(dimension: string): string {
-  if (dimension === "referrer") return "Came from (referrer)";
-  if (dimension === "device") return "Device";
-  return dimension;
+  return DIMENSION_LABELS[dimension] ?? dimension;
 }
 
 /**

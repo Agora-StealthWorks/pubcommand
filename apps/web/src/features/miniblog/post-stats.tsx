@@ -29,7 +29,7 @@ export function LinkClicksTable({ stats }: { stats: PostStats }) {
             <th className="py-2 pr-3">What was clicked</th>
             <th className="w-16 py-2 text-right">Clicks</th>
             <th className="w-16 py-2 text-right">Unique</th>
-            <th className="w-16 py-2 text-right">CTR</th>
+            <th className="w-20 py-2 text-right">Click rate</th>
           </tr>
         </thead>
         <tbody>
@@ -42,7 +42,7 @@ export function LinkClicksTable({ stats }: { stats: PostStats }) {
                 </td>
                 <td className="max-w-[380px] py-2 pr-3">
                   <span className="block truncate font-semibold">{link.label || link.url}</span>
-                  <span className="block truncate font-mono text-xs text-muted">{zone ? "Clicks inside the ad network's zone (the network owns the destination)" : link.url}</span>
+                  {zone ? <span className="block text-xs text-muted">Ad network zone</span> : <span className="block truncate font-mono text-xs text-muted">{link.url}</span>}
                 </td>
                 <td className="py-2 text-right tabular-nums">{num(link.clicks)}</td>
                 <td className="py-2 text-right tabular-nums">{num(link.unique)}</td>
@@ -59,7 +59,7 @@ export function LinkClicksTable({ stats }: { stats: PostStats }) {
 function TrafficCard({ table }: { table: TrafficTable }) {
   return (
     <div className="min-w-0 rounded-lg border border-line bg-white p-3">
-      <p className="mb-2 font-mono text-xs font-semibold">{table.label}</p>
+      <p className="mb-2 text-xs font-semibold">{table.label}</p>
       <TableScroll>
         <table className="w-full min-w-[360px] text-sm">
           <thead className="border-b border-line text-left text-[11px] uppercase tracking-wider text-muted">
@@ -68,7 +68,7 @@ function TrafficCard({ table }: { table: TrafficTable }) {
               <th className="w-14 py-1.5 text-right">Views</th>
               <th className="w-14 py-1.5 text-right">Unique</th>
               <th className="w-14 py-1.5 text-right">Clicks</th>
-              <th className="w-14 py-1.5 text-right">CTR</th>
+              <th className="w-16 py-1.5 text-right">Click rate</th>
             </tr>
           </thead>
           <tbody>
@@ -98,7 +98,7 @@ function TrafficCard({ table }: { table: TrafficTable }) {
 export function PostStatsPanel({ stats, traffic, trackedParams, canSeeFunnelsSettings }: { stats: PostStats; traffic: TrafficTable[]; trackedParams: string[]; canSeeFunnelsSettings: boolean }) {
   const kinds = byKind(stats.links);
   return (
-    <Section title="Stats" description="Views and time on page come from a first-party tracker; links go through a counting redirect. Unique = distinct visitors. Bots, link scanners and data-center clicks are left out; previews never count.">
+    <Section title="Stats" description="Unique = different readers. Bots and link scanners are left out; your own previews never count.">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Views" value={num(stats.views)} />
         <Tile label="Unique views" value={num(stats.uniqueViews)} />
@@ -106,31 +106,34 @@ export function PostStatsPanel({ stats, traffic, trackedParams, canSeeFunnelsSet
         <Tile label="Read to the end" value={formatPct(stats.readToEnd)} hint="scrolled 90% or more" />
         <Tile label="Clicks" value={num(stats.clicks)} />
         <Tile label="Unique clickers" value={num(stats.uniqueClickers)} />
-        <Tile label="CTR" value={formatPct(stats.ctr)} hint="unique clickers ÷ unique views" />
+        <Tile label="Click rate" value={formatPct(stats.ctr)} hint="readers who clicked ÷ readers who viewed" />
         <Tile label="Ad clicks" value={num(kinds.ad.clicks)} hint={`${num(kinds.ad.unique)} unique`} />
       </dl>
-      <p className="text-xs text-muted">{(["ad", "cta", "content"] as const).map((kind) => `${LINK_KIND_LABEL[kind]}: ${num(kinds[kind].clicks)} clicks (${num(kinds[kind].unique)} unique)`).join(" · ")}</p>
 
       <h3 className="pt-2 text-sm font-semibold">What was clicked</h3>
       <LinkClicksTable stats={stats} />
       {stats.flagged ? <p className="text-xs text-muted">{num(stats.flagged)} automated click{stats.flagged === 1 ? "" : "s"} (bots, link scanners, cloud servers) not counted.</p> : null}
 
       <h3 className="pt-2 text-sm font-semibold">Where readers came from</h3>
-      <p className="text-xs text-muted">
-        Tracked URL parameters: <span className="font-mono">{trackedParams.length ? trackedParams.join(", ") : "none"}</span>. Add <span className="font-mono">?utm_source=…&amp;utm_campaign=…</span> (or any custom parameter on the list) to the links you send out. A
-        reader keeps the values they arrived with, so their clicks count for the same campaign. The list is shared with Funnels
-        {canSeeFunnelsSettings ? (
-          <>
-            {" "}
-            (
-            <Link href="/funnels/settings" className="font-semibold text-accent underline">
-              Funnels → Settings
-            </Link>
-            )
-          </>
-        ) : null}
-        .
-      </p>
+      <p className="text-xs text-muted">Add campaign tags (like utm_source) to the links you send out to see which sends get read most.</p>
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer font-semibold">How campaign tracking works</summary>
+        <p className="mt-1">
+          Tracked tags: <span className="font-mono">{trackedParams.length ? trackedParams.join(", ") : "none"}</span>. Example link: <span className="font-mono">?utm_source=email&amp;utm_campaign=monday</span>. A reader keeps the tags they arrived with, so their clicks count for the
+          same campaign. The list of tags is shared with Funnels
+          {canSeeFunnelsSettings ? (
+            <>
+              {" "}
+              (
+              <Link href="/funnels/settings" className="font-semibold text-accent underline">
+                Funnels → Settings
+              </Link>
+              )
+            </>
+          ) : null}
+          .
+        </p>
+      </details>
       {traffic.length ? (
         <div className="grid gap-3 lg:grid-cols-2">
           {traffic.map((table) => (

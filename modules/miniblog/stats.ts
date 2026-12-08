@@ -13,7 +13,7 @@
 
 export type LinkKind = "ad" | "cta" | "content";
 
-export const LINK_KIND_LABEL: Record<LinkKind, string> = { ad: "Ad", cta: "CTA", content: "Content" };
+export const LINK_KIND_LABEL: Record<LinkKind, string> = { ad: "Ad", cta: "Button", content: "Content" };
 
 export function linkKind(value: string | null | undefined): LinkKind {
   return value === "ad" || value === "cta" ? value : "content";

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
  * Some networks only fill ads on the domain they approved: then the preview
  * stays empty here and works on the public page. The note says so.
  */
-export function AdPreviewFrame({ code, title, minHeight = 90 }: { code: string; title: string; minHeight?: number }) {
+export function AdPreviewFrame({ code, title, minHeight = 90, maxHeight = 1200 }: { code: string; title: string; minHeight?: number; maxHeight?: number }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(minHeight);
   const token = useMemo(() => Math.random().toString(36).slice(2), []);
@@ -24,11 +24,11 @@ export function AdPreviewFrame({ code, title, minHeight = 90 }: { code: string; 
       if (event.source !== frame.current?.contentWindow) return;
       const data = event.data as { mbAdPreview?: string; h?: number } | null;
       if (data?.mbAdPreview !== token || typeof data.h !== "number") return;
-      setHeight(Math.max(minHeight, Math.min(1200, Math.round(data.h))));
+      setHeight(Math.max(minHeight, Math.min(maxHeight, Math.round(data.h))));
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [token, minHeight]);
+  }, [token, minHeight, maxHeight]);
   return (
     <iframe
       ref={frame}

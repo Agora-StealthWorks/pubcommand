@@ -88,7 +88,7 @@ function AdZoneFields({
   const options: { value: "none" | "text" | "code"; label: string; detail: string }[] = [
     { value: "none", label: "No ad", detail: "Nothing shows here." },
     { value: "text", label: "Custom ad for this post", detail: "Your own text and link, set right here." },
-    { value: "code", label: "Saved ad zone", detail: codes.length ? "Kevel, Taboola, AdSense… code saved on the Ads tab." : "None saved yet." },
+    { value: "code", label: "Saved ad zone", detail: "Kevel, Taboola, AdSense… saved on the Ads tab." },
   ];
   return (
     <fieldset className="space-y-3 rounded-lg border border-line p-3">
@@ -101,7 +101,7 @@ function AdZoneFields({
             <input type="radio" name={`${prefix}Mode`} value={option.value} checked={mode === option.value} onChange={() => setMode(option.value)} disabled={disabled} className="mt-1" />
             <span>
               <span className="block font-semibold">{option.label}</span>
-              <span className="block text-xs text-muted">{option.detail}</span>
+              <span className="hidden text-xs text-muted sm:block">{option.detail}</span>
             </span>
           </label>
         ))}
@@ -232,7 +232,7 @@ export function PostEditorForm({
               htmlFor="bodyHtml"
               hint={
                 <>
-                  Links are tracked: each one counts clicks for this post. Use <strong>Content ad</strong> in the toolbar to place the {CONTENT_AD_SHORTCODE} zone.
+                  Every link counts clicks for this post.
                 </>
               }
             >
@@ -248,7 +248,7 @@ export function PostEditorForm({
             </Field>
           </Section>
 
-          <Section title="Ads" description="Each post has two ad slots. Fill each one with a custom ad written here, or with a saved ad zone (Kevel, Taboola, AdSense…) from the Ads tab.">
+          <Section title="Ads" description="Two ad slots per post.">
             <AdZoneFields
               prefix="topAd"
               label="Top ad"
@@ -265,7 +265,7 @@ export function PostEditorForm({
               value={{ choice: initial.contentAd, text: initial.contentAdText, link: initial.contentAdLink }}
               onChoice={setContentAd}
               codes={adCodes}
-              hint={`Shows where the body has ${CONTENT_AD_SHORTCODE} (use “+ Content ad” in the toolbar).`}
+              hint="Shows inside the post where you click “+ Content ad” in the body's toolbar."
               adsTabHref={`/mini-blog/${siteId}?tab=ads`}
               disabled={!canWrite}
             />

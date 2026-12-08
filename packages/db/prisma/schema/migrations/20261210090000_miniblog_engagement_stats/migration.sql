@@ -1,6 +1,8 @@
 -- Mini-Blog stats: time on page, scroll depth, device, referrer and tracked URL
 -- parameters (utm_* and the organization's custom ones) per view; parameters per click.
 -- All nullable additions: no rewrite, no data moved.
+-- Fail fast (and retry on the next boot) rather than queue page views behind a lock.
+SET lock_timeout = '5s';
 ALTER TABLE "text_views" ADD COLUMN "params" JSONB;
 ALTER TABLE "text_views" ADD COLUMN "referrer_host" TEXT;
 ALTER TABLE "text_views" ADD COLUMN "device" TEXT;

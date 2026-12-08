@@ -151,7 +151,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                     <th className="px-3 py-2.5 text-right">Views</th>
                     <th className="px-3 py-2.5 text-right">Unique</th>
                     <th className="px-3 py-2.5 text-right">Clicks</th>
-                    <th className="px-3 py-2.5 text-right">CTR</th>
+                    <th className="px-3 py-2.5 text-right">Click rate</th>
                     <th className="px-3 py-2.5 text-right">Avg time</th>
                   </tr>
                 </thead>
@@ -205,7 +205,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               </table>
             </TableScroll>
           </div>
-          <p className="text-xs text-muted">Unique = distinct visitors (an anonymous first-party cookie). CTR = unique clickers ÷ unique views. Avg time = time on page while it was open and in use. Bot and data-center clicks are left out. Open a post for what was clicked and where readers came from (utm_ and custom parameters).</p>
+          <p className="text-xs text-muted">Unique = different readers. Click rate = readers who clicked ÷ readers who viewed. Avg time = time spent reading. Bots are left out.</p>
         </div>
       ) : null}
 
@@ -217,7 +217,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               <StatTile label="Unique views" value={num(totals.uniqueViews)} />
               <StatTile label="Link clicks" value={num(totals.clicks)} />
               <StatTile label="Unique clickers" value={num(totals.uniqueClickers)} />
-              <StatTile label="CTR" value={formatPct(totals.ctr)} />
+              <StatTile label="Click rate" value={formatPct(totals.ctr)} />
               <StatTile label="Avg time on page" value={formatDuration(totals.avgActiveMs)} />
               <StatTile label="Subscribers" value={num(totals.subscribers)} />
             </dl>
@@ -229,11 +229,11 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               <Section
                 key={post.id}
                 title={post.title}
-                description={`${formatZonedDate(post.publishAt, timeZone)} · ${num(s.views)} views · ${num(s.uniqueViews)} unique · ${num(s.uniqueClickers)} unique clickers · CTR ${formatPct(s.ctr)} · avg time ${formatDuration(s.avgActiveMs)} · read to the end ${formatPct(s.readToEnd)}${s.flagged ? ` · ${num(s.flagged)} automated clicks left out` : ""}`}
+                description={`${formatZonedDate(post.publishAt, timeZone)} · ${num(s.views)} views · click rate ${formatPct(s.ctr)} · avg time ${formatDuration(s.avgActiveMs)}`}
               >
-                <LinkClicksTable stats={s} />
+                <LinkClicksTable stats={{ ...s, links: s.links.slice(0, 3) }} />
                 <Link href={`/mini-blog/${site.id}/posts/${post.id}`} className="text-sm font-semibold text-accent">
-                  Full stats: traffic sources, utm_ and custom parameters →
+                  See full stats →
                 </Link>
               </Section>
             );
@@ -366,7 +366,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                   <Field
                     label="Calendar publication"
                     htmlFor="calendarCode"
-                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, as an Issue (the medium, “${site.medium}”, is in its notes) with its views, clicks and CTR on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
+                    hint={publications.length ? `Every post becomes one issue under this publication on its publish date, as an Issue (the medium, “${site.medium}”, is in its notes) with its views, clicks and click rate on the issue.` : "No Calendar publications for this brand (or the calendar is off)."}
                   >
                     <select id="calendarCode" name="calendarCode" defaultValue={site.calendarCode ?? ""} className="pc-control w-full text-sm">
                       <option value="">Don't add posts to the calendar</option>
@@ -435,7 +435,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
         <div className="space-y-4">
           <Section
             title="How ads work on this Mini-Blog"
-            description={`Every post has two ad slots. On each post the writer picks what fills each one: no ad, a custom ad written on that post (text and a link), or one of the saved ad zones below.`}
+            description="Every post has two ad slots. On each post, the writer fills each one with a custom ad or a saved ad zone (Kevel, Taboola, AdSense…)."
           >
             <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
               <ul className="list-disc space-y-1.5 pl-5 text-sm">
@@ -444,12 +444,6 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 </li>
                 <li>
                   <strong>Content ad</strong>: inside the post, where the writer clicks “+ Content ad” (it puts {CONTENT_AD_SHORTCODE} in the body).
-                </li>
-                <li>
-                  <strong>Custom ad</strong>: set on the post itself, no setup here. Its link clicks are counted.
-                </li>
-                <li>
-                  <strong>Ad zone</strong>: the code from an ad network (Kevel, Taboola, AdSense or any HTML), saved once here and picked on any post. Clicks inside the zone are counted in the post&apos;s stats.
                 </li>
               </ul>
               <AdSlotMap
@@ -464,7 +458,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               />
             </div>
           </Section>
-          <Section title="Saved ad zones" description="Each zone shows a live preview. It runs in a safe frame here; some networks only fill ads on the approved live domain, so an empty preview can still work on the public page.">
+          <Section title="Saved ad zones" description="Live previews. Some networks only show ads on your live site, so an empty preview can still work.">
             {codes.length ? (
               <ul className="space-y-3">
                 {codes.map((code) => {
@@ -494,7 +488,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                         ) : null}
                       </div>
                       <div className="mt-3">
-                        <AdPreviewFrame code={code.code} title={`Preview of ${code.name}`} />
+                        <AdPreviewFrame code={code.code} title={`Preview of ${code.name}`} maxHeight={320} />
                       </div>
                     </li>
                   );
@@ -537,7 +531,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
               </form>
             </Section>
           ) : (
-            <p className="text-sm text-muted">Adding and editing ad zones needs the miniblog.manage permission (admins).</p>
+            <p className="text-sm text-muted">Only admins can add or edit ad zones.</p>
           )}
         </div>
       ) : null}
@@ -553,7 +547,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
                 Download opt-ins (CSV)
               </a>
             ) : (
-              <p className="text-sm text-muted">Exporting needs the miniblog.manage permission.</p>
+              <p className="text-sm text-muted">Only admins can export.</p>
             )}
             <ul className="divide-y divide-line text-sm">
               {recentOptins.map((optin) => (

@@ -1,5 +1,5 @@
 import { can } from "@pubcommand/core";
-import { organizationHasModule, resolveOrgBySlug, tenantDb } from "@pubcommand/db";
+import { organizationHasModule, rawPrisma, resolveOrgBySlug, tenantDb, withOrgContext } from "@pubcommand/db";
 import { createHash, randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { getOrgContext } from "@/lib/org";
@@ -208,12 +208,20 @@ export async function handleBeacon(request: Request, orgSlug: string, siteSlug: 
     if (!post) return NO_CONTENT();
     if (beacon.activeMs !== null || beacon.scrollPct !== null) {
       const since = new Date(loaded.now.getTime() - 6 * 3600 * 1000);
-      const view = await db.textView.findFirst({ where: { postId: post.id, visitorId: visitor.id, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { id: true, activeMs: true, scrollPct: true } });
-      if (view) {
-        const activeMs = beacon.activeMs !== null && beacon.activeMs > (view.activeMs ?? 0) ? beacon.activeMs : view.activeMs;
-        const scrollPct = beacon.scrollPct !== null && beacon.scrollPct > (view.scrollPct ?? -1) ? beacon.scrollPct : view.scrollPct;
-        if (activeMs !== view.activeMs || scrollPct !== view.scrollPct) await db.textView.updateMany({ where: { id: view.id }, data: { activeMs, scrollPct } });
-      }
+      const view = await db.textView.findFirst({ where: { postId: post.id, visitorId: visitor.id, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, select: { id: true } });
+      // GREATEST in the database, so two beacons arriving together never lower a stored value.
+      if (view)
+        await withOrgContext(rawPrisma(), loaded.organizationId, (tx) =>
+          tx.$executeRawUnsafe(
+            `UPDATE text_views SET active_ms = CASE WHEN $2::int IS NULL THEN active_ms ELSE GREATEST(COALESCE(active_ms, 0), $2::int) END,
+                                   scroll_pct = CASE WHEN $3::int IS NULL THEN scroll_pct ELSE GREATEST(COALESCE(scroll_pct, -1), $3::int) END
+             WHERE id = $1::uuid AND organization_id = $4::uuid`,
+            view.id,
+            beacon.activeMs,
+            beacon.scrollPct,
+            loaded.organizationId,
+          ),
+        );
     }
     if (beacon.zone) await recordZoneClick(request, loaded, post, beacon.zone.slot, beacon.zone.zoneId, visitor.id);
   } catch (error) {

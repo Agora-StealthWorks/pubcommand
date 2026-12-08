@@ -59,7 +59,7 @@ export function postLinks(bodyHtml: string, buttonUrl: string | null | undefined
     seen.add(url);
     out.push({ url, label, kind });
   };
-  for (const ad of adLinks) if (isTrackableUrl(ad.url)) add(ad.url.trim(), ad.label.slice(0, 200) || "Text ad", "ad");
+  for (const ad of adLinks) if (isTrackableUrl(ad.url)) add(ad.url.trim(), ad.label.slice(0, 200) || "Custom ad", "ad");
   if (isTrackableUrl(buttonUrl)) add(buttonUrl.trim(), (buttonText ?? "").trim().slice(0, 200) || "Button", "cta");
   for (const link of extractLinks(bodyHtml)) add(link.url, link.label, "content");
   return out.slice(0, 200);
