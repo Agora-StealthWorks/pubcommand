@@ -34,6 +34,8 @@ export function siteBranding(site: SiteRow, brandName: string, base: string): Br
     headerText: look.headerText,
     accentColor: look.accentColor,
     accentText: look.accentText,
+    ownBorder: look.ownBorder,
+    borderColor: look.borderColor,
     buttonColor: look.buttonColor,
     buttonText: look.buttonText,
     pageBg: look.pageBg,

@@ -15,8 +15,12 @@ export type Look = {
   theme: MiniBlogTheme;
   headerBg: string;
   headerText: string;
-  /** Links, the T-Letter footer's "View Archives", the classic action-box border. */
+  /** Links, the T-Letter footer's "View Archives". */
   accentColor: string;
+  /** The Mini-Blog's own border color (content box outline, "Action to take" box); null = the theme's lines and the link color for the boxed action box. */
+  ownBorder: string | null;
+  /** The "Action to take" box border in the boxed style: the own border color, else the link color. */
+  borderColor: string;
   accentText: string;
   /** Buttons (action button, subscribe buttons). */
   buttonColor: string;
@@ -40,18 +44,20 @@ function contrastRatio(a: string, b: string): number {
   return (x! + 0.05) / (y! + 0.05);
 }
 
-export type LookSettings = { theme: string; headerBg: string; accentColor: string; logoHeight: number; pageBg?: string | null; buttonColor?: string | null };
+export type LookSettings = { theme: string; headerBg: string; accentColor: string; logoHeight: number; pageBg?: string | null; buttonColor?: string | null; borderColor?: string | null };
 
 /**
  * The look of a Mini-Blog: its theme, with its own header, link, button and page
  * colors and logo size on top. An empty page color keeps the theme's; an empty
- * button color uses the link color.
+ * button color uses the link color; an empty border color keeps the theme's
+ * outlines (and the link color on the boxed "Action to take" box).
  */
 export function lookFrom(site: LookSettings): Look {
   const theme = themeById(site.theme);
   const headerBg = safeColor(site.headerBg, theme.headerBg);
   const accentColor = safeColor(site.accentColor, theme.accent);
   const buttonColor = safeColor(site.buttonColor, accentColor);
+  const ownBorder = site.borderColor ? safeColor(site.borderColor, "") || null : null;
   const pageBg = safeColor(site.pageBg, theme.pageBg);
   // Footer and legal text sit on the page: keep them readable on whatever color it is.
   const pageMuted = pageBg.toLowerCase() === theme.pageBg.toLowerCase() ? theme.muted : contrastText(pageBg) === "#ffffff" ? "rgba(255,255,255,0.78)" : "rgba(17,24,39,0.7)";
@@ -59,7 +65,7 @@ export function lookFrom(site: LookSettings): Look {
   // The T-Letter title takes the header color, unless that color is too light to read on a card.
   const titleColor = theme.title === "header" ? (headerText === "#ffffff" ? headerBg : theme.ink) : theme.title;
   const pageLink = contrastRatio(accentColor, pageBg) >= 3 ? accentColor : contrastText(pageBg) === "#ffffff" ? "#ffffff" : "#111827";
-  return { theme, headerBg, headerText, accentColor, accentText: contrastText(accentColor), buttonColor, buttonText: contrastText(buttonColor), pageBg, pageMuted, pageLink, titleColor, logoHeight: Math.max(16, Math.min(120, Math.round(site.logoHeight))) };
+  return { theme, headerBg, headerText, accentColor, ownBorder, borderColor: ownBorder ?? accentColor, accentText: contrastText(accentColor), buttonColor, buttonText: contrastText(buttonColor), pageBg, pageMuted, pageLink, titleColor, logoHeight: Math.max(16, Math.min(120, Math.round(site.logoHeight))) };
 }
 
 /** Typography for sanitized rich text (the T-Letter body rules). */
@@ -91,25 +97,25 @@ a.mb-textad{color:var(--mb-accent);text-decoration:underline}
 .mb-bottom-ad{margin-top:22px}
 .mb-space{display:flex;gap:16px;align-items:flex-start;text-align:left}
 .mb-space-body{flex:1;min-width:0}
-.mb-space-h{display:block;color:var(--mb-accent);text-decoration:underline;font-size:19px;line-height:1.3;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
-.mb-space-t{color:var(--mb-ink);font-size:15px;line-height:1.6;margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.mb-space-h{display:block;color:var(--mb-accent);text-decoration:underline;text-align:var(--mb-ad-align,left);font-size:var(--mb-ad-h,19px);line-height:1.3;font-weight:700;margin:0 0 8px;overflow-wrap:anywhere}
+.mb-space-t{color:var(--mb-ink);font-size:var(--mb-ad-t,15px);line-height:1.6;margin:0;white-space:pre-line;overflow-wrap:anywhere}
 .mb-space-t a{color:var(--mb-accent);text-decoration:underline}
 .mb-space-img{flex:none;width:34%;max-width:200px}
 .mb-space-img img{display:block;width:100%;height:auto;border-radius:4px}
 .mb-space .mb-btn{margin:12px 0 0}
 .mb-spacead{background:var(--mb-card);border:1px solid var(--mb-card-line);border-radius:var(--mb-radius);padding:18px 20px}
-.mb-stack-h{color:var(--mb-accent);font-size:20px;font-weight:700;margin:0 0 6px}
+.mb-stack-h{color:var(--mb-accent);text-align:var(--mb-ad-align,left);font-size:calc(var(--mb-ad-h,19px) + 1px);font-weight:700;margin:0 0 6px}
 .mb-stack-item{padding:16px 0;border-bottom:1px solid var(--mb-line)}.mb-stack-item:last-child{border-bottom:0;padding-bottom:0}
 .mb-card .mb-spacead{border:0;padding:0;background:transparent}
 .mb-card .mb-stack{border-top:1px solid var(--mb-line);padding-top:14px}
 .mb-space-top{display:block}.mb-space-top .mb-space-img{width:100%;max-width:none;margin:0 0 12px}
 @media (max-width:480px){.mb-space{flex-direction:column-reverse}.mb-space-img{width:100%;max-width:none}}
 .mb-action{margin-top:24px;border-radius:8px;padding:20px}
-.mb-action.tletter{background:var(--mb-ad)}
-.mb-action.boxed{border:2px solid var(--mb-accent)}
+.mb-action.tletter{background:var(--mb-ad);border:var(--mb-action-border)}
+.mb-action.boxed{border:2px solid var(--mb-border)}
 .mb-action-line{font-size:21px;line-height:1.45;margin:0;overflow-wrap:anywhere}
 .mb-action.tletter .mb-action-text{color:var(--mb-action);font-weight:700;white-space:pre-line}
-.mb-action.boxed .mb-action-label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mb-accent)}
+.mb-action.boxed .mb-action-label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mb-border)}
 .mb-action.boxed .mb-action-line{font-size:17px;font-weight:600}
 .mb-action.boxed .mb-action-text{white-space:pre-line}
 .mb-action-secondary{color:var(--mb-muted);font-size:12.5px;font-style:italic;line-height:1.5;margin:10px 0 0}
@@ -142,7 +148,9 @@ export function lookVars(look: Look): CSSProperties {
     "--mb-page-muted": look.pageMuted,
     "--mb-page-link": look.pageLink,
     "--mb-card": t.cardBg,
-    "--mb-card-line": t.cardBorder,
+    "--mb-card-line": look.ownBorder ?? t.cardBorder,
+    "--mb-border": look.borderColor,
+    "--mb-action-border": look.ownBorder ? `1px solid ${look.ownBorder}` : "0",
     "--mb-line": t.line,
     "--mb-ink": t.ink,
     "--mb-muted": t.muted,
@@ -291,11 +299,14 @@ function SpaceBody({ item, links, button, layout = "side" }: { item: SpaceItem; 
 export function CustomAdView({ ad, links }: { ad: CustomAd; links: AdLinks }) {
   if (ad.type === "text") return <TextAd text={ad.text} href={ad.link ? links.href(ad.link) : null} />;
   const boxed = ad.bg || ad.border;
-  // Colors are validated #rrggbb. The link color replaces the page's link color inside this ad only.
+  // Colors are validated #rrggbb and sizes are clamped numbers (custom-ads.ts). The link color replaces the page's link color inside this ad only.
+  const vars: Record<string, string> = {};
+  if (ad.linkColor) vars["--mb-accent"] = ad.linkColor;
+  if (ad.align !== "left") vars["--mb-ad-align"] = ad.align;
+  if (ad.headlineSize) vars["--mb-ad-h"] = `${ad.headlineSize}px`;
+  if (ad.textSize) vars["--mb-ad-t"] = `${ad.textSize}px`;
   const style: CSSProperties | undefined =
-    boxed || ad.linkColor
-      ? { ...(boxed ? { background: ad.bg ?? "transparent", border: ad.border ? `2px solid ${ad.border}` : "0", padding: "16px 18px" } : {}), ...(ad.linkColor ? ({ "--mb-accent": ad.linkColor } as CSSProperties) : {}) }
-      : undefined;
+    boxed || Object.keys(vars).length ? ({ ...(boxed ? { background: ad.bg ?? "transparent", border: ad.border ? `2px solid ${ad.border}` : "0", padding: "16px 18px" } : {}), ...vars } as CSSProperties) : undefined;
   if (ad.type === "space") {
     return (
       <aside className="mb-spacead" data-ad="space" style={style}>

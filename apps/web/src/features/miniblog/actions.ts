@@ -179,6 +179,7 @@ export async function saveSite(formData: FormData) {
       // Empty = the theme's page color / the link color.
       pageBg: optionalColor(formData, "pageBg"),
       buttonColor: optionalColor(formData, "buttonColor"),
+      borderColor: optionalColor(formData, "borderColor"),
       theme,
       medium,
       postCategories: categoriesFromText(text(formData, "postCategories", 4000)),

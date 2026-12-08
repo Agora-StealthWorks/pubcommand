@@ -29,6 +29,17 @@ describe("Mini-Blog look colors", () => {
     expect(lookFrom(base).pageLink).toBe("#1c5fd6");
   });
 
+  it("keeps the border separate from the link color", () => {
+    const plain = lookFrom({ ...base, theme: "classic" });
+    expect(plain.ownBorder).toBeNull();
+    expect(plain.borderColor).toBe("#1c5fd6");
+    const own = lookFrom({ ...base, borderColor: "#D0D5DD" });
+    expect(own.ownBorder).toBe("#d0d5dd");
+    expect(own.borderColor).toBe("#d0d5dd");
+    expect(own.accentColor).toBe("#1c5fd6");
+    expect(lookFrom({ ...base, borderColor: "blue;x" }).ownBorder).toBeNull();
+  });
+
   it("ignores values that are not colors", () => {
     const look = lookFrom({ ...base, pageBg: "red; x", buttonColor: "" });
     expect(look.pageBg).toBe("#f4f6f9");

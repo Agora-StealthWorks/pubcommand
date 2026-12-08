@@ -1,7 +1,8 @@
 "use client";
 
 import { Input, Textarea } from "@pubcommand/ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
 import { CONTENT_AD_SHORTCODE, hasContentAd, parseAdChoice, splitAtContentAd, stripContentAd } from "../../../../../modules/miniblog/ads";
 import type { AdSlot, BottomPosition, LibraryAd } from "../../../../../modules/miniblog/custom-ads";
 import { miniBlogPath } from "../../../../../modules/miniblog/paths";
@@ -38,6 +39,22 @@ function previewSafe(html: string): string {
 function formatPreviewDate(local: string): string {
   const date = local ? new Date(`${local}:00`) : new Date();
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+/** The sticky bar at the bottom of the post form: save state and the Save / Publish buttons (off while saving). */
+function SaveBar({ dirty, canWrite, children }: { dirty: boolean; canWrite: boolean; children: ReactNode }) {
+  const { pending } = useFormStatus();
+  const status = pending ? "Saving…" : dirty ? "Unsaved changes" : canWrite ? "All changes saved" : "";
+  return (
+    <div className="sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white/95 px-3 py-3 shadow-[0_-6px_16px_rgba(16,24,40,0.08)] backdrop-blur">
+      <p role="status" className={`text-sm font-semibold ${pending ? "text-muted" : dirty ? "inline-flex items-center gap-1.5 rounded-full bg-[#fffaeb] px-2.5 py-0.5 text-[#b54708]" : "text-muted"}`}>
+        {status}
+      </p>
+      <fieldset disabled={pending} className="contents">
+        {children}
+      </fieldset>
+    </div>
+  );
 }
 
 /**
@@ -97,6 +114,20 @@ export function PostEditorForm({
     });
   };
 
+  // Unsaved changes: anything changed since the form loaded (the page remounts it after each save).
+  // Closing or reloading the page asks first.
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const touched = () => setDirty(true);
+
   const [slots] = useState(() => ({
     top: initialSlot(ads.top.choice, ads.top.text, ads.top.link, ads.top.custom),
     content: initialSlot(ads.content.choice, ads.content.text, ads.content.link, ads.content.custom),
@@ -106,9 +137,21 @@ export function PostEditorForm({
   const [content, setContent] = useState<SlotState>(slots.content);
   const [bottom, setBottom] = useState<SlotState>(slots.bottom);
   const [position, setPosition] = useState<BottomPosition>(bottomPosition);
-  const onTop = useCallback((state: SlotState) => setTop(state), []);
-  const onContent = useCallback((state: SlotState) => setContent(state), []);
-  const onBottom = useCallback((state: SlotState) => setBottom(state), []);
+  // A slot reports its state on mount too: only a real difference from what loaded is a change.
+  const slotChange = useCallback(
+    (key: AdSlot, set: (state: SlotState) => void) => (state: SlotState) => {
+      set(state);
+      if (JSON.stringify(state) !== JSON.stringify(slots[key])) setDirty(true);
+    },
+    [slots],
+  );
+  const onTop = useMemo(() => slotChange("top", setTop), [slotChange]);
+  const onContent = useMemo(() => slotChange("content", setContent), [slotChange]);
+  const onBottom = useMemo(() => slotChange("bottom", setBottom), [slotChange]);
+  const onPosition = (value: BottomPosition) => {
+    setPosition(value);
+    touched();
+  };
   const assetBase = miniBlogPath(siteSlug, "asset");
   const imageSrc = useCallback((id: string) => `${assetBase}/${id}`, [assetBase]);
   const adsTabHref = `/mini-blog/${siteId}?tab=ads`;
@@ -122,7 +165,19 @@ export function PostEditorForm({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
-      <form ref={form} action={action} onChange={read} onInput={read} className="min-w-0 space-y-4">
+      <form
+        ref={form}
+        action={action}
+        onChange={() => {
+          read();
+          touched();
+        }}
+        onInput={() => {
+          read();
+          touched();
+        }}
+        className="min-w-0 space-y-4"
+      >
         <input type="hidden" name="siteId" value={siteId} />
         <input type="hidden" name="postId" value={postId} />
         <fieldset disabled={!canWrite} className="space-y-4">
@@ -175,7 +230,7 @@ export function PostEditorForm({
           <Section title="Ads" description="Three ad slots per post.">
             <AdSlotFields slot="top" field="topAd" label="Top ad" hint="Shows above the post." initial={slots.top} onChange={onTop} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
             <AdSlotFields slot="content" field="contentAd" label="Content ad" hint="Shows inside the post where you click “+ Content ad” in the body's toolbar." initial={slots.content} onChange={onContent} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
-            <AdSlotFields slot="bottom" field="bottomAd" label="Bottom ad" hint="Shows at the end of the post, above or below “Action to take”." initial={slots.bottom} onChange={onBottom} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} position={position} onPosition={setPosition} />
+            <AdSlotFields slot="bottom" field="bottomAd" label="Bottom ad" hint="Shows at the end of the post, above or below “Action to take”." initial={slots.bottom} onChange={onBottom} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} position={position} onPosition={onPosition} />
             {shortcodeMissing ? <p className="text-xs font-semibold text-[#b54708]">A content ad is picked but the body has no {CONTENT_AD_SHORTCODE}. Click “+ Content ad” in the toolbar where it should go.</p> : null}
             {shortcodeUnused ? <p className="text-xs text-muted">The body has {CONTENT_AD_SHORTCODE} but no content ad is picked, so nothing shows there.</p> : null}
           </Section>
@@ -196,7 +251,9 @@ export function PostEditorForm({
               </Field>
             </div>
           </Section>
-          {buttons}
+          <SaveBar dirty={dirty} canWrite={canWrite}>
+            {buttons}
+          </SaveBar>
         </fieldset>
       </form>
 

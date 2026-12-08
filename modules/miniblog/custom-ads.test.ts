@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptAdChoice, adChoiceOptions, parseAdChoice, resolveAd, resolvedAdLinks } from "./ads";
-import { customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
+import { DEFAULT_AD_STYLE, customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
 
 const IMG = "11111111-2222-4333-8444-555555555555";
 const CODES = [{ id: "taboola", name: "Taboola", network: "taboola" as const, code: "<div></div>" }];
@@ -15,10 +15,10 @@ describe("custom ads", () => {
       link: null,
       button: "Watch",
       layout: "top",
-      bg: null,
-      border: null,
-      linkColor: null,
+      ...DEFAULT_AD_STYLE,
     });
+    expect(parseCustomAd({ type: "stack", header: "h", items: [], align: "center", headlineSize: "99", textSize: 15.4 })).toMatchObject({ align: "center", headlineSize: 48, textSize: 15 });
+    expect(parseCustomAd({ type: "space", headline: "x", align: "justify;", headlineSize: "big" })).toMatchObject({ align: "left", headlineSize: null, textSize: null });
     expect(parseCustomAd({ type: "space", headline: "x", layout: "side", bg: "#AABBCC", border: "red;x:url(y)", linkColor: "#0A7C2F" })).toMatchObject({ layout: "side", bg: "#aabbcc", border: null, linkColor: "#0a7c2f" });
     expect(parseCustomAd({ type: "stack", header: "h", items: [], bg: "#ffffff", border: "#000000" })).toMatchObject({ bg: "#ffffff", border: "#000000" });
     expect(parseCustomAd({ type: "space", headline: "x", imageId: "../etc", link: "https://ok.test/a" })).toMatchObject({ imageId: null, link: "https://ok.test/a", button: null });
@@ -35,9 +35,9 @@ describe("custom ads", () => {
 
   it("knows when an ad is empty and which images it uses", () => {
     expect(hasContent({ type: "text", text: "", link: null })).toBe(false);
-    expect(hasContent({ type: "stack", header: "x", items: [], bg: null, border: null, linkColor: null })).toBe(false);
-    expect(customAdImages({ type: "stack", header: "", items: [{ headline: "a", imageId: IMG, text: "", link: null }], bg: null, border: null, linkColor: null })).toEqual([IMG]);
-    expect(customAdSummary({ type: "space", headline: "Big news", imageId: null, text: "", link: null, button: null, layout: "top", bg: null, border: null, linkColor: null })).toBe("Space ad · Big news");
+    expect(hasContent({ type: "stack", header: "x", items: [], ...DEFAULT_AD_STYLE })).toBe(false);
+    expect(customAdImages({ type: "stack", header: "", items: [{ headline: "a", imageId: IMG, text: "", link: null }], ...DEFAULT_AD_STYLE })).toEqual([IMG]);
+    expect(customAdSummary({ type: "space", headline: "Big news", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE })).toBe("Space ad · Big news");
   });
 
   it("parses the library: valid, unique entries only", () => {
@@ -51,7 +51,7 @@ describe("custom ads", () => {
 });
 
 describe("slot choices with the library", () => {
-  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", headline: "H", imageId: null, text: "", link: "https://x.test/nav", button: null, layout: "top", bg: null, border: null, linkColor: null } }];
+  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", headline: "H", imageId: null, text: "", link: "https://x.test/nav", button: null, layout: "top", ...DEFAULT_AD_STYLE } }];
 
   it("accepts library and custom choices", () => {
     expect(acceptAdChoice("lib:nav", CODES, library)).toBe("lib:nav");
