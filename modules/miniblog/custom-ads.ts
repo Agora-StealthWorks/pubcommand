@@ -37,8 +37,8 @@ export type TextAdContent = { type: "text"; text: string; link: string | null };
 /** top: headline, then the image, then the text and link/button. side: the image on the right of the text (like a stack item). */
 export const SPACE_LAYOUTS = ["top", "side"] as const;
 export type SpaceLayout = (typeof SPACE_LAYOUTS)[number];
-/** A box behind a space ad or stack: background and border colors (#rrggbb), null = none (the page's own look). */
-export type AdBox = { bg: string | null; border: string | null };
+/** A space ad's or stack's own colors (#rrggbb): background and border of the box behind it, and its link color (headline, "Details here", stack header). null = the page's own look. */
+export type AdBox = { bg: string | null; border: string | null; linkColor: string | null };
 /** button: null = a "Details here" link after the text; text = a button under it. */
 export type SpaceAdContent = { type: "space"; headline: string; imageId: string | null; text: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
 export type StackAdContent = { type: "stack"; header: string; items: SpaceItem[] } & AdBox;
@@ -74,7 +74,7 @@ export function cleanColor(value: unknown): string | null {
 }
 
 function box(ad: Record<string, unknown>): AdBox {
-  return { bg: cleanColor(ad.bg), border: cleanColor(ad.border) };
+  return { bg: cleanColor(ad.bg), border: cleanColor(ad.border), linkColor: cleanColor(ad.linkColor) };
 }
 
 function imageId(value: unknown): string | null {
@@ -137,8 +137,8 @@ export function customAdSummary(ad: CustomAd): string {
 
 export function emptyCustomAd(type: CustomAdType): CustomAd {
   if (type === "text") return { type: "text", text: "", link: null };
-  if (type === "space") return { type: "space", headline: "", imageId: null, text: "", link: null, button: null, layout: "top", bg: null, border: null };
-  return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], bg: null, border: null };
+  if (type === "space") return { type: "space", headline: "", imageId: null, text: "", link: null, button: null, layout: "top", bg: null, border: null, linkColor: null };
+  return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], bg: null, border: null, linkColor: null };
 }
 
 /** Stored JSON → the clean ad library (unknown shapes dropped, ids unique, capped). */

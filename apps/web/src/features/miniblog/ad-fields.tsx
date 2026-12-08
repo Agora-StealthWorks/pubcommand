@@ -135,11 +135,12 @@ function OptionalColor({ label, value, fallback, onChange, disabled }: { label: 
   );
 }
 
-/** Background and border behind a space ad or stack. */
-function BoxFields<T extends { bg: string | null; border: string | null }>({ ad, onChange, disabled }: { ad: T; onChange: (ad: T) => void; disabled?: boolean }) {
+/** A space ad's or stack's own colors: link color, and the background and border of the box behind it. */
+function BoxFields<T extends { bg: string | null; border: string | null; linkColor: string | null }>({ ad, onChange, disabled }: { ad: T; onChange: (ad: T) => void; disabled?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <span className="text-xs font-semibold text-muted">Box</span>
+      <span className="text-xs font-semibold text-muted">Colors</span>
+      <OptionalColor label="Link color" value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
       <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
       <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
     </div>
@@ -155,10 +156,10 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
     if (type === "text") onChange({ type: "text", text: ad.type === "text" ? ad.text : (first?.headline ?? ""), link: ad.type === "text" ? ad.link : (first?.link ?? null) });
     else if (type === "space") {
       const empty = emptyCustomAd("space") as Extract<CustomAd, { type: "space" }>;
-      const colors = ad.type === "stack" ? { bg: ad.bg, border: ad.border } : {};
+      const colors = ad.type === "stack" ? { bg: ad.bg, border: ad.border, linkColor: ad.linkColor } : {};
       onChange(first ? { ...empty, ...first, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
     } else {
-      const colors = ad.type === "space" ? { bg: ad.bg, border: ad.border } : { bg: null, border: null };
+      const colors = ad.type === "space" ? { bg: ad.bg, border: ad.border, linkColor: ad.linkColor } : { bg: null, border: null, linkColor: null };
       const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
       onChange({ type: "stack", header: "Further reading", items: [item], ...colors });
     }

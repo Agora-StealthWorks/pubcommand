@@ -29,7 +29,7 @@ Every post has three ad slots: the **top ad** (above the card), the **content ad
   - **Text ad** (`text`): the T-Letter light-grey box, text and an optional link (`<slot>_ad_text` / `<slot>_ad_link`).
   - **Space ad** (`space`): headline (a link), an uploaded image, short text, then either a "Details here" link or a button (the writer picks; `button` null = link). Layout `top` (default: headline, image under it, then text and link/button) or `side` (image on the right of the text; above it on phones). Stored as JSON in `<slot>_ad_custom`.
   - **Space ad stack** (`stack`): a header (e.g. "Further reading") above up to 4 small space ads (headline, image on the right, text, link). JSON in `<slot>_ad_custom`.
-  - Space ads and stacks can have a **background color** and a **border color** (`bg`, `border`: `#rrggbb` only, null = the page's own look).
+  - Space ads and stacks can have their own **link color** (headline, "Details here" and the stack header; set as `--mb-accent` on the ad only), **background color** and **border color** (`linkColor`, `bg`, `border`: `#rrggbb` only, null = the page's own look). The button keeps the Mini-Blog's button color.
   The custom content is kept on the post even when the slot is switched to something else, so switching back does not lose it.
   A custom ad can be saved to the library from the post ("Save to ad library as …"): the slot then points to the new library ad.
 - **From ad library** (`lib:<id>`): an ad from the Mini-Blog's **ad library** (`text_sites.ad_library`, JSON, up to 100 ads). The library ad is the one record of that ad: editing it on the Ads tab changes every post that uses it; removing it sets those slots back to no ad.

@@ -47,7 +47,7 @@ Every post has three ad spots: the **Top ad** (above the post), the **Content ad
      - **Space ad**: a **Headline**, an image (click **Upload image**), some **Short text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, or **Image on the right**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text).
      - **Space ad stack**: a **Header** like “Further reading”, then up to 4 small space ads. Click **+ Add another ad to the stack** for each one.
 
-     For a space ad or a stack, tick **Background** or **Border** under **Box** to put a colored box behind it, and pick the color.
+     For a space ad or a stack, use **Colors**: tick **Link color** to give its links their own color, and **Background** or **Border** to put a colored box behind it. Each one has its own color.
    - **From ad library**: pick a saved ad.
    - **Ad zone**: pick a zone from the list.
 3. Do the same for **Content ad**. Then click **+ Content ad** in the body's toolbar where it should show.
