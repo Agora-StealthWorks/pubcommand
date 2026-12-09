@@ -5,6 +5,7 @@ import { safeZone, utcToZonedLocal, zonedLocalToUtc } from "../../../../../modul
 import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, sniffRoomFile, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
 import { s3Delete, s3Put } from "@/lib/s3";
 import { sitePublications } from "@/features/websites/data";
+import { calendarStartIso } from "./calendar-sync";
 import { RoomsApiError, type RemoteCta, type RemoteCtaFolder, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
 
 /**
@@ -30,6 +31,27 @@ export async function roomCtas(api: RoomsClient, room: RemoteRoom): Promise<{ ct
     if (error instanceof RoomsApiError && error.status === 404) return { ctas: room.ctas ?? [], folders: [] };
     throw error;
   }
+}
+
+/** A Calendar event of the brand a room's countdown can follow. */
+export type RoomEventOption = { id: string; name: string; startsAt: string | null };
+
+/**
+ * The brand's Calendar events a room can count down to: from yesterday on (and the one already
+ * linked, even if older), soonest first. startsAt = the event's date and start time in the
+ * organization's zone (null without a time).
+ */
+export async function roomEventOptions(organizationId: string, brandId: string, zone: string, linkedId: string | null): Promise<RoomEventOption[]> {
+  const db = tenantDb(organizationId);
+  const since = new Date(Date.now() - 86_400_000);
+  since.setUTCHours(0, 0, 0, 0);
+  const select = { id: true, name: true, eventDate: true, startTime: true } as const;
+  const [rows, linked] = await Promise.all([
+    db.calendarEvent.findMany({ where: { brandId, deletedAt: null, eventDate: { gte: since } }, select, orderBy: [{ eventDate: "asc" }, { startTime: "asc" }], take: 60 }),
+    linkedId && /^[0-9a-f-]{36}$/i.test(linkedId) ? db.calendarEvent.findFirst({ where: { id: linkedId, brandId, deletedAt: null }, select }) : Promise.resolve(null),
+  ]);
+  const all = linked && !rows.some((r) => r.id === linked.id) ? [linked, ...rows] : rows;
+  return all.map((e) => ({ id: e.id, name: e.name, startsAt: calendarStartIso(e.eventDate, e.startTime, zone) }));
 }
 
 export async function brandStream(api: RoomsClient, streamId: string, brandId: string): Promise<RemoteStream> {

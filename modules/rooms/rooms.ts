@@ -37,6 +37,10 @@ export function roomModeNow(
 export const SIDEBARS = ["CHAT", "QA"] as const;
 export type Sidebar = (typeof SIDEBARS)[number];
 export const SIDEBAR_LABELS: Record<Sidebar, string> = { CHAT: "Chat", QA: "Q&A box" };
+/** In an evergreen room the chat is pre-loaded (replayed at its times). */
+export function sidebarLabel(mode: RoomMode, sidebar: Sidebar): string {
+  return mode === "EVERGREEN" && sidebar === "CHAT" ? "Pre-loaded chat" : SIDEBAR_LABELS[sidebar];
+}
 
 export const GATES = ["OPEN", "SIGNUP", "MEMBERS"] as const;
 export type Gate = (typeof GATES)[number];
@@ -46,30 +50,22 @@ export const GATE_LABELS: Record<Gate, string> = {
   MEMBERS: "Paid members only",
 };
 
-export const CTA_KINDS = ["BUTTON", "BANNER", "PINNED", "POPUP", "HIGHLIGHT"] as const;
+export const CTA_KINDS = ["BUTTON", "BANNER", "POPUP", "PINNED", "HIGHLIGHT"] as const;
 export type CtaKind = (typeof CTA_KINDS)[number];
-export const CTA_KIND_LABELS: Record<CtaKind, string> = {
-  BUTTON: "Button (below video)",
-  BANNER: "Banner",
-  PINNED: "Pinned note",
-  POPUP: "Pop-up",
-  HIGHLIGHT: "Highlight",
-};
-/** Where each kind appears for viewers. */
+export const CTA_KIND_LABELS: Record<CtaKind, string> = { BUTTON: "Button", BANNER: "Banner", POPUP: "Pop-up", PINNED: "Pinned note", HIGHLIGHT: "Highlight" };
+/** Where each kind appears for viewers (the kind cards' second line). */
 export const CTA_KIND_HELP: Record<CtaKind, string> = {
-  BUTTON: "A button under the video, with an optional box, headline, card logos and small print.",
-  BANNER: "A strip across the video.",
-  PINNED: "A note pinned at the top of the chat.",
-  POPUP: "A box in the middle of the screen.",
-  HIGHLIGHT: "A highlighted message in the chat.",
+  BUTTON: "Below the video",
+  BANNER: "Bar across the top",
+  POPUP: "Card over the video",
+  PINNED: "Top of chat",
+  HIGHLIGHT: "Note on the video",
 };
-/** A one-character mark for each kind on the cards. */
-export const CTA_KIND_ICONS: Record<CtaKind, string> = { BUTTON: "▭", BANNER: "▬", PINNED: "📌", POPUP: "◰", HIGHLIGHT: "✦" };
 
-// Button look (Webinar Rooms `style`): the box, the button and what sits under it.
+// The look of a call-to-action (Webinar Rooms `style`). Each kind uses only some of it: CTA_KIND_FIELDS.
 export const CTA_BORDER_STYLES = ["none", "solid", "dashed", "dotted", "double"] as const;
 export type CtaBorderStyle = (typeof CTA_BORDER_STYLES)[number];
-export const CTA_BORDER_LABELS: Record<CtaBorderStyle, string> = { none: "No border", solid: "Solid", dashed: "Dashed", dotted: "Dotted", double: "Double" };
+export const CTA_BORDER_LABELS: Record<CtaBorderStyle, string> = { none: "None", solid: "Solid", dashed: "Dashed", dotted: "Dotted", double: "Double" };
 export const CTA_EFFECTS = ["none", "pulse", "glow", "shake", "bounce", "shine"] as const;
 export type CtaEffect = (typeof CTA_EFFECTS)[number];
 export const CTA_EFFECT_LABELS: Record<CtaEffect, string> = { none: "None", pulse: "Pulse", glow: "Glow", shake: "Shake", bounce: "Bounce", shine: "Shine" };
@@ -85,40 +81,123 @@ export const CTA_BADGE_LABELS: Record<CtaBadge, string> = {
   paypal: "PayPal",
   secure: "Secure checkout",
 };
-export const CTA_ALIGNS = ["center", "left"] as const;
-export type CtaAlign = (typeof CTA_ALIGNS)[number];
+export const CTA_IMAGE_POSITIONS = ["top", "left", "right"] as const;
+export type CtaImagePosition = (typeof CTA_IMAGE_POSITIONS)[number];
+export const CTA_IMAGE_POSITION_LABELS: Record<CtaImagePosition, string> = { top: "Above the headline", left: "On the left of everything else", right: "On the right of everything else" };
+/** Where a countdown timer can go, per kind (the first is the default). */
+export const CTA_COUNTDOWN_POSITIONS = {
+  BUTTON: [
+    ["top", "At the top (default)"],
+    ["above", "Just above the button"],
+    ["below", "Just below the button"],
+  ],
+  POPUP: [
+    ["top", "At the top (default)"],
+    ["above", "Just above the button"],
+    ["below", "Just below the button"],
+  ],
+  BANNER: [
+    ["top", "At the top, a thin strip over the bar (default)"],
+    ["left", "On the left of the bar"],
+    ["button", "Next to the button"],
+  ],
+} as const satisfies Partial<Record<CtaKind, readonly (readonly [string, string])[]>>;
+export type CtaCountdownPosition = "top" | "above" | "below" | "left" | "button";
 
+/** The look as Webinar Rooms stores it: every part optional, only the parts the kind uses are sent. */
 export type CtaStyle = {
+  box?: { show?: boolean; opacity?: number; borderStyle?: CtaBorderStyle; borderColor?: string; borderWidth?: number; radius?: number };
+  button?: { fontSize?: number; radius?: number; fullWidth?: boolean; effect?: CtaEffect };
+  align?: "left" | "center";
+  finePrint?: string;
+  afterText?: string;
+  badges?: CtaBadge[];
+  image?: { url: string; position: CtaImagePosition } | null;
+  closable?: boolean;
+  countdown?: { label?: string; position?: CtaCountdownPosition; hideWhenDone?: boolean };
+};
+
+/** Which settings each kind has (the editor shows only these, and only these are saved). */
+export type CtaKindFields = {
+  button: boolean; // button (or Pinned link) text and link
+  body: boolean; // text below / note
+  buttonTextColor: boolean;
+  buttonLook: boolean; // font size, corners, effect
+  fullWidth: boolean;
+  boxToggle: boolean; // "Put it in a box" (Pop-up is always boxed)
+  opacity: boolean;
+  border: boolean;
+  center: boolean;
+  finePrint: boolean;
+  afterText: boolean;
+  badges: boolean;
+  image: boolean;
+  closable: boolean;
+  countdown: boolean;
+};
+const RICH = { button: true, body: true, buttonTextColor: true, buttonLook: true, fullWidth: true, opacity: true, border: true, center: true, finePrint: true, afterText: false, badges: true, image: true, countdown: true };
+export const CTA_KIND_FIELDS: Record<CtaKind, CtaKindFields> = {
+  BUTTON: { ...RICH, boxToggle: true, closable: false },
+  POPUP: { ...RICH, boxToggle: false, closable: true },
+  BANNER: { button: true, body: true, buttonTextColor: true, buttonLook: true, fullWidth: false, boxToggle: false, opacity: false, border: false, center: false, finePrint: false, afterText: false, badges: false, image: false, closable: false, countdown: true },
+  PINNED: { button: true, body: true, buttonTextColor: false, buttonLook: false, fullWidth: false, boxToggle: false, opacity: false, border: false, center: false, finePrint: false, afterText: true, badges: false, image: false, closable: false, countdown: false },
+  HIGHLIGHT: { button: false, body: false, buttonTextColor: false, buttonLook: false, fullWidth: false, boxToggle: false, opacity: true, border: false, center: false, finePrint: false, afterText: false, badges: false, image: false, closable: false, countdown: false },
+};
+/** The labels that change with the kind. */
+export const CTA_KIND_WORDS: Record<CtaKind, { headline: string; body: string; button: string; link: string; colors: string; buttonTitle: string; buttonColor: string }> = {
+  BUTTON: { headline: "Headline on top (optional)", body: "Subtext below (optional)", button: "Button text", link: "Button link", colors: "Box", buttonTitle: "Button", buttonColor: "Button color" },
+  BANNER: { headline: "Headline", body: "Text (optional)", button: "Button text", link: "Button link", colors: "Colors", buttonTitle: "Button", buttonColor: "Button color" },
+  POPUP: { headline: "Headline", body: "Text below (optional)", button: "Button text", link: "Button link", colors: "Box", buttonTitle: "Button", buttonColor: "Button color" },
+  PINNED: { headline: "Headline (optional)", body: "Note", button: "Link text", link: "Link", colors: "Colors", buttonTitle: "Link", buttonColor: "Link color" },
+  HIGHLIGHT: { headline: "Message", body: "", button: "", link: "", colors: "Colors", buttonTitle: "", buttonColor: "" },
+};
+/** Starting colors per kind (a new CTA, or a stored null color). */
+export const CTA_KIND_COLORS: Record<CtaKind, { colorBg: string; colorText: string; colorButton: string; colorButtonText: string }> = {
+  BUTTON: { colorBg: "#10213a", colorText: "#f3ede1", colorButton: "#c49a4e", colorButtonText: "#10213a" },
+  POPUP: { colorBg: "#f3ede1", colorText: "#10213a", colorButton: "#10213a", colorButtonText: "#f3ede1" },
+  BANNER: { colorBg: "#c49a4e", colorText: "#10213a", colorButton: "#10213a", colorButtonText: "#f3ede1" },
+  PINNED: { colorBg: "#18304f", colorText: "#f3ede1", colorButton: "#c49a4e", colorButtonText: "#10213a" },
+  HIGHLIGHT: { colorBg: "#10213a", colorText: "#f3ede1", colorButton: "#c49a4e", colorButtonText: "#10213a" },
+};
+
+/** Every look setting filled in (defaults for what is missing), for the editor and previews. */
+export type CtaLook = {
   box: { show: boolean; opacity: number; borderStyle: CtaBorderStyle; borderColor: string; borderWidth: number; radius: number };
-  button: { fontSize: number; radius: number; width: "auto" | "full"; effect: CtaEffect };
+  button: { fontSize: number; radius: number; fullWidth: boolean; effect: CtaEffect };
+  align: "left" | "center";
   finePrint: string;
+  afterText: string;
   badges: CtaBadge[];
-  align: CtaAlign;
+  image: { url: string; position: CtaImagePosition } | null;
+  closable: boolean;
+  countdown: { on: boolean; label: string; position: CtaCountdownPosition; hideWhenDone: boolean };
 };
 
-/** The look a new call-to-action starts with, and what a missing style field falls back to. */
-export const CTA_STYLE_DEFAULT: CtaStyle = {
-  box: { show: true, opacity: 100, borderStyle: "none", borderColor: "#c49a4e", borderWidth: 1, radius: 12 },
-  button: { fontSize: 18, radius: 8, width: "auto", effect: "none" },
-  finePrint: "",
-  badges: [],
-  align: "center",
-};
-
-/** A stored style (possibly partial, or null) with every field filled in. */
-export function ctaStyleOf(style: { box?: Partial<CtaStyle["box"]>; button?: Partial<CtaStyle["button"]>; finePrint?: string; badges?: string[]; align?: string } | null | undefined): CtaStyle {
-  const d = CTA_STYLE_DEFAULT;
+export function ctaLookOf(kind: CtaKind, style: CtaStyle | null | undefined, countdownEndsAt: string | null = null): CtaLook {
+  const box = style?.box ?? {};
+  const button = style?.button ?? {};
+  const cd = style?.countdown ?? {};
+  const positions = (CTA_COUNTDOWN_POSITIONS as Partial<Record<CtaKind, readonly (readonly [string, string])[]>>)[kind];
+  const position = positions?.some(([v]) => v === cd.position) ? (cd.position as CtaCountdownPosition) : ((positions?.[0]?.[0] as CtaCountdownPosition | undefined) ?? "top");
   return {
-    box: { ...d.box, ...(style?.box ?? {}) },
-    button: { ...d.button, ...(style?.button ?? {}) },
-    finePrint: style?.finePrint ?? d.finePrint,
-    badges: (style?.badges ?? []).filter((b): b is CtaBadge => (CTA_BADGES as readonly string[]).includes(b)),
+    box: {
+      show: kind === "POPUP" ? true : (box.show ?? kind === "BUTTON"),
+      opacity: box.opacity ?? 100,
+      borderStyle: box.borderStyle ?? "none",
+      borderColor: box.borderColor ?? "#c49a4e",
+      borderWidth: box.borderWidth ?? 2,
+      radius: box.radius ?? 12,
+    },
+    button: { fontSize: button.fontSize ?? 18, radius: button.radius ?? 8, fullWidth: button.fullWidth ?? false, effect: button.effect ?? "none" },
     align: style?.align === "left" ? "left" : "center",
+    finePrint: style?.finePrint ?? "",
+    afterText: style?.afterText ?? "",
+    badges: (style?.badges ?? []).filter((b): b is CtaBadge => (CTA_BADGES as readonly string[]).includes(b)),
+    image: style?.image?.url ? { url: style.image.url, position: CTA_IMAGE_POSITIONS.includes(style.image.position) ? style.image.position : "top" } : null,
+    closable: style?.closable ?? true,
+    countdown: { on: Boolean(countdownEndsAt), label: cd.label ?? "Offer ends in", position, hideWhenDone: cd.hideWhenDone ?? true },
   };
 }
-
-/** Kinds that show the box, card logos and small print (the others use only the button look). */
-export const CTA_KIND_HAS_BOX: Record<CtaKind, boolean> = { BUTTON: true, POPUP: true, BANNER: false, PINNED: false, HIGHLIGHT: false };
 
 export const CTA_TRIGGERS = ["MANUAL", "AT_MINUTE", "AT_TIME", "WATCHED_MINUTES"] as const;
 export type CtaTrigger = (typeof CTA_TRIGGERS)[number];
@@ -358,10 +437,6 @@ export type RoomFormValues = {
   gate: Gate;
   accessPublicationIds: string[];
   signupPublicationIds: string[];
-  startsAt: string | null;
-  recordingUrl: string | null;
-  recordingSeconds: number | null;
-  evergreenEveryMinutes: number | null;
   videoSource: VideoSource;
   embedUrl: string | null;
   videoWidth: number;
@@ -436,7 +511,7 @@ export function formatDuration(seconds: number | null | undefined): string {
 export function parseRoomForm(
   form: FormLike,
   allowed: { streamIds: readonly string[]; paidPublicationIds: readonly string[]; freePublicationIds: readonly string[] },
-  toIso: (local: string) => string | null,
+  _toIso: (local: string) => string | null,
 ): Parsed<RoomFormValues> {
   const title = str(form, "title", 200);
   if (!title) return { ok: false, error: "Give the room a title." };
@@ -452,20 +527,6 @@ export function parseRoomForm(
   const signup = strings(form, "signupPublicationIds");
   if (access.some((id) => !allowed.paidPublicationIds.includes(id))) return { ok: false, error: "Members-only publications must be this brand's paid publications." };
   if (signup.some((id) => !allowed.freePublicationIds.includes(id))) return { ok: false, error: "Sign-up publications must be this brand's free publications." };
-  const startsRaw = str(form, "startsAt", 40);
-  const startsAt = startsRaw ? toIso(startsRaw) : null;
-  if (startsRaw && !startsAt) return { ok: false, error: "Use a real start date and time." };
-  const recordingUrl = str(form, "recordingUrl", 2000);
-  if (!HTTPS(recordingUrl)) return { ok: false, error: "The recording must be an https:// link." };
-  const recordingSeconds = parseDuration(str(form, "recordingLength", 20));
-  if (recordingSeconds !== null && (!Number.isFinite(recordingSeconds) || recordingSeconds <= 0))
-    return { ok: false, error: "Recording length: use h:mm:ss (like 1:02:30) or minutes." };
-  let evergreenEveryMinutes: number | null = null;
-  if (str(form, "evergreenRepeat") === "yes") {
-    const every = Number(str(form, "evergreenEveryMinutes", 10));
-    if (!Number.isInteger(every) || every < 5 || every > 1440) return { ok: false, error: "Repeat every: a whole number of minutes from 5 to 1440." };
-    evergreenEveryMinutes = every;
-  }
   const videoSource = (str(form, "videoSource") || "IVS") as VideoSource;
   if (!VIDEO_SOURCES.includes(videoSource)) return { ok: false, error: "Pick where the video comes from." };
   const embedUrl = str(form, "embedUrl", 500);
@@ -490,10 +551,6 @@ export function parseRoomForm(
       // Only the list that matches the gate is kept, so a room never carries a stale list.
       accessPublicationIds: gate === "MEMBERS" ? access : [],
       signupPublicationIds: gate === "SIGNUP" ? signup : [],
-      startsAt,
-      recordingUrl: recordingUrl || null,
-      recordingSeconds,
-      evergreenEveryMinutes,
       videoSource,
       embedUrl: embedUrl || null,
       videoWidth,
@@ -505,6 +562,262 @@ export function parseRoomForm(
       offlineMessage: str(form, "offlineMessage", 500) || "The broadcast has not started yet.",
     },
   };
+}
+
+// Before the show and the evergreen schedule ------------------------------------------------------
+
+export const COUNTDOWN_SOURCES = ["CALENDAR", "MANUAL", "NONE"] as const;
+export type CountdownSource = (typeof COUNTDOWN_SOURCES)[number];
+
+/** The countdown look while viewers wait (live rooms before Go live, evergreen rooms before a session). */
+export type CountdownLook = {
+  countdownStyle: "TIMER" | "VIDEO";
+  countdownHeadline: string;
+  countdownText: string;
+  countdownAddToCalendar: boolean;
+  countdownVideoUrl: string | null;
+  countdownVideoSeconds: number | null;
+  countdownVideoLoop: boolean;
+  countdownTimerFirst: boolean;
+  /** Show the countdown only this many minutes before the start; null = always. */
+  countdownLeadMinutes: number | null;
+};
+
+/** `video` = the countdown video already stored or just uploaded (the action handles the file). */
+export function parseCountdownLook(form: FormLike, video: string | null): Parsed<CountdownLook> {
+  const style = str(form, "countdownStyle") === "VIDEO" ? "VIDEO" : "TIMER";
+  if (video && !/^https:\/\/\S+$/i.test(video)) return { ok: false, error: "The countdown video must be an https:// address." };
+  if (style === "VIDEO" && !video) return { ok: false, error: "Upload the countdown video (MP4), or pick Countdown timer." };
+  const lengthRaw = str(form, "countdownVideoLength", 20);
+  const seconds = parseDuration(lengthRaw);
+  if ((lengthRaw && seconds === null) || (seconds !== null && (!Number.isFinite(seconds) || seconds <= 0))) return { ok: false, error: "Countdown video length: use m:ss (like 5:00)." };
+  const loop = str(form, "countdownVideoLoop") === "loop";
+  if (style === "VIDEO" && !loop && seconds === null) return { ok: false, error: "Give the countdown video's length, so it can end exactly at the start time." };
+  const leadRaw = str(form, "countdownLeadMinutes", 10);
+  const lead = leadRaw === "" ? null : Number(leadRaw);
+  if (lead !== null && (!Number.isInteger(lead) || lead < 1 || lead > 10080)) return { ok: false, error: "Show the countdown: a whole number of minutes from 1 to 10080, or leave it blank for always." };
+  return {
+    ok: true,
+    values: {
+      countdownStyle: style,
+      countdownHeadline: str(form, "countdownHeadline", 120),
+      countdownText: str(form, "countdownText", 300),
+      countdownAddToCalendar: str(form, "countdownAddToCalendar") === "on",
+      countdownVideoUrl: video,
+      countdownVideoSeconds: seconds,
+      countdownVideoLoop: loop,
+      countdownTimerFirst: str(form, "countdownTimerFirst") === "on",
+      countdownLeadMinutes: lead,
+    },
+  };
+}
+
+export type BeforeShowValues = CountdownLook & {
+  countdownSource: CountdownSource;
+  calendarEventRef: string | null;
+  startsAt: string | null;
+  autoGoLive: boolean;
+};
+
+/**
+ * "Before the show" for live rooms. A Calendar start is checked by the action (the event must be
+ * one of the brand's) and its time is filled in from the event; `eventStart` is that time.
+ */
+export function parseBeforeShow(form: FormLike, toIso: (local: string) => string | null, video: string | null, eventStart: string | null): Parsed<BeforeShowValues> {
+  const source = (str(form, "countdownSource") || "NONE") as CountdownSource;
+  if (!COUNTDOWN_SOURCES.includes(source)) return { ok: false, error: "Pick when the show starts." };
+  let startsAt: string | null = null;
+  let calendarEventRef: string | null = null;
+  if (source === "CALENDAR") {
+    calendarEventRef = str(form, "calendarEventRef", 64) || null;
+    if (!calendarEventRef) return { ok: false, error: "Pick the Calendar event." };
+    if (!eventStart) return { ok: false, error: "That Calendar event has no date and start time yet. Add them in Calendar, or set the time by hand." };
+    startsAt = eventStart;
+  } else if (source === "MANUAL") {
+    const raw = str(form, "startsAt", 40);
+    startsAt = raw ? toIso(raw) : null;
+    if (!startsAt) return { ok: false, error: "Pick the start date and time." };
+  }
+  const look = parseCountdownLook(form, video);
+  if (!look.ok) return look;
+  return { ok: true, values: { countdownSource: source, calendarEventRef, startsAt, autoGoLive: str(form, "autoGoLive") === "on", ...look.values } };
+}
+
+export const EVERGREEN_TYPES = ["JIT", "WEEKLY", "ONCE"] as const;
+export type EvergreenType = (typeof EVERGREEN_TYPES)[number];
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+export const EVERGREEN_EVERY = [15, 30, 60, 120] as const;
+export const EVERGREEN_MIN_WAIT = [0, 2, 5, 10, 15] as const;
+
+export type EvergreenPlanValues = {
+  type: EvergreenType;
+  everyMinutes?: number;
+  minWaitMinutes?: number;
+  activeFrom?: string;
+  activeTo?: string;
+  days?: number[];
+  times?: string[];
+  onceAt?: string;
+  timeZone: string;
+  choices?: number;
+  watchNow?: boolean;
+  lateJoinMinutes?: number;
+  blackoutDates?: string[];
+  afterEnd?: { kind: "END" } | { kind: "REPLAY"; hours: number } | { kind: "REDIRECT"; url: string } | { kind: "NEXT" };
+};
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "8:30 pm", "20:30", "8pm" → "20:30"; null when it isn't a time. */
+export function parseClock(raw: string): string | null {
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\s*$/i.exec(raw);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? "0");
+  const ap = m[3]?.toLowerCase();
+  if (min > 59) return null;
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (ap.startsWith("p") ? 12 : 0);
+  } else if (h > 23) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/** The Evergreen schedule form → evergreenPlan. `zones` = the time zones offered besides VIEWER. */
+export function parseEvergreenPlan(form: FormLike, toIso: (local: string) => string | null, zones: readonly string[]): Parsed<EvergreenPlanValues> {
+  const type = (str(form, "planType") || "JIT") as EvergreenType;
+  if (!EVERGREEN_TYPES.includes(type)) return { ok: false, error: "Pick a schedule." };
+  const timeZone = str(form, "planZone") || "VIEWER";
+  if (timeZone !== "VIEWER" && !zones.includes(timeZone)) return { ok: false, error: "Pick a time zone." };
+  const plan: EvergreenPlanValues = { type, timeZone };
+  if (type === "JIT") {
+    const every = wholeIn(form, "planEvery", 5, 1440, 30, "Starts every");
+    if (!every.ok) return every;
+    const wait = wholeIn(form, "planMinWait", 0, 60, 5, "Wait at least");
+    if (!wait.ok) return wait;
+    plan.everyMinutes = every.values;
+    plan.minWaitMinutes = wait.values;
+    if (str(form, "planHours") === "between") {
+      const from = parseClock(str(form, "planFrom", 10));
+      const to = parseClock(str(form, "planTo", 10));
+      if (!from || !to) return { ok: false, error: "Only between: give both times, like 8:00 AM and 10:00 PM." };
+      if (from === to) return { ok: false, error: "Only between: the two times must differ." };
+      plan.activeFrom = from;
+      plan.activeTo = to;
+    }
+  } else if (type === "WEEKLY") {
+    const days = strings(form, "planDays").map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+    if (!days.length) return { ok: false, error: "Tick at least one day." };
+    const times = str(form, "planTimes", 400)
+      .split(/[,\n]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const parsed = times.map(parseClock);
+    if (!times.length || parsed.some((t) => !t)) return { ok: false, error: "Times: one or more times like 12:00 PM, 8:00 PM." };
+    const unique = [...new Set(parsed as string[])].sort();
+    if (unique.length > 12) return { ok: false, error: "Up to 12 times a day." };
+    plan.days = [...new Set(days)].sort();
+    plan.times = unique;
+  } else {
+    const raw = str(form, "planOnceAt", 40);
+    const at = raw ? toIso(raw) : null;
+    if (!at) return { ok: false, error: "Pick the date and time of the showing." };
+    plan.onceAt = at;
+  }
+  if (type !== "ONCE") {
+    const choices = wholeIn(form, "planChoices", 1, 5, 3, "Sessions to pick from");
+    if (!choices.ok) return choices;
+    plan.choices = choices.values;
+    plan.watchNow = str(form, "planWatchNow") === "on";
+  }
+  if (str(form, "planLate") === "on") {
+    const late = wholeIn(form, "planLateMinutes", 0, 120, 15, "Late arrivals");
+    if (!late.ok) return late;
+    plan.lateJoinMinutes = late.values;
+  } else plan.lateJoinMinutes = 0;
+  const blackout = str(form, "planBlackout", 1000)
+    .split(/[,\s]+/)
+    .map((d) => d.trim())
+    .filter(Boolean);
+  const realDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  if (blackout.some((d) => !realDate(d))) return { ok: false, error: "Skip these dates: use dates like 2026-12-25." };
+  if (blackout.length > 60) return { ok: false, error: "Up to 60 skipped dates." };
+  plan.blackoutDates = [...new Set(blackout)].sort();
+  const after = str(form, "planAfter") || "REPLAY";
+  if (after === "REPLAY") {
+    const hours = wholeIn(form, "planReplayHours", 1, 720, 48, "Replay hours");
+    if (!hours.ok) return hours;
+    plan.afterEnd = { kind: "REPLAY", hours: hours.values };
+  } else if (after === "REDIRECT") {
+    const url = str(form, "planRedirect", 2000);
+    if (!url || !HTTPS(url)) return { ok: false, error: "After it ends: the page must be an https:// link." };
+    plan.afterEnd = { kind: "REDIRECT", url };
+  } else if (after === "NEXT") plan.afterEnd = { kind: "NEXT" };
+  else if (after === "END") plan.afterEnd = { kind: "END" };
+  else return { ok: false, error: "Pick what happens after it ends." };
+  return { ok: true, values: plan };
+}
+
+/** The recording fields of the Evergreen schedule. */
+export function parseRecording(form: FormLike): Parsed<{ recordingUrl: string | null; recordingSeconds: number | null }> {
+  const recordingUrl = str(form, "recordingUrl", 2000);
+  if (!HTTPS(recordingUrl)) return { ok: false, error: "The recording must be an https:// link." };
+  const recordingRaw = str(form, "recordingLength", 20);
+  const recordingSeconds = parseDuration(recordingRaw);
+  if ((recordingRaw && recordingSeconds === null) || (recordingSeconds !== null && (!Number.isFinite(recordingSeconds) || recordingSeconds <= 0))) return { ok: false, error: "Recording length: use h:mm:ss (like 1:02:30) or minutes." };
+  return { ok: true, values: { recordingUrl: recordingUrl || null, recordingSeconds } };
+}
+
+/** The off-air picture: shown full size while the room is off air, until the countdown starts. `image` = stored or just uploaded. */
+export function parseOffAir(form: FormLike, image: string | null): Parsed<{ offlineImageUrl: string | null; offlineImageLink: string | null }> {
+  if (image && !/^https:\/\/\S+$/i.test(image)) return { ok: false, error: "The off-air picture must be an https:// address." };
+  const link = str(form, "offlineImageLink", 2000);
+  if (!HTTPS(link)) return { ok: false, error: "The off-air picture's link must be an https:// address." };
+  return { ok: true, values: { offlineImageUrl: image, offlineImageLink: image && link ? link : null } };
+}
+
+export type RoomResource = { title: string; body: string; url: string };
+export const RESOURCES_MAX = 12;
+
+/**
+ * The Resources form → the room's cards, in order. Rows come as parallel lists (resTitle, resBody,
+ * resUrl); blank rows are dropped, rows ticked in resRemove (by row number) are removed, and
+ * `move` ("3:up" / "3:down") moves one row.
+ */
+export function parseResources(form: FormLike): Parsed<RoomResource[]> {
+  const all = (key: string) => (form.getAll ? form.getAll(key) : [form.get(key)]).map((v) => (typeof v === "string" ? v.trim() : ""));
+  const titles = all("resTitle");
+  const bodies = all("resBody");
+  const urls = all("resUrl");
+  const remove = new Set(strings(form, "resRemove").map(Number));
+  const rows: RoomResource[] = [];
+  for (let i = 0; i < titles.length; i++) {
+    const title = (titles[i] ?? "").slice(0, 120);
+    const body = (bodies[i] ?? "").slice(0, 300);
+    const url = (urls[i] ?? "").slice(0, 2000);
+    if (remove.has(i) || (!title && !body && !url)) continue;
+    if (!title) return { ok: false, error: `Resource ${rows.length + 1}: give it a title.` };
+    if (!url || !HTTPS(url)) return { ok: false, error: `"${title}": the link must be an https:// address.` };
+    rows.push({ title, body, url });
+  }
+  if (rows.length > RESOURCES_MAX) return { ok: false, error: `Up to ${RESOURCES_MAX} resources.` };
+  const move = /^(\d{1,2}):(up|down)$/.exec(str(form, "move", 10));
+  if (move) {
+    // The row number counts every row on the form; find where that row ended up.
+    const from = Number(move[1]);
+    const kept = titles.map((_, i) => i).filter((i) => !remove.has(i) && ((titles[i] ?? "") || (bodies[i] ?? "") || (urls[i] ?? "")));
+    const at = kept.indexOf(from);
+    const to = move[2] === "up" ? at - 1 : at + 1;
+    if (at >= 0 && to >= 0 && to < rows.length) [rows[at], rows[to]] = [rows[to]!, rows[at]!];
+  }
+  return { ok: true, values: rows };
+}
+
+/** "20:30" → "8:30 PM". */
+export function clockLabel(hhmm: string): string {
+  if (!HHMM.test(hhmm)) return hhmm;
+  const [h, m] = hhmm.split(":").map(Number) as [number, number];
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 // Streams --------------------------------------------------------------------------------------
@@ -572,24 +885,21 @@ export type CtaFormValues = {
   style: CtaStyle;
 };
 
-/** An offer's own colors; null means the room theme's. Defaults are the theme fallbacks shown in the picker. */
-export const CTA_COLOR_FIELDS = [
-  { key: "colorBg", label: "Background", fallback: "#18304f" },
-  { key: "colorText", label: "Text", fallback: "#f3ede1" },
-  { key: "colorButton", label: "Button", fallback: "#c49a4e" },
-  { key: "colorButtonText", label: "Button text", fallback: "#10213a" },
-] as const;
-export type CtaColorKey = (typeof CTA_COLOR_FIELDS)[number]["key"];
-
-export function parseCtaForm(form: FormLike, toIso: (local: string) => string | null): Parsed<CtaFormValues> {
+/**
+ * The call-to-action editor form → the admin API body. Only the settings the kind has are read
+ * (CTA_KIND_FIELDS); the rest are left out of `style` or sent as null. `image` is the picture
+ * already stored or just uploaded (the action handles the file), null for none.
+ */
+export function parseCtaForm(form: FormLike, toIso: (local: string) => string | null, image: string | null = null): Parsed<CtaFormValues> {
   const kind = str(form, "kind") as CtaKind;
   if (!CTA_KINDS.includes(kind)) return { ok: false, error: "Pick a kind of call-to-action." };
+  const has = CTA_KIND_FIELDS[kind];
   const name = str(form, "name", 120);
   if (!name) return { ok: false, error: "Give it a name staff will recognize." };
   const trigger = (str(form, "trigger") || "MANUAL") as CtaTrigger;
   if (!CTA_TRIGGERS.includes(trigger)) return { ok: false, error: "Pick when it shows." };
-  const buttonUrl = str(form, "buttonUrl", 2000);
-  if (!HTTPS(buttonUrl)) return { ok: false, error: "The button link must be an https:// link." };
+  const buttonUrl = has.button ? str(form, "buttonUrl", 2000) : "";
+  if (!HTTPS(buttonUrl)) return { ok: false, error: `The ${kind === "PINNED" ? "link" : "button link"} must be an https:// link.` };
   const minuteRaw = str(form, "triggerMinute", 10);
   const minute = minuteRaw === "" ? null : Number(minuteRaw);
   if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute > 1440)) return { ok: false, error: "Minutes must be a whole number from 0 to 1440." };
@@ -597,21 +907,23 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
   const atRaw = str(form, "triggerAt", 40);
   const triggerAt = atRaw ? toIso(atRaw) : null;
   if (trigger === "AT_TIME" && !triggerAt) return { ok: false, error: "Pick the time it shows." };
-  const countdownRaw = str(form, "countdownEndsAt", 40);
+  const countdownOn = has.countdown && str(form, "countdownOn") === "on";
+  const countdownRaw = countdownOn ? str(form, "countdownEndsAt", 40) : "";
   const countdownEndsAt = countdownRaw ? toIso(countdownRaw) : null;
-  if (countdownRaw && !countdownEndsAt) return { ok: false, error: "Use a real countdown end time." };
-  // Each color is either the theme's (the "own color" box unticked) or a #rrggbb.
-  const colors = {} as Record<CtaColorKey, string | null>;
-  for (const field of CTA_COLOR_FIELDS) {
-    if (str(form, `${field.key}Own`) !== "on" && str(form, `${field.key}Own`) !== "yes") {
-      colors[field.key] = null;
+  if (countdownOn && !countdownEndsAt) return { ok: false, error: "Pick when the countdown ends." };
+  const colors = {} as Record<"colorBg" | "colorText" | "colorButton" | "colorButtonText", string | null>;
+  const wants = { colorBg: true, colorText: true, colorButton: has.button, colorButtonText: has.buttonTextColor } as const;
+  for (const key of ["colorBg", "colorText", "colorButton", "colorButtonText"] as const) {
+    if (!wants[key]) {
+      colors[key] = null;
       continue;
     }
-    const color = normalizeColor(str(form, field.key, 20));
-    if (!color) return { ok: false, error: `${field.label} color: use a color like #1d4ed8.` };
-    colors[field.key] = color;
+    const raw = str(form, key, 20);
+    const color = raw ? normalizeColor(raw) : null;
+    if (raw && !color) return { ok: false, error: "Colors: use a color like #1d4ed8." };
+    colors[key] = color;
   }
-  const style = parseCtaStyle(form);
+  const style = parseCtaStyle(form, kind, image);
   if (!style.ok) return style;
   return {
     ok: true,
@@ -619,8 +931,8 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
       kind,
       name,
       headline: str(form, "headline", 200),
-      body: str(form, "body", 1000),
-      buttonText: str(form, "buttonText", 60),
+      body: has.body ? str(form, "body", 1000) : "",
+      buttonText: has.button ? str(form, "buttonText", 60) : "",
       buttonUrl,
       countdownEndsAt,
       trigger,
@@ -642,47 +954,63 @@ function wholeIn(form: FormLike, key: string, min: number, max: number, fallback
   return { ok: true, values: n };
 }
 
-/** The button-look fields (`style*`) → a full CtaStyle. */
-export function parseCtaStyle(form: FormLike): Parsed<CtaStyle> {
-  const d = CTA_STYLE_DEFAULT;
-  const opacity = wholeIn(form, "styleOpacity", 0, 100, d.box.opacity, "Background strength");
-  if (!opacity.ok) return opacity;
-  const borderWidth = wholeIn(form, "styleBorderWidth", 0, 8, d.box.borderWidth, "Border width");
-  if (!borderWidth.ok) return borderWidth;
-  const boxRadius = wholeIn(form, "styleBoxRadius", 0, 32, d.box.radius, "Box corners");
-  if (!boxRadius.ok) return boxRadius;
-  const fontSize = wholeIn(form, "styleFontSize", 12, 40, d.button.fontSize, "Button text size");
-  if (!fontSize.ok) return fontSize;
-  const buttonRadius = wholeIn(form, "styleButtonRadius", 0, 40, d.button.radius, "Button corners");
-  if (!buttonRadius.ok) return buttonRadius;
-  const borderStyle = (str(form, "styleBorder") || d.box.borderStyle) as CtaBorderStyle;
-  if (!CTA_BORDER_STYLES.includes(borderStyle)) return { ok: false, error: "Pick a border style." };
-  const borderColorRaw = str(form, "styleBorderColor", 20);
-  const borderColor = borderColorRaw ? normalizeColor(borderColorRaw) : d.box.borderColor;
-  if (!borderColor) return { ok: false, error: "Border color: use a color like #c49a4e." };
-  const effect = (str(form, "styleEffect") || d.button.effect) as CtaEffect;
-  if (!CTA_EFFECTS.includes(effect)) return { ok: false, error: "Pick a button effect." };
-  const badges = strings(form, "styleBadges");
-  const unknown = badges.find((b) => !(CTA_BADGES as readonly string[]).includes(b));
-  if (unknown) return { ok: false, error: "Pick card logos from the list." };
-  const align = str(form, "styleAlign") === "left" ? "left" : "center";
-  return {
-    ok: true,
-    values: {
-      box: {
-        show: str(form, "styleBox") === "on",
-        opacity: opacity.values,
-        borderStyle,
-        borderColor,
-        borderWidth: borderWidth.values,
-        radius: boxRadius.values,
-      },
-      button: { fontSize: fontSize.values, radius: buttonRadius.values, width: str(form, "styleFullWidth") === "on" ? "full" : "auto", effect },
-      finePrint: str(form, "styleFinePrint", 300),
-      badges: CTA_BADGES.filter((b) => badges.includes(b)),
-      align,
-    },
-  };
+/** The look fields → `style`, with only the parts this kind uses. */
+export function parseCtaStyle(form: FormLike, kind: CtaKind, image: string | null = null): Parsed<CtaStyle> {
+  const has = CTA_KIND_FIELDS[kind];
+  const d = ctaLookOf(kind, null);
+  const style: CtaStyle = {};
+  const box: NonNullable<CtaStyle["box"]> = {};
+  if (has.boxToggle) box.show = str(form, "styleBox") === "on";
+  if (kind === "POPUP") box.show = true;
+  if (has.opacity) {
+    const opacity = wholeIn(form, "styleOpacity", 0, 100, d.box.opacity, "Background transparency");
+    if (!opacity.ok) return opacity;
+    box.opacity = opacity.values;
+  }
+  if (has.border) {
+    const borderStyle = (str(form, "styleBorder") || d.box.borderStyle) as CtaBorderStyle;
+    if (!CTA_BORDER_STYLES.includes(borderStyle)) return { ok: false, error: "Pick a border style." };
+    const raw = str(form, "styleBorderColor", 20);
+    const borderColor = raw ? normalizeColor(raw) : d.box.borderColor;
+    if (!borderColor) return { ok: false, error: "Border color: use a color like #c49a4e." };
+    const width = wholeIn(form, "styleBorderWidth", 0, 8, d.box.borderWidth, "Border width");
+    if (!width.ok) return width;
+    const radius = wholeIn(form, "styleBoxRadius", 0, 32, d.box.radius, "Corner rounding");
+    if (!radius.ok) return radius;
+    Object.assign(box, { borderStyle, borderColor, borderWidth: width.values, radius: radius.values });
+  }
+  if (Object.keys(box).length) style.box = box;
+  if (has.buttonLook) {
+    const fontSize = wholeIn(form, "styleFontSize", 12, 40, d.button.fontSize, "Font size");
+    if (!fontSize.ok) return fontSize;
+    const radius = wholeIn(form, "styleButtonRadius", 0, 40, d.button.radius, "Button corner rounding");
+    if (!radius.ok) return radius;
+    const effect = (str(form, "styleEffect") || "none") as CtaEffect;
+    if (!CTA_EFFECTS.includes(effect)) return { ok: false, error: "Pick a button effect." };
+    style.button = { fontSize: fontSize.values, radius: radius.values, effect, ...(has.fullWidth ? { fullWidth: str(form, "styleFullWidth") === "on" } : {}) };
+  }
+  if (has.center) style.align = str(form, "styleCenter") === "on" ? "center" : "left";
+  if (has.finePrint) style.finePrint = str(form, "styleFinePrint", 300);
+  if (has.afterText) style.afterText = str(form, "styleAfterText", 300);
+  if (has.badges) {
+    const badges = strings(form, "styleBadges");
+    if (badges.some((b) => !(CTA_BADGES as readonly string[]).includes(b))) return { ok: false, error: "Pick card and trust icons from the list." };
+    style.badges = CTA_BADGES.filter((b) => badges.includes(b));
+  }
+  if (has.image) {
+    const position = (str(form, "imagePosition") || "top") as CtaImagePosition;
+    if (!CTA_IMAGE_POSITIONS.includes(position)) return { ok: false, error: "Pick where the image goes." };
+    if (image && !/^https:\/\/\S+$/i.test(image)) return { ok: false, error: "The image must be an https:// address." };
+    style.image = image ? { url: image, position } : null;
+  }
+  if (has.closable) style.closable = str(form, "closable") === "on";
+  if (has.countdown && str(form, "countdownOn") === "on") {
+    const positions = (CTA_COUNTDOWN_POSITIONS as Record<string, readonly (readonly [string, string])[]>)[kind] ?? [];
+    const position = str(form, "countdownPosition") || positions[0]?.[0] || "top";
+    if (!positions.some(([v]) => v === position)) return { ok: false, error: "Pick where the timer goes." };
+    style.countdown = { label: str(form, "countdownLabel", 60), position: position as CtaCountdownPosition, hideWhenDone: str(form, "countdownHide") === "on" };
+  }
+  return { ok: true, values: style };
 }
 
 /** A CSS rgba() for a #rrggbb at 0–100 strength (the box background's transparency). */

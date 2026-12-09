@@ -6,9 +6,11 @@ import { AutoRefresh } from "@/features/promos/auto-refresh";
 import { hostPostAction, questionStatusAction, setMessageHiddenAction, setRoomModeAction, setRoomStatusAction, setSidebarAction, showCtasAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, roomCtas, roomsZone } from "@/features/rooms/server";
+import { ctaModel } from "@/features/rooms/cta-model";
+import { CtaView, RoomStage } from "@/features/rooms/cta-preview";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import { formatZoned } from "../../../../../../../../../../modules/miniblog/time";
-import { CTA_KIND_LABELS, MODE_HAS_SIDEBAR, MODE_LABELS, ROOM_MODES, SIDEBAR_LABELS, SIDEBARS, ctaGroups, ctaOnAir, ctaWhen, folderFilter, roomModeNow } from "../../../../../../../../../../modules/rooms/rooms";
+import { CTA_KIND_LABELS, MODE_HAS_SIDEBAR, MODE_LABELS, ROOM_MODES, SIDEBARS, ctaGroups, ctaOnAir, ctaWhen, folderFilter, roomModeNow, sidebarLabel } from "../../../../../../../../../../modules/rooms/rooms";
 
 export default async function LiveControlsPage({
   params,
@@ -44,6 +46,8 @@ export default async function LiveControlsPage({
   const view = folderFilter(query.folder, folders);
   const currentFolder = folders.find((f) => f.id === view) ?? null;
   const shown = ctaGroups(ctas, folders, view).flatMap((g) => g.ctas);
+  // Manual ones that are showing; timed ones only count as "showing" once Webinar Rooms says so.
+  const onAirNow = ctas.filter((c) => (c.trigger === "MANUAL" ? c.showing : c.showing && !c.hidden));
   const live = room.status === "LIVE";
   const { mode: modeNow, switchingTo } = roomModeNow(room);
   return (
@@ -71,6 +75,108 @@ export default async function LiveControlsPage({
         </div>
       </section>
 
+      <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <form action={showCtasAction} className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+          <input type="hidden" name="roomId" value={room.id} />
+          <input type="hidden" name="view" value={view} />
+          {currentFolder ? <input type="hidden" name="folderId" value={currentFolder.id} /> : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold">Calls-to-action</h3>
+            <Link href={`/rooms/${room.id}/ctas`} className="text-sm text-accent hover:underline">
+              Add or edit
+            </Link>
+          </div>
+          {folders.length ? (
+            <nav aria-label="CTA folders" className="flex flex-wrap gap-2">
+              {[...folders, { id: "all", name: "All" }].map((f) => (
+                <Link
+                  key={f.id}
+                  href={`/rooms/${room.id}/live${f.id === "all" ? "" : `?folder=${f.id}`}`}
+                  aria-current={view === f.id ? "page" : undefined}
+                  className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm ${view === f.id ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:bg-canvas"}`}
+                >
+                  {f.name}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+          {ctas.length ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" name="show" value="yes">
+                Fire selected
+              </Button>
+              <Button type="submit" name="show" value="no" variant="secondary">
+                Hide selected
+              </Button>
+              {currentFolder ? (
+                <Button type="submit" name="folderShow" value="yes" variant="secondary">
+                  Fire whole folder
+                </Button>
+              ) : null}
+              <Button type="submit" name="hideAll" value="yes" variant="secondary">
+                Hide all
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">None yet.</p>
+          )}
+          {ctas.length ? <p className="text-xs text-muted">Tick cards, then Fire selected: viewers see them at the same moment. A room shows one of each kind at a time (the first in order).</p> : null}
+          {shown.length === 0 && ctas.length ? <p className="text-sm text-muted">No calls-to-action in this folder.</p> : null}
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3">
+            {shown.map((cta) => {
+              const onAir = ctaOnAir(cta);
+              return (
+                <li key={cta.id} className="flex flex-col overflow-hidden rounded-xl border border-line has-[:checked]:border-accent has-[:checked]:ring-2 has-[:checked]:ring-accent/30">
+                  <label className="relative block cursor-pointer">
+                    <input type="checkbox" name="ctaIds" value={cta.id} className="absolute left-2 top-2 z-10 h-5 w-5" aria-label={`Select ${cta.name}`} />
+                    <div className="flex h-28 items-center justify-center overflow-hidden bg-[#10213a] p-3 pl-9">
+                      <div className="pointer-events-none w-full [zoom:0.55]">
+                        <CtaView model={ctaModel(cta)} />
+                      </div>
+                    </div>
+                  </label>
+                  <div className="space-y-0.5 p-3">
+                    <p className="text-xs font-semibold text-accent">{CTA_KIND_LABELS[cta.kind]}</p>
+                    <p className="font-semibold [overflow-wrap:anywhere]">{cta.name}</p>
+                    <p className="text-xs text-muted">
+                      {ctaWhen({ ...cta, triggerAt: cta.triggerAt ? formatZoned(new Date(cta.triggerAt), zone) : null }).replace(/^by hand$/, "By hand")}
+                      {typeof cta.clicks === "number" ? ` · ${cta.clicks} ${cta.clicks === 1 ? "click" : "clicks"}` : ""}
+                    </p>
+                  </div>
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-line p-3">
+                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${onAir ? "bg-[#ecfdf3] text-[#067647]" : "bg-canvas text-muted"}`}>
+                      {onAir ? (cta.trigger === "MANUAL" ? "Showing" : "Armed") : "Off"}
+                    </span>
+                    <Button type="submit" name="single" value={`${cta.id}:${onAir ? "no" : "yes"}`} size="sm" variant={onAir ? "secondary" : "primary"}>
+                      {onAir ? "Hide" : cta.trigger === "MANUAL" ? "Fire" : "Switch on"}
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </form>
+        <aside className="space-y-3 rounded-xl border border-line bg-white p-4 lg:sticky lg:top-4 lg:self-start">
+          <h3 className="text-base font-semibold">What viewers see now</h3>
+          <RoomStage showing={onAirNow.map((c) => ctaModel(c))} live={live} />
+          <div>
+            <p className="text-sm font-semibold">On air</p>
+            {onAirNow.length ? (
+              <ul className="mt-1 divide-y divide-line text-sm">
+                {onAirNow.map((c) => (
+                  <li key={c.id} className="flex justify-between gap-2 py-1.5">
+                    <span className="[overflow-wrap:anywhere]">{c.name}</span>
+                    <span className="shrink-0 text-xs text-muted">{CTA_KIND_LABELS[c.kind]}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Nothing showing.</p>
+            )}
+          </div>
+        </aside>
+      </section>
+
       <section className="space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
         <h3 className="text-base font-semibold">Mode</h3>
         <p className="text-xs text-muted">Viewers see &quot;Transforming room in 3-2-1&quot; and stay in the room. The video keeps playing when both modes have video.</p>
@@ -90,100 +196,19 @@ export default async function LiveControlsPage({
         </div>
         {MODE_HAS_SIDEBAR[switchingTo ?? modeNow] ? (
           <div className="space-y-2 border-t border-line pt-3">
-            <h3 className="text-base font-semibold">Beside the stream</h3>
+            <h3 className="text-base font-semibold">Beside the video</h3>
             <div className="flex flex-wrap gap-2">
               {SIDEBARS.map((sidebar) => (
                 <form key={sidebar} action={setSidebarAction}>
                   <input type="hidden" name="roomId" value={room.id} />
                   <input type="hidden" name="sidebar" value={sidebar} />
                   <Button type="submit" variant={room.sidebar === sidebar ? "primary" : "secondary"} disabled={room.sidebar === sidebar} aria-pressed={room.sidebar === sidebar}>
-                    {SIDEBAR_LABELS[sidebar]}
+                    {sidebarLabel(switchingTo ?? modeNow, sidebar)}
                   </Button>
                 </form>
               ))}
             </div>
           </div>
-        ) : null}
-      </section>
-
-      <section className="space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold">Calls-to-action</h3>
-          <Link href={`/rooms/${room.id}/ctas`} className="text-sm text-accent hover:underline">
-            Add or edit
-          </Link>
-        </div>
-        {folders.length ? (
-          <nav aria-label="CTA folders" className="flex flex-wrap gap-2">
-            {[{ id: "all", name: "All" }, ...folders, { id: "none", name: "No folder" }].map((f) => (
-              <Link
-                key={f.id}
-                href={`/rooms/${room.id}/live${f.id === "all" ? "" : `?folder=${f.id}`}`}
-                aria-current={view === f.id ? "page" : undefined}
-                className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm ${view === f.id ? "border-ink bg-ink text-white" : "border-line bg-white text-ink hover:bg-canvas"}`}
-              >
-                {f.name}
-              </Link>
-            ))}
-          </nav>
-        ) : null}
-        {ctas.length === 0 ? <p className="text-sm text-muted">None yet.</p> : null}
-        {currentFolder ? (
-          <form action={showCtasAction} className="flex flex-wrap items-center gap-2 rounded-lg bg-canvas p-3">
-            <input type="hidden" name="roomId" value={room.id} />
-            <input type="hidden" name="folderId" value={currentFolder.id} />
-            <input type="hidden" name="view" value={view} />
-            <span className="mr-auto text-sm font-semibold [overflow-wrap:anywhere]">Whole folder &quot;{currentFolder.name}&quot;</span>
-            <Button type="submit" name="show" value="yes" size="sm">
-              Fire whole folder
-            </Button>
-            <Button type="submit" name="show" value="no" size="sm" variant="secondary">
-              Hide whole folder
-            </Button>
-          </form>
-        ) : null}
-        {shown.length ? (
-          <form action={showCtasAction} className="space-y-2">
-            <input type="hidden" name="roomId" value={room.id} />
-            <input type="hidden" name="view" value={view} />
-            <ul className="divide-y divide-line">
-              {shown.map((cta) => {
-                const onAir = ctaOnAir(cta);
-                return (
-                  <li key={cta.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
-                      <input type="checkbox" name="ctaIds" value={cta.id} className="h-5 w-5 shrink-0" aria-label={`Select ${cta.name}`} />
-                      <span className="min-w-0">
-                        <span className="block font-semibold [overflow-wrap:anywhere]">
-                          {cta.name} <span className="text-xs font-normal text-muted">· {CTA_KIND_LABELS[cta.kind]}</span>
-                        </span>
-                        <span className="block text-xs text-muted">
-                          Shows {ctaWhen({ ...cta, triggerAt: cta.triggerAt ? formatZoned(new Date(cta.triggerAt), zone) : null })} ·{" "}
-                          <span className={onAir ? "font-semibold text-[#067647]" : ""}>{onAir ? (cta.trigger === "MANUAL" ? "On screen" : "Armed") : cta.trigger === "MANUAL" ? "Hidden" : "Switched off"}</span>
-                        </span>
-                      </span>
-                    </label>
-                    <Button type="submit" name="single" value={`${cta.id}:${onAir ? "no" : "yes"}`} size="sm" variant={onAir ? "secondary" : "primary"}>
-                      {onAir ? "Hide" : cta.trigger === "MANUAL" ? "Fire now" : "Switch on"}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-            {shown.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                <Button type="submit" name="show" value="yes">
-                  Fire selected
-                </Button>
-                <Button type="submit" name="show" value="no" variant="secondary">
-                  Hide selected
-                </Button>
-                <p className="text-xs text-muted">Fired together, viewers see them at the same moment. A room shows one of each kind at a time (the first in order).</p>
-              </div>
-            ) : null}
-          </form>
-        ) : ctas.length ? (
-          <p className="text-sm text-muted">No calls-to-action in this folder.</p>
         ) : null}
       </section>
 

@@ -5,9 +5,9 @@ import { MODE_LABELS, type RoomMode } from "../../../../../modules/rooms/rooms";
 export function NotConnected() {
   return (
     <div className="max-w-2xl rounded-xl border border-line bg-white p-5">
-      <h2 className="text-base font-semibold">Rooms is not connected yet</h2>
+      <h2 className="text-base font-semibold">Live Rooms is not connected yet</h2>
       <p className="mt-1 text-sm text-muted">
-        Rooms runs on its own site (Webinar Rooms). PubCommand needs its address and admin key: ROOMS_API_URL and ROOMS_API_TOKEN. Ask a platform admin to set them.
+        Live Rooms runs on its own site (Webinar Rooms). PubCommand needs its address and admin key: ROOMS_API_URL and ROOMS_API_TOKEN. Ask a platform admin to set them.
       </p>
     </div>
   );

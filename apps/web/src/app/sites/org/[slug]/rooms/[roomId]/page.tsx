@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { updateRoomAction, uploadRecordingAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
-import { apiErrorMessage, brandRoom, isoToLocal, roomPublications, roomsZone } from "@/features/rooms/server";
+import { ResourcesForm } from "@/features/rooms/resources-form";
+import { ScheduleForm } from "@/features/rooms/schedule-form";
+import { apiErrorMessage, brandRoom, roomEventOptions, roomPublications, roomsZone } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import {
   GATE_LABELS,
@@ -12,14 +14,14 @@ import {
   GATE_STYLES,
   GATES,
   ROOM_FILE_MAX_BYTES,
-  SIDEBAR_LABELS,
+  MODE_HAS_SIDEBAR,
   SIDEBARS,
   VIDEO_SOURCE_LABELS,
   VIDEO_SOURCES,
   VIDEO_WIDTH,
-  formatDuration,
   roomModeNow,
   roomUrl,
+  sidebarLabel,
 } from "../../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomSettingsPage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -33,12 +35,19 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
+    const { mode, switchingTo } = roomModeNow(room);
+    const target = switchingTo ?? mode;
     const [streams, pubs, zone, report] = await Promise.all([api.listStreams(ctx.brand.id), roomPublications(ctx.resolved.id, ctx.brand.id), roomsZone(ctx.resolved.id), api.report(roomId)]);
-    data = { room, streams, pubs, zone, report };
+    const [events, sessions] = await Promise.all([
+      target === "LIVE_CHAT" || target === "LIVE_ONLY" ? roomEventOptions(ctx.resolved.id, ctx.brand.id, zone, room.calendarEventRef ?? null) : Promise.resolve([]),
+      // null while Webinar Rooms runs a build without the sessions list.
+      target === "EVERGREEN" ? api.sessions(roomId, 5).catch(() => null) : Promise.resolve(null),
+    ]);
+    data = { room, streams, pubs, zone, report, target, events, sessions };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, streams, pubs, zone, report } = data;
+  const { room, streams, pubs, zone, report, target, events, sessions } = data;
   const url = roomUrl(api.config.publicUrl, room.slug);
   const disabled = !access.can.write;
   return (
@@ -97,10 +106,6 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
               <Input id="s-host" name="hostName" maxLength={120} defaultValue={room.hostName} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="s-starts">Starts ({zone})</Label>
-              <Input id="s-starts" name="startsAt" type="datetime-local" defaultValue={isoToLocal(room.startsAt, zone)} />
-            </div>
-            <div className="space-y-1.5">
               <Label htmlFor="s-stream">Stream</Label>
               <select id="s-stream" name="streamId" className="pc-control w-full" defaultValue={room.streamId ?? ""}>
                 <option value="">No stream</option>
@@ -112,17 +117,26 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
               </select>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="s-sidebar">Beside the stream</Label>
-            <select id="s-sidebar" name="sidebar" className="pc-control w-full sm:w-64" defaultValue={room.sidebar}>
-              {SIDEBARS.map((s) => (
-                <option key={s} value={s}>
-                  {SIDEBAR_LABELS[s]}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted">Chat or the private Q&amp;A box, never both. Questions are seen only by staff.</p>
-          </div>
+          {MODE_HAS_SIDEBAR[target] ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="s-sidebar">Beside the video</Label>
+              <select id="s-sidebar" name="sidebar" className="pc-control w-full sm:w-64" defaultValue={room.sidebar}>
+                {SIDEBARS.map((s) => (
+                  <option key={s} value={s}>
+                    {sidebarLabel(target, s)}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted">
+                {target === "EVERGREEN"
+                  ? "Pre-loaded chat replays its messages at their times (Chat tab → script). The Q&A box takes private questions only staff see."
+                  : "Chat or the private Q&A box, never both. Questions are seen only by staff."}
+              </p>
+            </div>
+          ) : (
+            // Live only and Community rooms have no sidebar; keep the stored choice.
+            <input type="hidden" name="sidebar" value={room.sidebar} />
+          )}
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" name="questionsEnabled" defaultChecked={room.questionsEnabled} className="h-4 w-4" />
             Viewers can send questions
@@ -165,43 +179,6 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
               <p className="text-xs text-muted">
                 {VIDEO_WIDTH.min} to {VIDEO_WIDTH.max}. The video also shrinks to fit the screen.
               </p>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset disabled={disabled} className="space-y-4 border-t border-line pt-4">
-          <h3 className="text-base font-semibold">Evergreen</h3>
-          <p className="text-xs text-muted">A recording that plays like a live show from the start time. Upload an MP4 below or paste an MP4 or HLS (.m3u8) link.</p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="s-recording">Recording link</Label>
-              <Input id="s-recording" name="recordingUrl" type="url" maxLength={2000} placeholder="https://…/show.mp4" defaultValue={room.recordingUrl ?? ""} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="s-length">Length (h:mm:ss)</Label>
-              <Input id="s-length" name="recordingLength" maxLength={20} placeholder="1:02:30" defaultValue={formatDuration(room.recordingSeconds)} className="w-32" />
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Showings</p>
-              <label className="flex min-h-9 items-center gap-2 text-sm">
-                <input type="radio" name="evergreenRepeat" value="no" defaultChecked={!room.evergreenEveryMinutes} className="h-4 w-4" />
-                One showing, at the start time
-              </label>
-              <label className="flex min-h-9 flex-wrap items-center gap-2 text-sm">
-                <input type="radio" name="evergreenRepeat" value="yes" defaultChecked={Boolean(room.evergreenEveryMinutes)} className="h-4 w-4" />
-                Repeat every
-                <Input
-                  aria-label="Minutes between showings"
-                  name="evergreenEveryMinutes"
-                  type="number"
-                  inputMode="numeric"
-                  min={5}
-                  max={1440}
-                  defaultValue={room.evergreenEveryMinutes ?? 60}
-                  className="w-24"
-                />
-                minutes
-              </label>
             </div>
           </div>
         </fieldset>
@@ -278,13 +255,17 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
         {disabled ? <p className="text-sm text-muted">You can look but not change this room.</p> : <Button type="submit">Save room</Button>}
       </form>
 
-      {disabled ? null : (
+      <ScheduleForm room={room} mode={target} zone={zone} events={events} sessions={sessions} disabled={disabled} />
+
+      <ResourcesForm room={room} mode={target} disabled={disabled} />
+
+      {disabled || target !== "EVERGREEN" ? null : (
         <form action={uploadRecordingAction} className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
           <input type="hidden" name="roomId" value={room.id} />
           <h3 className="text-base font-semibold">Upload a recording</h3>
           <p className="text-xs text-muted">
             An MP4 up to {Math.round(ROOM_FILE_MAX_BYTES.video / 1024 / 1024)} MB, stored by PubCommand and set as this room&apos;s recording. Larger recordings: put them on a video host and paste
-            the link above.
+            the link in the Evergreen schedule.
           </p>
           <input type="file" name="recording" accept="video/mp4" required className="block w-full text-sm" />
           <Button type="submit" variant="secondary">

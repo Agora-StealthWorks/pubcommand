@@ -1,4 +1,5 @@
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
+import { HexColorInput } from "@/components/hex-color-input";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { saveThemeAction } from "@/features/rooms/actions";
@@ -94,10 +95,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
                   <div key={field.key} className="space-y-1.5">
                     <Label htmlFor={`t-${field.key}`}>{field.label}</Label>
                     {field.kind === "color" ? (
-                      <div className="flex items-center gap-2">
-                        <input id={`t-${field.key}`} name={field.key} type="color" defaultValue={value(field.key) || field.fallback} className="h-11 w-14 shrink-0 cursor-pointer rounded border border-line bg-white" />
-                        <span className="font-mono text-xs text-muted">{value(field.key)}</span>
-                      </div>
+                      <HexColorInput id={`t-${field.key}`} name={field.key} defaultValue={value(field.key) || field.fallback} label={field.label} />
                     ) : field.kind === "size" ? (
                       <div className="flex items-center gap-2">
                         <Input

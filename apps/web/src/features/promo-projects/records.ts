@@ -13,6 +13,7 @@ import { brandStages, loadProject, projectMembers, publicationInfo, type LoadedP
 import { unlinkResearchFromRemovedProject } from "../research/links";
 import { countDrafts, queueStageAnalysis, runDraftAnalysisLater } from "./drafts";
 import { goLive, NOT_A_DRAFT_READER } from "./go-live";
+import { pushEventStartLater } from "../rooms/calendar-sync";
 
 /**
  * Promo project writes, shared by the Calendar's server actions and the AI agents' calendar tools. Each takes the
@@ -380,6 +381,8 @@ export async function syncProjectLaunchEvent(scope: ProjectScope, projectId: str
   await db.calendarEvent.updateMany({ where: { id: event.id, deletedAt: null }, data: { name, eventDate: fromDay(day), publicationId, updatedById: scope.actorId } });
   if (gurusChanged) await setEventGurus(scope.organizationId, [event.id], guruIds);
   await eventAudit("calendar.event.updated", event.id, { changed, publicationId, guruIds });
+  // A Webinar Room whose countdown follows the launch event gets its new day.
+  if (changed.includes("eventDate")) pushEventStartLater(scope.organizationId, [event.id], scope.actorId);
   return null;
 }
 

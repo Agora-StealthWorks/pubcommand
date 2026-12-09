@@ -9,7 +9,17 @@ import {
   SIDEBARS,
   THEME_FIELDS,
   parseChannelForm,
+  CTA_KIND_FIELDS,
+  CTA_KINDS,
+  ctaOnAir,
+  type CtaKind,
+  parseBeforeShow,
+  parseCountdownLook,
   parseCtaForm,
+  parseEvergreenPlan,
+  parseOffAir,
+  parseRecording,
+  parseResources,
   parseFolderForm,
   parseHostPost,
   parseRoomForm,
@@ -28,6 +38,7 @@ import {
   apiErrorMessage,
   brandRoom,
   roomCtas,
+  roomEventOptions,
   brandStream,
   brandTheme,
   brandThemeDefaults,
@@ -107,7 +118,7 @@ export async function updateRoomAction(formData: FormData) {
     );
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
     const room = await ctx.api.updateRoom(roomId, parsed.values);
-    return { room, fields: Object.keys(parsed.values) };
+    return { room };
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
   const { room } = result.value;
@@ -118,7 +129,6 @@ export async function updateRoomAction(formData: FormData) {
     streamId: room.streamId,
     videoSource: room.videoSource ?? null,
     videoWidth: room.videoWidth ?? null,
-    evergreenEveryMinutes: room.evergreenEveryMinutes ?? null,
     accessPublicationIds: room.accessPublicationIds,
     signupPublicationIds: room.signupPublicationIds,
   });
@@ -147,6 +157,93 @@ export async function uploadRecordingAction(formData: FormData) {
   if (!result.ok) redirect(withMessage(back, "error", result.error));
   await audit(ctx, "rooms.recording.uploaded", "room_file", result.value.name, { roomId, size: result.value.size });
   redirect(withMessage(back, "notice", "Recording uploaded and set for this room. Add its length so Evergreen knows when a showing ends."));
+}
+
+/**
+ * Save "Before the show" (live rooms: when it starts, from Calendar or by hand, the countdown look,
+ * Go live on its own) or the "Evergreen schedule" (evergreen rooms: recording, schedule, countdown
+ * look). Which one comes from the room's mode now. A countdown video upload is stored by PubCommand.
+ */
+export async function saveScheduleAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}`;
+  const ctx = await roomsAction("rooms.write", back);
+  const videoFile = formFile(formData, "countdownVideoFile");
+  const pictureFile = formFile(formData, "offlineImageFile");
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const { mode, switchingTo } = roomModeNow(room);
+    const target = switchingTo ?? mode;
+    if (target === "COMMUNITY") throw new RoomsApiError(400, "form", "Community rooms have no show, so there is nothing to schedule.");
+    const zone = await roomsZone(ctx.resolved.id);
+    const uploaded: string[] = [];
+    let video = text(formData, "countdownVideoRemove") === "on" ? null : (room.countdownVideoUrl ?? null);
+    let picture = text(formData, "offlineImageRemove") === "on" ? null : (room.offlineImageUrl ?? null);
+    try {
+      if (videoFile) {
+        const up = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: videoFile, want: "video" });
+        uploaded.push(up.name);
+        video = up.url;
+      }
+      if (pictureFile) {
+        const up = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: pictureFile, want: "image" });
+        uploaded.push(up.name);
+        picture = up.url;
+      }
+      const offAir = parseOffAir(formData, picture);
+      if (!offAir.ok) throw new RoomsApiError(400, "form", offAir.error);
+      if (target === "EVERGREEN") {
+        // The organization's zone, or the one this plan was already saved in.
+        const zones = [zone, ...(room.evergreenPlan?.timeZone && room.evergreenPlan.timeZone !== "VIEWER" ? [room.evergreenPlan.timeZone] : [])];
+        const plan = parseEvergreenPlan(formData, localToIso(zone), zones);
+        if (!plan.ok) throw new RoomsApiError(400, "form", plan.error);
+        const recording = parseRecording(formData);
+        if (!recording.ok) throw new RoomsApiError(400, "form", recording.error);
+        const look = parseCountdownLook(formData, video);
+        if (!look.ok) throw new RoomsApiError(400, "form", look.error);
+        await ctx.api.updateRoom(roomId, { evergreenPlan: plan.values, ...recording.values, ...look.values, ...offAir.values });
+        const detail: Record<string, string | boolean | null> = { plan: plan.values.type, countdownStyle: look.values.countdownStyle };
+        return { kind: "evergreen" as const, detail };
+      }
+      // Live: a Calendar start must be one of the brand's events; its time is copied from the event.
+      const eventId = text(formData, "countdownSource") === "CALENDAR" ? text(formData, "calendarEventRef", 64) : "";
+      const events = eventId ? await roomEventOptions(ctx.resolved.id, ctx.brand.id, zone, eventId) : [];
+      const event = events.find((e) => e.id === eventId);
+      if (eventId && !event) throw new RoomsApiError(400, "form", "Pick one of this brand's Calendar events.");
+      const parsed = parseBeforeShow(formData, localToIso(zone), video, event?.startsAt ?? null);
+      if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+      await ctx.api.updateRoom(roomId, { ...parsed.values, ...offAir.values });
+      const detail: Record<string, string | boolean | null> = {
+        countdownSource: parsed.values.countdownSource,
+        calendarEventId: parsed.values.calendarEventRef,
+        countdownStyle: parsed.values.countdownStyle,
+        autoGoLive: parsed.values.autoGoLive,
+      };
+      return { kind: "live" as const, detail };
+    } catch (error) {
+      if (uploaded.length) await discardRoomFiles(ctx.resolved.id, ctx.brand.id, uploaded);
+      throw error;
+    }
+  });
+  if (!result.ok) redirect(withMessage(`${back}#schedule`, "error", result.error));
+  await audit(ctx, result.value.kind === "evergreen" ? "rooms.schedule.updated" : "rooms.countdown.updated", "room", roomId, { ...result.value.detail, videoUploaded: Boolean(videoFile), pictureUploaded: Boolean(pictureFile) });
+  redirect(withMessage(back, "notice", result.value.kind === "evergreen" ? "Evergreen schedule saved." : "Before the show saved."));
+}
+
+/** Save the room's Resources cards (add, edit, remove, reorder in one form). */
+export async function saveResourcesAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}`;
+  const ctx = await roomsAction("rooms.write", back);
+  const parsed = parseResources(formData);
+  if (!parsed.ok) redirect(withMessage(`${back}#resources`, "error", parsed.error));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    await ctx.api.updateRoom(roomId, { resources: parsed.values });
+  });
+  if (!result.ok) redirect(withMessage(`${back}#resources`, "error", result.error));
+  await audit(ctx, "rooms.resources.updated", "room", roomId, { count: parsed.values.length, moved: Boolean(text(formData, "move")) });
+  redirect(withMessage(`${back}#resources`, "notice", text(formData, "move") ? "Resource moved." : "Resources saved."));
 }
 
 // Live controls --------------------------------------------------------------------------------
@@ -299,29 +396,85 @@ export async function saveCtaAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
   const ctaId = text(formData, "ctaId", 64);
   const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
+  const editBack = `/rooms/${roomId}/ctas?edit=${ctaId || "new"}`;
   const ctx = await roomsAction("rooms.write", back);
+  const imageFile = formFile(formData, "imageFile");
   const result = await attempt(async () => {
     const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
-    const parsed = parseCtaForm(formData, localToIso(await roomsZone(ctx.resolved.id)));
-    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
-    const { folders } = await roomCtas(ctx.api, room);
-    checkFolder(parsed.values.folderId, folders);
-    if (ctaId) {
-      if (!room.ctas?.some((c) => c.id === ctaId)) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
-      return { cta: await ctx.api.updateCta(ctaId, parsed.values), created: false };
+    const before = ctaId ? room.ctas?.find((c) => c.id === ctaId) : undefined;
+    if (ctaId && !before) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
+    // The picture: a new upload, the one already stored, or none (Remove ticked).
+    let uploaded: { name: string; url: string } | null = null;
+    let image = text(formData, "imageRemove") === "on" ? null : (before?.style?.image?.url ?? null);
+    // Only kinds with a picture (Button, Pop-up) store one.
+    const kindRaw = text(formData, "kind", 20);
+    const kindHasImage = (CTA_KINDS as readonly string[]).includes(kindRaw) && CTA_KIND_FIELDS[kindRaw as CtaKind].image;
+    if (imageFile && kindHasImage) {
+      uploaded = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: imageFile, want: "image" });
+      image = uploaded.url;
     }
-    return { cta: await ctx.api.createCta(roomId, { ...parsed.values, sortOrder: room.ctas?.length ?? 0 }), created: true };
+    try {
+      const parsed = parseCtaForm(formData, localToIso(await roomsZone(ctx.resolved.id)), image);
+      if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+      const { folders } = await roomCtas(ctx.api, room);
+      checkFolder(parsed.values.folderId, folders);
+      if (before) return { cta: await ctx.api.updateCta(before.id, parsed.values), created: false, image: Boolean(uploaded) };
+      return { cta: await ctx.api.createCta(roomId, { ...parsed.values, sortOrder: room.ctas?.length ?? 0 }), created: true, image: Boolean(uploaded) };
+    } catch (error) {
+      if (uploaded) await discardRoomFiles(ctx.resolved.id, ctx.brand.id, [uploaded.name]);
+      throw error;
+    }
   });
-  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  if (!result.ok) redirect(withMessage(editBack, "error", result.error));
   const { cta, created } = result.value;
   await audit(ctx, created ? "rooms.cta.created" : "rooms.cta.updated", "room_cta", cta.id, {
     roomId,
     kind: cta.kind,
     trigger: cta.trigger,
     folderId: cta.folderId ?? null,
-    ownColors: [cta.colorBg, cta.colorText, cta.colorButton, cta.colorButtonText].some(Boolean),
+    imageUploaded: result.value.image,
+    countdown: Boolean(cta.countdownEndsAt),
   });
   redirect(withMessage(back, "notice", created ? "Call-to-action added." : "Call-to-action saved."));
+}
+
+/** Make a copy of a call-to-action (off, in the same folder) to change into a new one. */
+export async function copyCtaAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const ctaId = text(formData, "ctaId", 64);
+  const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const c = room.ctas?.find((x) => x.id === ctaId);
+    if (!c) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
+    const copy = await ctx.api.createCta(roomId, {
+      kind: c.kind,
+      name: `${c.name} (copy)`.slice(0, 120),
+      headline: c.headline,
+      body: c.body,
+      buttonText: c.buttonText,
+      buttonUrl: c.buttonUrl,
+      countdownEndsAt: c.countdownEndsAt,
+      trigger: c.trigger,
+      triggerMinute: c.triggerMinute,
+      triggerAt: c.triggerAt,
+      colorBg: c.colorBg ?? null,
+      colorText: c.colorText ?? null,
+      colorButton: c.colorButton ?? null,
+      colorButtonText: c.colorButtonText ?? null,
+      folderId: c.folderId ?? null,
+      style: c.style ?? null,
+      sortOrder: room.ctas?.length ?? 0,
+    });
+    // A timed copy starts switched off, so it doesn't fire at the same moment as the original.
+    if (copy.trigger !== "MANUAL") await ctx.api.showCta(copy.id, false);
+    return copy;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.cta.created", "room_cta", result.value.id, { roomId, kind: result.value.kind, copiedFrom: ctaId });
+  const off = result.value.trigger !== "MANUAL" ? " It is switched off until you switch it on in Live controls." : "";
+  redirect(withMessage(back, "notice", `Copied as "${result.value.name}".${off}`));
 }
 
 /** File a call-to-action in another folder (or "No folder"). */
@@ -411,9 +564,22 @@ export async function showCtasAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
   const back = `/rooms/${roomId}/live${viewQuery(formData)}`;
   const ctx = await roomsAction("rooms.live", back);
+  if (text(formData, "hideAll") === "yes") {
+    const all = await attempt(async () => {
+      const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+      const on = (room.ctas ?? []).filter(ctaOnAir).map((c) => c.id);
+      await ctx.api.showCtas(roomId, { show: false, all: true });
+      return on;
+    });
+    if (!all.ok) redirect(withMessage(back, "error", all.error));
+    for (const id of all.value) await audit(ctx, "rooms.cta.hidden", "room_cta", id, { roomId, together: all.value.length, all: true });
+    redirect(withMessage(back, "notice", "Every call-to-action is hidden."));
+  }
   const single = /^([A-Za-z0-9_-]{1,64}):(yes|no)$/.exec(text(formData, "single", 80));
-  const show = single ? single[2] === "yes" : text(formData, "show") === "yes";
-  const folderId = single ? "" : text(formData, "folderId", 64);
+  // "Fire whole folder" sends folderShow; the page always carries the open folder's id.
+  const wholeFolder = !single && text(formData, "folderShow") === "yes";
+  const show = single ? single[2] === "yes" : wholeFolder || text(formData, "show") === "yes";
+  const folderId = wholeFolder ? text(formData, "folderId", 64) : "";
   const picked = single ? [single[1]] : [...new Set(formData.getAll("ctaIds").filter((v): v is string => typeof v === "string"))].slice(0, 100);
   if (!folderId && picked.length === 0) redirect(withMessage(back, "error", "Tick at least one call-to-action first."));
   const result = await attempt(async () => {

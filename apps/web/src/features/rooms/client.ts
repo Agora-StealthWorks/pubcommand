@@ -5,6 +5,8 @@
  * the PubCommand user. Rooms stores no names of brands or publications: only their ids.
  */
 
+import type { CtaStyle } from "../../../../../modules/rooms/rooms";
+
 export type RoomsConfig = { baseUrl: string; publicUrl: string; token: string };
 
 export function roomsConfig(env: Record<string, string | undefined> = process.env): RoomsConfig | null {
@@ -59,7 +61,7 @@ export type RemoteStream = {
 export type RemoteCta = {
   id: string;
   roomId: string;
-  kind: "BUTTON" | "BANNER" | "PINNED" | "POPUP" | "HIGHLIGHT";
+  kind: "BUTTON" | "BANNER" | "POPUP" | "PINNED" | "HIGHLIGHT";
   name: string;
   headline: string;
   body: string;
@@ -84,12 +86,24 @@ export type RemoteCta = {
   sortOrder: number;
 };
 
-export type RemoteCtaStyle = {
-  box?: { show?: boolean; opacity?: number; borderStyle?: "none" | "solid" | "dashed" | "dotted" | "double"; borderColor?: string; borderWidth?: number; radius?: number };
-  button?: { fontSize?: number; radius?: number; width?: "auto" | "full"; effect?: "none" | "pulse" | "glow" | "shake" | "bounce" | "shine" };
-  finePrint?: string;
-  badges?: string[];
-  align?: "left" | "center";
+/** A CTA's look (see CtaStyle in modules/rooms/rooms.ts); only the parts its kind uses. */
+export type RemoteCtaStyle = CtaStyle;
+
+export type EvergreenPlan = {
+  type: "JIT" | "WEEKLY" | "ONCE";
+  everyMinutes?: number;
+  minWaitMinutes?: number;
+  activeFrom?: string;
+  activeTo?: string;
+  days?: number[];
+  times?: string[];
+  onceAt?: string;
+  timeZone: string;
+  choices?: number;
+  watchNow?: boolean;
+  lateJoinMinutes?: number;
+  blackoutDates?: string[];
+  afterEnd?: { kind: "END" } | { kind: "REPLAY"; hours: number } | { kind: "REDIRECT"; url: string } | { kind: "NEXT" };
 };
 
 export type RemoteCtaFolder = { id: string; name: string; sortOrder: number };
@@ -115,8 +129,30 @@ export type RemoteRoom = {
   wentLiveAt: string | null;
   recordingUrl: string | null;
   recordingSeconds: number | null;
-  /** Evergreen: a showing every N minutes from startsAt; null = one showing. */
+  /** Old evergreen repeat (Webinar Rooms turns it into a JIT plan); read only, never sent. */
   evergreenEveryMinutes?: number | null;
+  /** Before the show (live modes). Missing on Webinar Rooms builds before it. */
+  countdownSource?: "NONE" | "MANUAL" | "CALENDAR";
+  /** The PubCommand calendar_events id startsAt is copied from (countdownSource CALENDAR). */
+  calendarEventRef?: string | null;
+  countdownStyle?: "TIMER" | "VIDEO";
+  countdownHeadline?: string;
+  countdownText?: string;
+  countdownAddToCalendar?: boolean;
+  countdownVideoUrl?: string | null;
+  countdownVideoSeconds?: number | null;
+  countdownVideoLoop?: boolean;
+  countdownTimerFirst?: boolean;
+  autoGoLive?: boolean;
+  /** Show the countdown only this many minutes before the start; null = always. */
+  countdownLeadMinutes?: number | null;
+  /** A full-size picture while the room is off air (until the countdown starts), with an optional link. */
+  offlineImageUrl?: string | null;
+  offlineImageLink?: string | null;
+  /** Cards under the video (Live + chat, Live only, Evergreen); up to 12. */
+  resources?: { title: string; body: string; url: string }[];
+  /** Evergreen schedule (EVERGREEN rooms). */
+  evergreenPlan?: EvergreenPlan | null;
   videoSource?: "IVS" | "EMBED";
   /** YouTube, Vimeo or Wistia link when videoSource = EMBED. */
   embedUrl?: string | null;
@@ -236,6 +272,13 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     listRooms: async (brandRef: string) => (await call<{ rooms: RemoteRoom[] }>("GET", `/rooms${q(brandRef)}`)).rooms.filter((r) => r.brandRef === brandRef),
     /** Link names are unique across every brand: is this one used by any room? */
     slugTaken: async (slug: string) => (await call<{ rooms: Pick<RemoteRoom, "slug">[] }>("GET", "/rooms")).rooms.some((r) => r.slug === slug),
+    /** Rooms whose countdown follows this Calendar event (any brand: callers check brandRef). */
+    roomsForEvent: async (calendarEventRef: string) =>
+      (await call<{ rooms: RemoteRoom[] }>("GET", `/rooms?calendarEventRef=${encodeURIComponent(calendarEventRef)}`)).rooms.filter((r) => r.calendarEventRef === calendarEventRef),
+    /** Every room (all brands), for the nightly Calendar resync. */
+    allRooms: async () => (await call<{ rooms: RemoteRoom[] }>("GET", "/rooms")).rooms,
+    /** The next evergreen sessions, ISO times. */
+    sessions: async (roomId: string, count = 5) => (await call<{ sessions: string[] }>("GET", `/rooms/${seg(roomId)}/sessions?count=${Math.max(1, Math.min(10, Math.trunc(count)))}`)).sessions,
     getRoom: async (id: string) => (await call<{ room: RemoteRoom }>("GET", `/rooms/${seg(id)}`)).room,
     createRoom: async (body: Record<string, unknown>) => (await call<{ room: RemoteRoom }>("POST", "/rooms", body)).room,
     updateRoom: async (id: string, body: Record<string, unknown>) => (await call<{ room: RemoteRoom }>("PATCH", `/rooms/${seg(id)}`, body)).room,
@@ -278,9 +321,9 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
       return { ctas: data.ctas ?? [], folders: data.folders ?? [] };
     },
     /** Fire or hide several CTAs in one update: the listed ones, or every CTA in a folder. */
-    showCtas: async (roomId: string, body: { show: boolean; ctaIds: string[] } | { show: boolean; folderId: string }) => {
+    showCtas: async (roomId: string, body: { show: boolean; ctaIds: string[] } | { show: boolean; folderId: string } | { show: false; all: true }) => {
       if ("ctaIds" in body) body.ctaIds.forEach(seg);
-      else seg(body.folderId);
+      else if ("folderId" in body) seg(body.folderId);
       return (await call<{ ctas: RemoteCta[] }>("POST", `/rooms/${seg(roomId)}/ctas/show`, body)).ctas;
     },
     createCtaFolder: async (roomId: string, body: { name: string; sortOrder?: number }) =>

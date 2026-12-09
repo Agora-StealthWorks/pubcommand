@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Flash } from "@/components/ui";
 import { deleteEventAction } from "@/features/calendar/actions";
 import { projectTitle } from "@/features/promo-projects/data";
+import { roomsFollowingEvent } from "@/features/rooms/calendar-sync";
 import { trashSeriesAction } from "@/features/calendar/settings-actions";
 import { calendarPage } from "@/features/calendar/context";
 import { listChannels, loadEvent } from "@/features/calendar/data";
@@ -26,7 +27,7 @@ export default async function EventPage({
   const [loaded, channels] = await Promise.all([loadEvent(ctx.resolved.id, ctx.brand.id, eventId), listChannels(ctx.resolved.id, ctx.brand.id)]);
   if (!loaded) notFound();
   const { event: e, dates, series, followingCount } = loaded;
-  const promo = await projectTitle(ctx.resolved.id, ctx.brand.id, e.promoProjectId);
+  const [promo, rooms] = await Promise.all([projectTitle(ctx.resolved.id, ctx.brand.id, e.promoProjectId), roomsFollowingEvent(e.id, ctx.brand.id)]);
   const spans = stageSpans(dates);
   const channelColor = new Map(channels.map((c) => [c.name, c.color]));
   const metrics = [
@@ -98,6 +99,20 @@ export default async function EventPage({
             </dd>
           </div>
         </dl>
+        {rooms.length ? (
+          <p className="mt-3 text-sm">
+            <span className="font-medium">Webinar room:</span>{" "}
+            {rooms.map((room, i) => (
+              <span key={room.id}>
+                {i ? ", " : ""}
+                <Link href={`/rooms/${room.id}`} className="font-medium text-accent">
+                  {room.title || "Untitled room"}
+                </Link>
+              </span>
+            ))}{" "}
+            <span className="text-muted">· Countdown follows this event{e.startTime ? "" : " (add a start time to set it)"}</span>
+          </p>
+        ) : null}
         {spans.length ? (
           <ul className="mt-3 space-y-1 text-sm">
             {spans.map((span) => (

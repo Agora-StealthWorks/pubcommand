@@ -12,10 +12,10 @@ export default async function RoomsLayout({ children, params }: { children: Reac
   return (
     <div className="min-w-0">
       <div className="mb-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Rooms</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Live Rooms</h1>
         <p className="text-sm text-muted">{access.ctx.brand.name}&apos;s webinar rooms: live shows, sign-up gates, calls-to-action and private questions.</p>
       </div>
-      <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Rooms sections">
+      <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Live Rooms sections">
         {[
           ["/rooms", "Rooms"],
           ["/rooms/streams", "Streams"],
