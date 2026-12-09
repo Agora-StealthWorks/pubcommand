@@ -31,6 +31,7 @@ Pick a theme in its **Settings → Look** and set your colours: **Header color**
 
 - **Use the brand look** (ticked on new Mini-Blogs) takes the **Header color**, **Link color** and logo from your brand. If you change the header or link color yourself, it unticks on its own and a yellow note says so, so your colors stay when you click **Save Mini-Blog**. The link color is also the color of text ads and ad links. Tick it again to go back to the brand's colors.
 - **Border color** is the outline of the content box, the **Action to take** box, the archive list, the sign-up box and space ads. Leave it alone to keep the theme's borders; it no longer has to match the link color.
+- Every color box takes a typed hex code as well as the color picker: type `#1D4ED8`, `1d4ed8` or the short `#14d`. A code that isn't a color turns the box red and shows a message; nothing changes until you fix it. The same goes for the colors in an ad's **Style**.
 
 ## Publish posts and go live
 

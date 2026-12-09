@@ -1,5 +1,6 @@
 "use client";
 
+import { HexColorField } from "@/components/hex-color-input";
 import { useMemo, useState } from "react";
 
 /**
@@ -117,10 +118,10 @@ export function LinksTab({ links, trackedParams, defaults, accent, keyLinks }: {
             <span className="font-semibold">Button text</span>
             <input className="pc-control mt-1 w-full" value={buttonText} onChange={(event) => setButtonText(event.target.value)} maxLength={80} />
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-sm">
             <span className="font-semibold">Button colour</span>
-            <input type="color" value={color} onChange={(event) => setColor(event.target.value)} className="h-9 w-12 cursor-pointer rounded border border-line" aria-label="Button colour" />
-          </label>
+            <HexColorField size="sm" label="Button colour" value={color} onChange={setColor} />
+          </div>
         </div>
         <p className="mt-3 text-xs text-muted">
           {keyLinks

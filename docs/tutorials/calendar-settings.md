@@ -27,7 +27,7 @@ summary: Choose the stages your promo projects move through, who gets each copy 
 
 ## Change the promo project stages
 
-1. In **Promo project stages**, change a stage's name, color or **Order**.
+1. In **Promo project stages**, change a stage's name, color or **Order**. Pick a color or type its hex code (like `#7F77DD`).
 2. Tick **Launches the promo** for the one stage where the promo goes out, and **Closed** for stages that are finished (they drop off the board when "Upcoming only" is on).
 3. To add a stage, type its name in the empty **+ Add a stage** row.
 4. To remove a stage, tick **Remove**. If promo projects are in it, a list appears: pick where they should go.

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
+import { HexColorField } from "@/components/hex-color-input";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type PointerEvent as ReactPointerEvent } from "react";
 import { renderChart } from "../../../../../modules/charts/render";
 import {
@@ -1161,17 +1162,16 @@ function CompareEditor({
             const got = loaded.find((item) => item.symbol.toUpperCase() === line.symbol.toUpperCase() || item.label === line.label);
             return (
               <li key={line.symbol} className="flex min-w-0 flex-wrap items-center gap-2">
-                <input
-                  type="color"
-                  aria-label={`${line.symbol} color`}
+                <HexColorField
+                  size="sm"
+                  label={`${line.symbol} color`}
                   value={toHex(line.color)}
-                  onChange={(event) =>
+                  onChange={(hex) =>
                     onChange(
-                      lines.map((item, i) => (i === index ? { ...item, color: event.target.value } : item)),
+                      lines.map((item, i) => (i === index ? { ...item, color: hex } : item)),
                       false,
                     )
                   }
-                  className="h-9 w-11 rounded border border-line bg-white p-0.5"
                 />
                 <span className="w-20 truncate font-mono text-xs font-semibold">{line.symbol}</span>
                 <Input

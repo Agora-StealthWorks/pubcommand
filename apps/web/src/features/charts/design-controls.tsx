@@ -7,7 +7,8 @@
  * ChartSpec the renderer draws.
  */
 import { Input, Label, Textarea } from "@pubcommand/ui";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { normalizeHex } from "../../../../../modules/pubsetup/fields";
 import { FONT_FAMILIES, familyWeights, type FontFamily } from "../../../../../modules/charts/font-catalog";
 import { barIndex } from "../../../../../modules/charts/render";
 import {
@@ -41,31 +42,55 @@ export function toHex(value: string): string {
 /** A color swatch plus a text box for hex or rgba() (for transparency). Only safe colors are accepted. */
 export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const errorId = useId();
   return (
-    <div className="flex min-h-11 min-w-0 items-center gap-2">
-      <input
-        type="color"
-        aria-label={label}
-        value={toHex(value)}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-9 w-11 shrink-0 rounded border border-line bg-white p-0.5"
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{label}</span>
+    <div className="min-w-0">
+      <div className="flex min-h-11 min-w-0 items-center gap-2">
         <input
-          aria-label={`${label} (hex or rgba)`}
-          className="w-full min-w-0 rounded border border-line bg-white px-1.5 py-0.5 font-mono text-xs"
-          value={draft ?? value}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            if (draft != null) {
-              const clean = safeColor(draft, "");
-              if (clean) onChange(clean);
-            }
+          type="color"
+          aria-label={label}
+          value={toHex(value)}
+          onChange={(event) => {
             setDraft(null);
+            setBad(false);
+            onChange(event.target.value);
           }}
+          className="h-9 w-11 shrink-0 rounded border border-line bg-white p-0.5"
         />
-      </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold">{label}</span>
+          <input
+            aria-label={`${label} (hex or rgba)`}
+            aria-invalid={bad}
+            aria-describedby={bad ? errorId : undefined}
+            className={`w-full min-w-0 rounded border bg-white px-1.5 py-0.5 font-mono text-xs ${bad ? "border-[#b42318]" : "border-line"}`}
+            value={draft ?? value}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setBad(false);
+            }}
+            onBlur={() => {
+              if (draft != null && draft.trim() !== "") {
+                // A hex code may be typed with or without # and in 3 or 6 digits; it is saved as #rrggbb.
+                const clean = normalizeHex(draft) ?? safeColor(draft, "");
+                if (!clean) {
+                  setBad(true);
+                  return;
+                }
+                onChange(clean);
+              }
+              setBad(false);
+              setDraft(null);
+            }}
+          />
+        </span>
+      </div>
+      {bad ? (
+        <p id={errorId} role="alert" className="mt-1 text-xs font-medium text-[#b42318]">
+          Not a color. Type a hex code (3 or 6 digits, like #1D4ED8) or rgba(…).
+        </p>
+      ) : null}
     </div>
   );
 }
