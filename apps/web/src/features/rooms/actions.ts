@@ -34,6 +34,7 @@ import {
   themeApiBody,
   themeUsage,
   roomSlugProblem,
+  roomUpdateValues,
   roomsAt,
   type RoomMode,
   EVENT_CHAT_ACTIONS,
@@ -255,12 +256,14 @@ export async function updateRoomAction(formData: FormData) {
     const streams = await ctx.api.listStreams(ctx.brand.id);
     const parsed = parseRoomForm(formData, {
       streamIds: streams.map((s) => s.id),
+      currentSlug: before.slug,
     });
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    const values = roomUpdateValues(parsed.values, before.slug);
     // General → Theme: only one of this brand's own themes.
     const themeId = text(formData, "themeId", 64);
     const themeChange = themeId && themeId !== before.themeId ? (await ownedTheme(ctx.api, themeId, ctx.brand.id)).id : null;
-    const room = await ctx.api.updateRoom(roomId, { ...parsed.values, ...(themeChange ? { themeId: themeChange } : {}) });
+    const room = await ctx.api.updateRoom(roomId, { ...values, ...(themeChange ? { themeId: themeChange } : {}) });
     return { room, themeChange, fromTheme: before.themeId };
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));

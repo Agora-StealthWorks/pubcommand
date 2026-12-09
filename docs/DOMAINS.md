@@ -10,6 +10,25 @@ The middleware looks the request host up (`apps/web/src/features/domains/resolve
 - A path that already starts with a public prefix (`/b/…`, `/f/…`, `/embed/…`…) is served as that public page, which is how logos, form submits and embeds work on the domain.
 - App, admin, auth and API paths are refused.
 
+
+## Live Rooms
+
+A domain can show a brand's webinar rooms: in the page picker choose **Live Rooms → `<brand>`'s rooms**
+(one choice per brand of the organization, posted as `rooms:<brandId>`; the row stores target `/live` and the
+`brand_id`). For example `live.validea.com` shows Validea's rooms at `live.validea.com/<room>`.
+
+- **Serving.** The middleware forwards every path of such a domain to Webinar Rooms under `/live`, and `/live` and
+  `/live/*` on **any** custom domain (so `validea.com/live/<room>` works when validea.com is the brand's address). The
+  request carries the custom host as `x-rooms-host`, signed like organization hosts (`docs/ARCHITECTURE.md` "Live Rooms
+  on organization hosts"). Webinar Rooms serves a host only for the brands that store it and sends other viewers to the
+  brand's own address. A www companion still redirects to the apex.
+- **The brand's address.** When the domain becomes **Active**, PubCommand stores it as the brand's room address in Webinar
+  Rooms; when it is removed, re-pointed or no longer Active, the brand goes back to `<org slug>.pubcommand.com`
+  (`apps/web/src/features/rooms/domain-hosts.ts`; audited `rooms.brand_host.domain_active` / `domain_stopped`). A brand kept
+  on `ROOMS_PUBLIC_URL`'s host (Free Market Society's `watch.freemarketsociety.org`, not a Settings → Domains domain) is never
+  moved by this.
+- Live Rooms → Room address links here with the brand preselected (`/settings/domains?target=rooms:<brandId>#connect`).
+
 ## Links always use the domain
 
 Every link PubCommand shows for a public page uses the page's custom domain when one is set up and **Active** (DNS verified), and the organization's PubCommand address only when there is none. That covers, in the admin and anywhere links are copied:

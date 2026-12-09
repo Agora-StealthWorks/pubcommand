@@ -288,35 +288,31 @@ Moderators, hosts, admins and guest experts sign in to rooms with their PubComma
 
 ## Your room address (and your own domain)
 
-Every room link of your brand uses one address. By default it is your organization's PubCommand address: `https://<your organization>.pubcommand.com/live/<room>`, for example `validea.pubcommand.com/live/free-room`. You can use your own domain instead. Admins set it under **Live Rooms → Room address**.
+Every room link of your brand uses one address. By default it is your organization's PubCommand address: `https://<your organization>.pubcommand.com/live/<room>`, for example `validea.pubcommand.com/live/free-room`. You can use your own domain instead. **Live Rooms → Room address** shows where your rooms open.
 
-**Your rooms** at the top of the page shows where your rooms open now.
-
-A new brand gets the PubCommand address by itself when you make its first room. Nothing else moves on its own.
-
-### Your rooms are already open somewhere
-
-If the page says **Your rooms are on watch.freemarketsociety.org** (or another address), your rooms are open there today. Pick one:
-
-- **Keep rooms on watch.freemarketsociety.org**: if that is your brand's own domain. It already works, so no DNS change is needed.
-- **Move rooms to yourorg.pubcommand.com/live**: every room link moves to your PubCommand address. Links you already sent keep working: they forward to the new address.
+You don't need to do anything to get the PubCommand address: PubCommand sets it for every brand by itself. Free Market Society's rooms stay on `watch.freemarketsociety.org`.
 
 ### Use your own domain
 
-1. Open **Live Rooms → Room address**.
-2. Under **Use your own domain**, type a subdomain of your website, like `live.yourbrand.com`, and press **Connect domain**. Your rooms stay where they are until the domain works.
-3. At the company that runs your domain's DNS, add a CNAME record: `live.yourbrand.com` → the target the page shows (for example `abc123.up.railway.app`). Turn any proxy or CDN off for it (DNS only).
-4. If the page says a platform admin must add the domain in Railway, ask one. They add it to the Webinar Rooms service and type the target Railway shows into **CNAME target from Railway**, then press **Save target**.
-5. Press **Check again**. DNS and the certificate can take up to an hour. When the domain works, your rooms move there by themselves, and every link PubCommand shows uses it (`live.yourbrand.com/live/<room>`).
-6. To stop a domain that is still being set up, press **Cancel this domain**. Your rooms stay where they are.
+1. Open **Live Rooms → Room address** and press **Use your own domain**. It opens **Settings → Domains** with your brand's rooms already picked as the page. (Or go to **Settings → Domains** and, under **Page to show**, pick your brand under **Live Rooms**.)
+2. Type a domain like `live.yourbrand.com` and press **Connect domain**.
+3. Add the DNS records the page shows at the company that runs your domain's DNS (bought in PubCommand, they are added for you).
+4. When the domain shows **Active**, your rooms move there by themselves, and every link PubCommand shows uses it (`live.yourbrand.com/live/<room>`). Until then your rooms keep working on the current address.
 
-### Go back to the PubCommand address
+### Stop using your own domain
 
-Tick the box and press **Go back to the PubCommand address**. Your rooms move to `yourorg.pubcommand.com/live` and your own domain is removed.
+In **Settings → Domains**, remove the domain or pick another page for it. Your rooms go back to `yourorg.pubcommand.com/live` by themselves.
+
+### If the page says "No address saved yet"
+
+This only shows if PubCommand could not set your address by itself. Pick one:
+
+- **Keep rooms on watch.freemarketsociety.org**: if that is your brand's own domain. It already works.
+- **Use yourorg.pubcommand.com/live**: every room link moves to your PubCommand address. Links you already sent keep working: they forward to the new address.
 
 **Tips**
 
-- Every brand of your organization can use the PubCommand address. Brands of one organization can also share your own domain: once it works for one brand, type the same domain under **Use your own domain** for the other brand and press **Connect domain**.
+- Every brand of your organization can use the PubCommand address.
 - If your organization's web address (its slug) changes, rooms on the PubCommand address move to the new address by themselves.
 
 ## See the stats
@@ -356,11 +352,11 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 
 ## Common questions
 
-**My new domain says "not ready yet".** The CNAME record is missing or not seen yet, or the certificate is still being issued. Check the record, wait a few minutes and press **Check again**. Your rooms keep working on the current address meanwhile.
+**My new domain isn't Active yet.** The DNS records are missing or not seen yet, or the certificate is still being issued. Check the records in **Settings → Domains**, wait a few minutes and press **Check now**. Your rooms keep working on the current address meanwhile.
 
 **Do my old room links still work?** Yes. Links that end in `/r/<room>` or point at your old address forward to the room's new address. Top bar links you typed as `/r/<room>` should be changed to `/live/<room>`.
 
-**It says "That address is taken by a page of its own".** That link name is kept for one of Live Rooms' own pages (like `staff` or `live`). Pick another one.
+**It says "That address is taken by a page of its own".** That link name is kept for one of Live Rooms' own pages (like `staff` or `live`). Pick another one. A room that already has such a name keeps it, and you can still save its settings.
 
 **It says "Live Rooms is not connected yet".** A platform admin needs to connect PubCommand to Webinar Rooms. Nothing you do is lost.
 

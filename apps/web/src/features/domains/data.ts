@@ -8,6 +8,8 @@ export { normalizeHostname } from "../../../../../modules/settings/domains/hostn
 export type DomainRow = {
   id: string;
   hostname: string;
+  /** The brand whose Live Rooms a `/live` domain shows. */
+  brandId: string | null;
   targetPath: string;
   targetLabel: string | null;
   status: DomainStatus;
@@ -26,6 +28,7 @@ export async function loadDomains(organizationId: string): Promise<{ rows: Domai
   const mapped: DomainRow[] = all.map((row) => ({
     id: row.id,
     hostname: row.hostname,
+    brandId: row.brandId,
     targetPath: row.targetPath,
     targetLabel: row.targetLabel,
     status: row.status as DomainStatus,

@@ -55,6 +55,7 @@ describe("rooms client", () => {
 
   it("turns API errors into messages people can act on", async () => {
     await expect(roomsClient("a", config, fakeFetch(409, { error: "already_exists" })).createRoom({})).rejects.toMatchObject({ status: 409, message: "That link name is already used by another room." });
+    await expect(roomsClient("a", config, fakeFetch(400, { error: "reserved_slug" })).updateRoom("r1", { slug: "live" })).rejects.toMatchObject({ status: 400, code: "reserved_slug", message: "That address is taken by a page of its own" });
     await expect(roomsClient("a", config, fakeFetch(409, { error: "stream_in_use" })).deleteStream("s1")).rejects.toMatchObject({ code: "stream_in_use" });
     const down = vi.fn(async () => {
       throw new TypeError("fetch failed");

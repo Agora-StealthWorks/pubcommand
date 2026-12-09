@@ -12,7 +12,8 @@ import { domainsAccess, providersFromEnv, purchaseLedger } from "./access";
 import { cloudflareFromEnv } from "./cloudflare";
 import { cloudflareAccountPays, purchaseDomain } from "./purchase";
 import { changeTarget, checkDomain, connectDomain, removeDomain } from "./service";
-import { labelForPath, listDomainTargets } from "./targets";
+import { labelForPath, listDomainTargets, roomsTargetBrand } from "./targets";
+import { ROOMS_TARGET_PATH } from "../../../../../modules/settings/domains/routing";
 
 const HOME = "/settings/domains";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +46,22 @@ async function audit(ctx: Ctx, action: string, targetId: string | null, metadata
   }
 }
 
+/**
+ * The page chosen in the picker: a path, or a brand's Live Rooms (`rooms:<brandId>`, path /live,
+ * the brand must be this organization's). `brandId` is undefined when the choice says nothing about a brand.
+ */
+async function chosenTarget(ctx: Ctx, formData: FormData): Promise<{ picked: string; targetPath: string; brandId?: string }> {
+  const picked = text(formData, "target");
+  const roomsBrand = roomsTargetBrand(picked);
+  if (roomsBrand) {
+    const brand = await tenantDb(ctx.resolved.id).brand.findFirst({ where: { id: roomsBrand }, select: { id: true } });
+    if (!brand) back(HOME, { error: "Pick one of this organization's brands for Live Rooms." });
+    return { picked, targetPath: ROOMS_TARGET_PATH, brandId: brand.id };
+  }
+  const targetPath = picked === "custom" || !picked ? text(formData, "customPath") : picked;
+  return { picked: targetPath, targetPath };
+}
+
 async function isPurchasedHere(organizationId: string, apex: string): Promise<boolean> {
   const bought = await tenantDb(organizationId).domainPurchase.count({ where: { domain: apex, result: "SUCCEEDED" } });
   return bought > 0;
@@ -53,9 +70,7 @@ async function isPurchasedHere(organizationId: string, apex: string): Promise<bo
 export async function connectDomainAction(formData: FormData) {
   const ctx = await domainsContext();
   const raw = text(formData, "hostname", 260);
-  const picked = text(formData, "target");
-  const custom = text(formData, "customPath");
-  const targetPath = picked === "custom" || !picked ? custom : picked;
+  const { picked, targetPath, brandId } = await chosenTarget(ctx, formData);
   const wwwRedirect = formData.get("www") === "redirect";
   const host = normalizeHostname(raw, rootDomain());
   if (!host.ok) back(HOME, { error: host.reason, hostname: raw });
@@ -63,18 +78,18 @@ export async function connectDomainAction(formData: FormData) {
   const provider = (await isPurchasedHere(ctx.resolved.id, host.apex)) ? "CLOUDFLARE_PURCHASED" : "EXTERNAL";
   const result = await connectDomain(providersFromEnv(), {
     organizationId: ctx.resolved.id,
-    brandId: ctx.brand?.id ?? null,
+    brandId: brandId ?? ctx.brand?.id ?? null,
     actorId: ctx.auth.user.id,
     hostname: host.hostname,
     targetPath,
-    targetLabel: labelForPath(groups, targetPath),
+    targetLabel: labelForPath(groups, picked),
     wwwRedirect,
     provider,
     rootDomain: rootDomain(),
   });
   if (!result.ok) back(HOME, { error: result.error, hostname: host.hostname });
   for (const [index, id] of result.ids.entries()) {
-    await audit(ctx, "domains.connected", id, { hostname: result.hostnames[index] ?? null, targetPath, provider, redirectsToApex: index > 0 });
+    await audit(ctx, "domains.connected", id, { hostname: result.hostnames[index] ?? null, targetPath, provider, redirectsToApex: index > 0, brandId: brandId ?? null });
   }
   const notice = `${result.hostnames.join(" and ")} connected. Add the DNS records below if they are not in place yet.`;
   back(HOME, result.warning ? { notice, error: result.warning } : { notice });
@@ -84,7 +99,7 @@ export async function checkDomainAction(formData: FormData) {
   const ctx = await domainsContext();
   const id = text(formData, "id");
   if (!UUID.test(id)) back(HOME, { error: "Unknown domain." });
-  const result = await checkDomain(providersFromEnv(), ctx.resolved.id, id);
+  const result = await checkDomain(providersFromEnv(), ctx.resolved.id, id, ctx.auth.user.id);
   if (!result.ok) back(HOME, { error: result.error });
   if (result.changed) await audit(ctx, "domains.status.changed", id, { from: result.from, to: result.status });
   back(HOME, { notice: `Checked: ${STATUS_LABELS[result.status]}.` });
@@ -98,7 +113,7 @@ export async function removeDomainAction(formData: FormData) {
   const row = await tenantDb(ctx.resolved.id).customDomain.findFirst({ where: { id }, select: { hostname: true } });
   if (!row) back(HOME, { error: "That domain is not connected." });
   if (confirm !== row.hostname) back(HOME, { error: `Type ${row.hostname} to confirm removing it.` });
-  const result = await removeDomain(providersFromEnv(), ctx.resolved.id, id);
+  const result = await removeDomain(providersFromEnv(), ctx.resolved.id, id, ctx.auth.user.id);
   if (!result.ok) back(HOME, { error: result.error });
   await audit(ctx, "domains.removed", id, { hostnames: result.hostnames.join(", ") });
   back(HOME, { notice: `${result.hostnames.join(" and ")} removed. The domain stays registered; only the connection was removed.` });
@@ -108,12 +123,11 @@ export async function changeTargetAction(formData: FormData) {
   const ctx = await domainsContext();
   const id = text(formData, "id");
   if (!UUID.test(id)) back(HOME, { error: "Unknown domain." });
-  const picked = text(formData, "target");
-  const targetPath = picked === "custom" || !picked ? text(formData, "customPath") : picked;
+  const { picked, targetPath, brandId } = await chosenTarget(ctx, formData);
   const groups = await listDomainTargets(ctx.resolved.id);
-  const result = await changeTarget(ctx.resolved.id, id, targetPath, labelForPath(groups, targetPath));
+  const result = await changeTarget(ctx.resolved.id, id, targetPath, labelForPath(groups, picked), { brandId, actorId: ctx.auth.user.id });
   if (!result.ok) back(HOME, { error: result.error });
-  await audit(ctx, "domains.target.changed", id, { hostname: result.hostname, from: result.from, to: result.to });
+  await audit(ctx, "domains.target.changed", id, { hostname: result.hostname, from: result.from, to: result.to, brandId: brandId ?? null });
   back(HOME, { notice: `${result.hostname} now shows ${result.to}.` });
 }
 
@@ -153,10 +167,11 @@ export async function buyDomainAction(formData: FormData) {
 export async function recheckAllAction() {
   const ctx = await domainsContext();
   const organizationId = ctx.resolved.id;
+  const actorId = ctx.auth.user.id;
   const providers = providersFromEnv();
   after(async () => {
     const rows = await tenantDb(organizationId).customDomain.findMany({ select: { id: true } });
-    for (const row of rows) await checkDomain(providers, organizationId, row.id).catch(() => undefined);
+    for (const row of rows) await checkDomain(providers, organizationId, row.id, actorId).catch(() => undefined);
   });
   back(HOME, { notice: "Checking every domain in the background." });
 }

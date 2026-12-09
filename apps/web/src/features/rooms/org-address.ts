@@ -1,19 +1,18 @@
 import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { brandHostMap, brandHostOf, forgetBrandHosts, orgRoomsHost } from "./brand-host";
 import { RoomsApiError, roomsClient, roomsConfig, type RoomsClient } from "./client";
-import { roomDomainFor } from "./room-address";
 
 /**
  * The organization's PubCommand room address (`https://<org slug>.<root>/live/<room>`), stored as a
  * brand's host in Webinar Rooms. Server only.
  *
- * FMS safety: Free Market Society's rooms are live on ROOMS_PUBLIC_URL's host
- * (watch.freemarketsociety.org) with no stored host. So the organization address is never set for
- * brands in bulk. It is written only:
- * 1. when someone presses "Move rooms to …" / "Go back to the PubCommand address" (Room address),
- * 2. automatically for a brand's first room (`autoOrgRoomAddress`): a brand with no rooms has
- *    nothing open on ROOMS_PUBLIC_URL, so nothing live can move,
- * 3. when the organization's slug changes, for brands that already use the old organization address.
+ * It is written:
+ * 1. at boot for every brand without an address (boot-defaults.ts; Free Market Society keeps
+ *    ROOMS_PUBLIC_URL's host, saved first),
+ * 2. when someone presses "Use …" / "Go back to the PubCommand address" (Room address),
+ * 3. automatically for a brand's first room (`autoOrgRoomAddress`), for brands made after boot,
+ * 4. when the organization's slug changes, for brands that already use the old organization address,
+ * 5. when a brand's Live Rooms custom domain stops (domain-hosts.ts).
  */
 
 export type OrgAddressResult = { ok: true; host: string; changed: boolean } | { ok: false; error: string };
@@ -37,7 +36,7 @@ export async function setOrgRoomAddress(api: RoomsClient, brandId: string, orgSl
 
 /**
  * A brand's first room was just created: give the brand the organization address if it has no
- * address yet and no domain being connected. `hadRooms` is read before the room was created.
+ * address yet (a brand made after the boot step ran). `hadRooms` is read before the room was created.
  * Best effort: never fails the room creation. Returns the host when it was set.
  */
 export async function autoOrgRoomAddress(input: {
@@ -53,7 +52,6 @@ export async function autoOrgRoomAddress(input: {
   try {
     const map = await brandHostMap(input.api);
     if (!map.supported || brandHostOf(map, input.brandId)) return null;
-    if (await roomDomainFor(input.organizationId, input.brandId)) return null;
     const result = await setOrgRoomAddress(input.api, input.brandId, input.orgSlug, input.rootDomain);
     if (!result.ok || !result.changed) return null;
     await appendOrgAudit(input.organizationId, {

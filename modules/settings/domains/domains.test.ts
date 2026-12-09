@@ -54,6 +54,8 @@ describe("normalizeHostname", () => {
 describe("normalizeTargetPath", () => {
   it("accepts public page paths", () => {
     expect(normalizeTargetPath("/f/my-form")).toEqual({ ok: true, path: "/f/my-form" });
+    expect(normalizeTargetPath("/live/")).toEqual({ ok: true, path: "/live" });
+    expect(normalizeTargetPath("/live/a-room").ok).toBe(false);
     expect(normalizeTargetPath("l/my-launch/")).toEqual({ ok: true, path: "/l/my-launch" });
     expect(normalizeTargetPath("/T/my-site")).toEqual({ ok: true, path: "/t/my-site" });
     expect(normalizeTargetPath("https://acme.pubcommand.com/embed/x")).toEqual({ ok: true, path: "/embed/x" });
@@ -195,5 +197,14 @@ describe("records", () => {
 describe("settings manifest", () => {
   it("declares domains.manage", () => {
     expect(manifest.permissions.map((permission) => permission.key)).toContain("domains.manage");
+  });
+});
+
+describe("Live Rooms on custom domains", () => {
+  it("sends a Live Rooms domain's paths under /live, and /live on any domain", () => {
+    expect(decideCustomHost({ pathname: "/", orgSlug: "v", targetPath: "/live" })).toEqual({ kind: "rooms", roomsPath: "/live" });
+    expect(decideCustomHost({ pathname: "/my-room", orgSlug: "v", targetPath: "/live" })).toEqual({ kind: "rooms", roomsPath: "/live/my-room" });
+    expect(decideCustomHost({ pathname: "/live/my-room", orgSlug: "v", targetPath: "/w/site" })).toEqual({ kind: "rooms", roomsPath: "/live/my-room" });
+    expect(decideCustomHost({ pathname: "/api/x", orgSlug: "v", targetPath: "/live" })).toEqual({ kind: "not_found" });
   });
 });

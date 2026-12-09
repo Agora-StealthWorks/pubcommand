@@ -72,7 +72,7 @@ export function RecordsTable({ records, managed }: { records: DnsRecord[]; manag
 
 /** Target chooser: every provider's pages, plus a raw path. */
 export function TargetPicker({ id, groups, current }: { id: string; groups: TargetGroup[]; current?: string }) {
-  const known = groups.some((group) => group.targets.some((target) => target.path === current));
+  const known = groups.some((group) => group.targets.some((target) => (target.value ?? target.path) === current));
   return (
     <div className="space-y-3">
       <div>
@@ -82,7 +82,7 @@ export function TargetPicker({ id, groups, current }: { id: string; groups: Targ
           {groups.map((group) => (
             <optgroup key={group.id} label={group.targets.length ? group.label : `${group.label} (none published)`}>
               {group.targets.map((target) => (
-                <option key={target.id} value={target.path}>
+                <option key={target.id} value={target.value ?? target.path}>
                   {target.label} — {target.path}
                 </option>
               ))}
@@ -94,7 +94,7 @@ export function TargetPicker({ id, groups, current }: { id: string; groups: Targ
       <div>
         <Label htmlFor={`custom-${id}`}>Or a path on your public site</Label>
         <Input id={`custom-${id}`} name="customPath" defaultValue={known ? "" : (current ?? "")} placeholder="/l/my-launch or /b/my-blog" maxLength={300} />
-        <p className="mt-1 text-xs text-muted">Public pages only: /f/… forms, /embed/… embedded forms, /l/… launch funnels, /b/… Mini-Blogs.</p>
+        <p className="mt-1 text-xs text-muted">Public pages only: /f/… forms, /embed/… embedded forms, /l/… launch funnels, /b/… Mini-Blogs. For webinar rooms, pick a brand under Live Rooms.</p>
       </div>
     </div>
   );

@@ -326,6 +326,7 @@ export function errorMessage(status: number, body: unknown): { code: string; mes
   if (code === "invalid_bucket") return { code, message: "That timeline step is not one Webinar Rooms knows." };
   if (code === "invalid_host") return { code, message: "That is not a domain name. Type it like live.yourbrand.com." };
   if (code === "default_host") return { code, message: "That is the PubCommand address every brand already uses. Type your own domain." };
+  if (code === "reserved_slug") return { code, message: "That address is taken by a page of its own" };
   if (code === "host_taken") return { code, message: "Another brand's rooms already use that domain." };
   if (code === "linked_record_missing") return { code, message: "A linked record (theme or stream) is missing in Webinar Rooms." };
   if (status >= 500) return { code, message: "Webinar Rooms had a problem. Try again in a minute." };

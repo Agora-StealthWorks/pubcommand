@@ -18,11 +18,10 @@ model RoomsBotKey {
   @@map("rooms_bot_keys")
 }
 
-/// Live Rooms → Room address: a brand's own room domain while it is being set up (one per brand).
-/// This row is the domain's registration on the Webinar Rooms Railway service (railway_domain_id,
-/// the DNS records to add, the last check). Which address a brand's rooms are served on is owned by
-/// Webinar Rooms (its brand hosts, keyed by the brand id): PubCommand writes it there only once
-/// the domain answers as Webinar Rooms over HTTPS (verified_at), and reads it from there.
+/// NO LONGER USED (2026-12-09). It held a brand's own room domain registered on the Webinar Rooms
+/// Railway service. Custom room domains now go through Settings → Domains (custom_domains, target
+/// /live). Kept, not dropped, so no production row is lost: drop it in a later migration once
+/// production has none (follow-up in docs/agent-log/2026-12-09-rooms-live-path.md).
 model RoomsBrandDomain {
   id              String             @id @default(uuid()) @db.Uuid
   organizationId  String             @map("organization_id") @db.Uuid
