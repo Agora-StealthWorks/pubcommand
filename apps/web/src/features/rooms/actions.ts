@@ -47,6 +47,7 @@ import {
   topBarModeOf,
   type EventChatAction,
 } from "../../../../../modules/rooms/rooms";
+import { removeBotKey, saveBotKey } from "./bot-key";
 import { RoomsApiError } from "./client";
 import { roomsAction, withMessage } from "./guard";
 import {
@@ -1612,7 +1613,7 @@ export async function eventChatAction(formData: FormData) {
 // Bots -----------------------------------------------------------------------------------------
 
 /** What the Bots page shows after "Add bot": the key once (never in a link, log or audit row). */
-export type BotState = { ok: true; name: string; key: string } | { ok: false; error: string } | null;
+export type BotState = { ok: true; name: string; key: string; /** "Use with AI agents" was ticked: whether the key was stored. */ agents?: "saved" | "failed" } | { ok: false; error: string } | null;
 
 export async function createBotAction(_previous: BotState, formData: FormData): Promise<BotState> {
   const ctx = await roomsAction("rooms.manage", "/rooms/bots");
@@ -1635,6 +1636,15 @@ export async function createBotAction(_previous: BotState, formData: FormData): 
   }
   const { bot, key } = result.value;
   await audit(ctx, "rooms.bot.created", "room_bot", bot.id, { picture: Boolean(bot.avatarUrl) });
+  // "Use with AI agents": store the new key (encrypted) as the brand's agent bot key (bot-key.ts).
+  if (formData.get("forAgents") === "on") {
+    const agents = await saveBotKey({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, botId: bot.id, key, actorId: ctx.actorId }).then(
+      () => "saved" as const,
+      () => "failed" as const,
+    );
+    if (agents === "saved") await audit(ctx, "rooms.bot.agent_key_saved", "room_bot", bot.id, {});
+    return { ok: true, name: bot.name, key, agents };
+  }
   return { ok: true, name: bot.name, key };
 }
 
@@ -1650,6 +1660,8 @@ export async function deleteBotAction(formData: FormData) {
     return bot;
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
+  // Its key no longer works, so a stored agent key for it goes too.
+  await removeBotKey(ctx.resolved.id, ctx.brand.id, botId);
   await audit(ctx, "rooms.bot.deleted", "room_bot", botId, {});
   redirect(withMessage(back, "notice", `Bot "${result.value.name}" deleted. Its key no longer works.`));
 }

@@ -26,6 +26,8 @@ export function BotCreator({ action }: { action: (previous: BotState, formData: 
             <input readOnly value={state.key} aria-label="Bot key" className="pc-control min-w-0 flex-1 font-mono text-xs text-ink" onFocus={(e) => e.currentTarget.select()} />
             <CopyButton value={state.key} />
           </div>
+          {state.agents === "saved" ? <p className="mt-2">Saved for AI agents too (see &quot;Use with AI agents&quot; below).</p> : null}
+          {state.agents === "failed" ? <p className="mt-2 text-[#912018]">The key could not be saved for AI agents. Paste it under &quot;Use with AI agents&quot; below.</p> : null}
         </div>
       ) : null}
       {state && !state.ok ? <p className="rounded-md border border-[#fecdca] bg-[#fef3f2] px-3 py-2 text-sm text-[#912018]">{state.error}</p> : null}
@@ -42,6 +44,10 @@ export function BotCreator({ action }: { action: (previous: BotState, formData: 
             <p className="text-xs text-muted">PNG, JPG, WebP, GIF or SVG, up to 5 MB.</p>
           </div>
         </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" name="forAgents" className="h-4 w-4" />
+          Use with AI agents (saves its key here, encrypted, so this brand&apos;s AI agents can read and post as it)
+        </label>
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : "Add bot"}
         </Button>

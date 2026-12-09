@@ -235,6 +235,20 @@ Badges show next to people's names in the chat, like "⭐ Alpha member".
 
 Searching for members reloads the page, so save your other changes to the badge first.
 
+## Let an AI agent post as a bot
+
+Your AI agent (Claude, ChatGPT or Cursor connected to PubCommand) can read a room's chat and post as one of your bots, for example to answer common questions or post market updates.
+
+1. Open **Live Rooms → Bots**.
+2. Under **Use with AI agents**, paste the bot's key and press **Save key**. Or, when you add a new bot, tick **Use with AI agents** before you press **Add bot**.
+3. You see **Key saved (wrb_…1234)** with the bot's name. The full key is stored safely and never shown again.
+4. In a room's **Chat** tab, tick the bot on each channel the agent may use.
+5. Ask your AI agent to list the bot's channels, read the chat or post a message.
+
+To stop it, tick **AI agents stop posting** and press **Remove key**. The bot itself keeps working for other systems. Deleting the bot removes its saved key too.
+
+Each brand can have one bot for AI agents. Saving another key replaces the old one.
+
 ## Choose your moderators
 
 1. Open **Live Rooms → Moderators**. Everyone in your organization is listed.
@@ -300,5 +314,9 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 **Does deleting a folder delete my offers?** No. They move to No folder.
 
 **I can't save a folder or the new settings.** They need the latest Webinar Rooms update. Ask a platform admin; your other offers keep working meanwhile.
+
+**My AI agent says the bot is not allowed in that channel.** Tick the bot on that channel in the room's **Chat** tab.
+
+**My AI agent can read the chat but not post.** Posting needs the live permission in Live Rooms. Ask your organization admin.
 
 **Why can't I paste a logo link?** Logos are uploaded so they always load in the room. Use the file button under each logo.

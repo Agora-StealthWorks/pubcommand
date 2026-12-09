@@ -2,7 +2,9 @@ import { Button } from "@pubcommand/ui";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { createBotAction, deleteBotAction } from "@/features/rooms/actions";
+import { BotAgentsSection } from "@/features/rooms/bot-agents";
 import { BotCreator } from "@/features/rooms/bot-form";
+import { botKeyStatus } from "@/features/rooms/bot-key";
 import type { RemoteBot } from "@/features/rooms/client";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, unlessOlder } from "@/features/rooms/server";
@@ -27,6 +29,7 @@ export default async function BotsPage({ params, searchParams }: { params: Promi
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
   if (!bots) return <ApiProblem message="Webinar Rooms needs its latest update before bots can be added here." />;
+  const agentKey = await botKeyStatus(ctx.resolved.id, ctx.brand.id);
   const image = (url: string) => (url.startsWith("/") ? `${api.config.publicUrl}${url}` : url);
   const endpoint = `${api.config.publicUrl}/api/bot/messages`;
   return (
@@ -73,6 +76,8 @@ export default async function BotsPage({ params, searchParams }: { params: Promi
         <h2 className="text-base font-semibold">Add a bot</h2>
         <BotCreator action={createBotAction} />
       </section>
+
+      <BotAgentsSection brandName={ctx.brand.name} status={agentKey} bots={bots} />
 
       <section className="max-w-3xl space-y-2 rounded-xl border border-line bg-white p-4 text-sm sm:p-5">
         <h2 className="text-base font-semibold">How a bot posts</h2>
