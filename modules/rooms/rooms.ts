@@ -469,6 +469,9 @@ export type RoomFormValues = {
   embedUrl: string | null;
   videoWidth: number;
   questionsEnabled: boolean;
+  /** The question box heading and line under it ("" = the default heading / no line). Only when the form has the fields. */
+  questionTitle?: string;
+  questionText?: string;
   offlineMessage: string;
 };
 
@@ -563,6 +566,9 @@ export function parseRoomForm(form: FormLike, allowed: { streamIds: readonly str
       embedUrl: embedUrl || null,
       videoWidth,
       questionsEnabled: form.get("questionsEnabled") === "on" || form.get("questionsEnabled") === "yes",
+      // Sent as "" when cleared (Webinar Rooms then shows "Ask A Question!" and no line), never null.
+      ...(typeof form.get("questionTitle") === "string" ? { questionTitle: str(form, "questionTitle", 80) } : {}),
+      ...(typeof form.get("questionText") === "string" ? { questionText: str(form, "questionText", 300) } : {}),
       offlineMessage: str(form, "offlineMessage", 500) || "The broadcast has not started yet.",
     },
   };

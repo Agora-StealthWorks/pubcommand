@@ -1,0 +1,12 @@
+---
+title: "Live Rooms: user badges, a chat log that looks like the room, and the question box wording"
+date: 2026-12-09
+summary: Give viewers badges in the chat, for owning a product, paying, or by hand. A room's Chat tab now shows the chat the way viewers see it, with the settings beside it. You can also word the question box and turn the moderator chat on or off.
+apps: [rooms]
+---
+
+- **User badges** (`/rooms/badges`, sub-nav **User badges**; view `rooms.read`, change `rooms.write`): CRUD through the Webinar Rooms admin API `GET badges?brandRef=`, `POST badges`, `PATCH badges/<id>`, `DELETE badges/<id>` (fields `name` ≤24, `color` #RRGGBB, `icon` emoji ≤8, `rule` PRODUCT | PAID | MANUAL, `publicationIds`, `memberIds`, `showInChat`, `sortOrder`). PRODUCT picks the brand's Publication Setup publications (the ids website member access holds); MANUAL picks the brand's website members (`web_members` of the brand's sites) with a name/email search. Live chip preview in the form. Delete calls `assertAgentMay("delete", "rooms")`. Audited `rooms.badge.created|updated|deleted` (target `room_badge`) with counts only, never member ids or emails. A 404 from an older Webinar Rooms shows "User badges need the latest Webinar Rooms".
+- **Chat log, chat first:** the room's **Chat** tab opens with the **Chat log** (`GET rooms/<id>/messages?channel=`), drawn like the room chat: avatars (picture or initials), names with role labels (`roleLabel`), badges (`badgeIds` resolved against the brand's badges), reply quotes, Held and Hidden marks, report counts, and the channel's pinned message on top. Channel chips switch channels; the STAFF channel shows as **Moderator chat**. The settings (channels, moderator chat, event chats, rules, evergreen script) sit in a side column with jump links. Live controls' chat list uses the same look.
+- **Moderator chat switch:** room → Chat → **Moderator chat above the room chat** (`modChat`, default on), **Save moderator chat**.
+- **Question box:** room → Settings → General → **Question box title** (`questionTitle` ≤80, empty = "Ask A Question!") and **Line under the title** (`questionText` ≤300, empty = no line), saved with **Save room**.
+- Code: `modules/rooms/badges.ts` (+ tests), `apps/web/src/features/rooms/badge-actions.ts`, `badge-members.ts`, `badge-form.tsx`, `badge-chip.tsx`, `chat-log.tsx`; client calls `listBadges`, `createBadge`, `updateBadge`, `deleteBadge`, `listChatLog`.

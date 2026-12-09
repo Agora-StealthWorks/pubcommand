@@ -13,6 +13,7 @@ export const manifest = defineModule({
     { label: "Rooms", href: "/rooms", permission: "rooms.read" },
     { label: "Streams", href: "/rooms/streams", permission: "rooms.read" },
     { label: "Chat rules", href: "/rooms/chat-rules", permission: "rooms.read" },
+    { label: "User badges", href: "/rooms/badges", permission: "rooms.read" },
     { label: "Bots", href: "/rooms/bots", permission: "rooms.manage" },
   ],
   routes: [
@@ -20,6 +21,7 @@ export const manifest = defineModule({
     { path: "/rooms/new", title: "New room" },
     { path: "/rooms/streams", title: "Streams" },
     { path: "/rooms/chat-rules", title: "Chat rules" },
+    { path: "/rooms/badges", title: "User badges" },
     { path: "/rooms/bots", title: "Bots" },
     { path: "/rooms/:id", title: "Room settings" },
     { path: "/rooms/:id/live", title: "Live controls" },

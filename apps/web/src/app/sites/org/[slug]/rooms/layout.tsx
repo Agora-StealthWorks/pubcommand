@@ -8,11 +8,12 @@ export default async function RoomsLayout({ children, params }: { children: Reac
   const access = await roomsPage(slug);
   if (access.kind === "missing") notFound();
   if (access.kind === "denied") return <Denied title={access.title} />;
-  const group = [{ href: "/rooms", match: ["/rooms/new"] }, { href: "/rooms/streams" }, { href: "/rooms/chat-rules" }, { href: "/rooms/bots" }];
+  const group = [{ href: "/rooms", match: ["/rooms/new"] }, { href: "/rooms/streams" }, { href: "/rooms/chat-rules" }, { href: "/rooms/badges" }, { href: "/rooms/bots" }];
   const tabs = [
     ["/rooms", "Rooms", true],
     ["/rooms/streams", "Streams", true],
     ["/rooms/chat-rules", "Chat rules", true],
+    ["/rooms/badges", "User badges", true],
     ["/rooms/bots", "Bots", access.can.manage],
   ] as const;
   return (

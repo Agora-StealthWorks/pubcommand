@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { deleteChannelAction, eventChatAction, saveChannelAction, saveEventChatsAction, saveRoomChatRulesAction, saveScriptAction } from "@/features/rooms/actions";
+import { saveModChatAction } from "@/features/rooms/badge-actions";
+import { ChatLog } from "@/features/rooms/chat-log";
 import { ChatRulesFields } from "@/features/rooms/chat-rules-form";
 import type { RemoteBot, RemoteEventChat, RemoteRoom } from "@/features/rooms/client";
 import { FormSwitches } from "@/features/rooms/form-switches";
@@ -11,6 +13,7 @@ import { apiErrorMessage, brandRoom, brandShared, brandThemes, roomsSiteDomain, 
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
 import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
 import { formatZoned, formatZonedDate } from "../../../../../../../../../../modules/miniblog/time";
+import { channelLabel, chatLogView, logChannels } from "../../../../../../../../../../modules/rooms/badges";
 import {
   EVENT_CHAT_ACTION_LABELS,
   EVENT_CHAT_AFTER,
@@ -26,7 +29,13 @@ import {
   roomModeNow,
 } from "../../../../../../../../../../modules/rooms/rooms";
 
-export default async function RoomChatPage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function RoomChatPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; roomId: string }>;
+  searchParams: Promise<{ error?: string; notice?: string; channel?: string }>;
+}) {
   const { slug, roomId } = await params;
   const query = await searchParams;
   const access = await roomsPage(slug);
@@ -39,29 +48,93 @@ export default async function RoomChatPage({ params, searchParams }: { params: P
     const room = await brandRoom(api, roomId, ctx.brand.id);
     const { mode, switchingTo } = roomModeNow(room);
     const eventMode = MODE_HAS_EVENT_CHATS[switchingTo ?? mode];
-    // Bots and event chats are null on Webinar Rooms builds from before them.
-    const [channels, script, bots, eventChats, rooms, themes, zone] = await Promise.all([
+    // Bots, event chats and badges are null on Webinar Rooms builds from before them.
+    const [channels, script, bots, allEventChats, rooms, themes, zone, recent, badges] = await Promise.all([
       api.listChannels(roomId),
       api.getScript(roomId),
       unlessOlder(api.listBots(ctx.brand.id)),
-      eventMode ? unlessOlder(api.listEventChats(roomId)) : Promise.resolve(null),
+      unlessOlder(api.listEventChats(roomId)),
       api.listRooms(ctx.brand.id),
       brandThemes(api, ctx.brand.id),
       roomsZone(ctx.resolved.id),
+      api.listChatLog(roomId),
+      unlessOlder(api.listBadges(ctx.brand.id)),
     ]);
-    data = { room, channels, script, bots, eventMode, eventChats, rooms, themes, zone };
+    // The log's channels: the room's channels, its event chats and the moderator chat.
+    const logs = logChannels(channels, allEventChats ?? [], recent);
+    const current = logs.find((c) => c.id === query.channel) ?? logs[0] ?? null;
+    // One channel's own latest 200 (the room-wide list may hold only a few of a quiet channel's).
+    const messages = current ? await api.listChatLog(roomId, current.id) : recent;
+    data = { room, channels, script, bots, eventMode, eventChats: eventMode ? allEventChats : null, rooms, themes, zone, logs, current, messages, badges };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, channels, script, bots, eventMode, eventChats, rooms, themes, zone } = data;
+  const { room, channels, script, bots, eventMode, eventChats, rooms, themes, zone, logs, current, messages, badges } = data;
   const disabled = !access.can.write;
   const community = rooms.filter((r) => r.mode === "COMMUNITY" && r.id !== room.id);
   const brandRules = chatRulesOf(brandShared(themes).chatRules, roomsSiteDomain(api));
+  const log = chatLogView(messages, current);
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
       <UnsavedGuard />
-      <section className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] xl:items-start">
+        <section aria-labelledby="chat-log-h" className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5 xl:sticky xl:top-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="chat-log-h" className="text-base font-semibold">
+              Chat log
+            </h2>
+            {access.can.live ? (
+              <Link href={`/rooms/${room.id}/live`} className="text-sm text-accent hover:underline">
+                Hide messages or post as the host in Live controls
+              </Link>
+            ) : null}
+          </div>
+          {logs.length > 1 ? (
+            <nav className="-mx-1 flex gap-1 overflow-x-auto" aria-label="Chat channels">
+              {logs.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/rooms/${room.id}/chat?channel=${c.id}`}
+                  aria-current={c.id === current?.id ? "page" : undefined}
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium ${c.id === current?.id ? "bg-canvas text-ink" : "text-muted hover:bg-canvas hover:text-ink"}`}
+                >
+                  {channelLabel(c)}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
+          <p className="text-xs text-muted">
+            {current ? `${channelLabel(current)}: ` : ""}the latest {log.messages.length} message{log.messages.length === 1 ? "" : "s"}, oldest first, as viewers see them. Held and hidden messages are
+            marked; only staff see them.{badges === null ? " Badges show once Webinar Rooms is updated." : ""}
+          </p>
+          <div className="max-h-[70vh] overflow-y-auto">
+            <ChatLog messages={log.messages} pinned={log.pinned} badges={badges ?? []} publicUrl={api.config.publicUrl} zone={zone} />
+          </div>
+        </section>
+
+        <div className="min-w-0 space-y-4">
+          <nav aria-label="Chat settings" className="flex flex-wrap gap-x-3 gap-y-1 rounded-xl border border-line bg-white px-4 py-3 text-sm">
+            <span className="font-semibold">Chat settings:</span>
+            <a href="#channels" className="text-accent hover:underline">
+              Channels
+            </a>
+            <a href="#mod-chat" className="text-accent hover:underline">
+              Moderator chat
+            </a>
+            {eventMode ? (
+              <a href="#event-chats" className="text-accent hover:underline">
+                Event chats
+              </a>
+            ) : null}
+            <a href="#chat-rules" className="text-accent hover:underline">
+              Rules
+            </a>
+            <a href="#chat-script" className="text-accent hover:underline">
+              Evergreen script
+            </a>
+          </nav>
+      <section id="channels" className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
         <h2 className="text-base font-semibold">Chat channels</h2>
         <p className="text-xs text-muted">
           Community rooms show every channel; other rooms use the first one. Locked channels are for announcements: viewers read them, and only admins, moderators, hosts and the bots ticked on the
@@ -134,9 +207,34 @@ export default async function RoomChatPage({ params, searchParams }: { params: P
         )}
       </section>
 
+      <form id="mod-chat" action={saveModChatAction} className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+        <input type="hidden" name="roomId" value={room.id} />
+        <div>
+          <h2 className="text-base font-semibold">Moderator chat</h2>
+          <p className="text-xs text-muted">A private chat for hosts and moderators, shown above the room chat. Viewers never see it; it shows here as &quot;Moderator chat&quot;.</p>
+        </div>
+        {room.modChat === undefined ? (
+          <p className="text-xs text-muted">The moderator chat switch needs the latest Webinar Rooms.</p>
+        ) : (
+          <>
+            <fieldset disabled={disabled} className="min-w-0">
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input type="checkbox" name="modChat" defaultChecked={room.modChat} className="h-4 w-4" />
+                Moderator chat above the room chat
+              </label>
+            </fieldset>
+            {disabled ? null : (
+              <Button type="submit" size="sm" variant="secondary">
+                Save moderator chat
+              </Button>
+            )}
+          </>
+        )}
+      </form>
+
       {eventMode ? <EventChatsSection room={room} community={community} chats={eventChats} zone={zone} disabled={disabled} /> : null}
 
-      <form id="chat-rules" action={saveRoomChatRulesAction} className="max-w-3xl scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
+      <form id="chat-rules" action={saveRoomChatRulesAction} className="scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
         <input type="hidden" name="roomId" value={room.id} />
         <div>
           <h2 className="text-base font-semibold">Chat rules for this room only</h2>
@@ -154,7 +252,7 @@ export default async function RoomChatPage({ params, searchParams }: { params: P
         {disabled ? null : <Button type="submit">Save this room&apos;s rules</Button>}
       </form>
 
-      <form action={saveScriptAction} className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
+      <form id="chat-script" action={saveScriptAction} className="scroll-mt-4 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
         <input type="hidden" name="roomId" value={room.id} />
         <h2 className="text-base font-semibold">Evergreen chat script</h2>
         <p className="text-xs text-muted">
@@ -178,6 +276,8 @@ export default async function RoomChatPage({ params, searchParams }: { params: P
         )}
         {disabled ? null : <Button type="submit">Save script</Button>}
       </form>
+        </div>
+      </div>
     </div>
   );
 }
@@ -222,7 +322,7 @@ function EventChatsSection({
   const roomName = new Map(community.map((r) => [r.id, r.title]));
   const canKeep = Boolean(settings.communityRoomId);
   return (
-    <section id="event-chats" className="max-w-3xl scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
+    <section id="event-chats" className="scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
       <form action={saveEventChatsAction} className="space-y-4">
         <input type="hidden" name="roomId" value={room.id} />
         <FormSwitches />

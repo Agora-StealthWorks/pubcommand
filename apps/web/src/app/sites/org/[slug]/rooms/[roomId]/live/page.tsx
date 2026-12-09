@@ -18,7 +18,10 @@ import {
   brandRoom,
   roomCtas,
   roomsZone,
+  unlessOlder,
 } from "@/features/rooms/server";
+import { ChatLog } from "@/features/rooms/chat-log";
+import { channelLabel, logChannels } from "../../../../../../../../../../modules/rooms/badges";
 import { ctaModel } from "@/features/rooms/cta-model";
 import { CtaView, RoomStage } from "@/features/rooms/cta-preview";
 import {
@@ -66,12 +69,14 @@ export default async function LiveControlsPage({
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
-    const [questions, zone, channels, messages, ctaList] = await Promise.all([
+    const [questions, zone, channels, messages, ctaList, badges, eventChats] = await Promise.all([
       api.listQuestions(roomId, showDone ? "ANSWERED" : "NEW"),
       roomsZone(ctx.resolved.id),
       api.listChannels(roomId),
-      api.listMessages(roomId),
+      api.listChatLog(roomId),
       roomCtas(api, room),
+      unlessOlder(api.listBadges(ctx.brand.id)),
+      unlessOlder(api.listEventChats(roomId)),
     ]);
     data = {
       room,
@@ -79,13 +84,15 @@ export default async function LiveControlsPage({
       zone,
       channels,
       messages: messages.slice(0, 60),
+      badges: badges ?? [],
+      logs: logChannels(channels, eventChats ?? [], messages),
       ...ctaList,
     };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, questions, zone, channels, messages, ctas, folders } = data;
-  const channelName = new Map(channels.map((c) => [c.id, c.name]));
+  const { room, questions, zone, channels, messages, badges, logs, ctas, folders } = data;
+  const channelName = new Map(logs.map((c) => [c.id, channelLabel(c)]));
   const view = folderFilter(query.folder, folders);
   const currentFolder = folders.find((f) => f.id === view) ?? null;
   const shown = ctaGroups(ctas, folders, view).flatMap((g) => g.ctas);
@@ -503,33 +510,13 @@ export default async function LiveControlsPage({
           Newest first. Hiding a message removes it for every viewer; you can
           restore it.
         </p>
-        {messages.length === 0 ? (
-          <p className="text-sm text-muted">No chat messages yet.</p>
-        ) : null}
-        <ul className="divide-y divide-line">
-          {messages.map((m) => (
-            <li
-              key={m.id}
-              className="flex flex-wrap items-start justify-between gap-3 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm [overflow-wrap:anywhere] ${m.hidden ? "text-muted line-through" : ""}`}
-                >
-                  <span className="font-semibold">{m.name}</span>
-                  {m.staff ? (
-                    <span className="ml-1 rounded bg-canvas px-1.5 py-0.5 text-xs">
-                      Staff
-                    </span>
-                  ) : null}{" "}
-                  {m.body}
-                </p>
-                <p className="text-xs text-muted">
-                  {channelName.get(m.channelId) ?? "Channel"} ·{" "}
-                  {formatZoned(new Date(m.createdAt), zone)}
-                  {m.hidden ? " · hidden" : ""}
-                </p>
-              </div>
+        <ChatLog
+          messages={messages}
+          badges={badges}
+          publicUrl={api.config.publicUrl}
+          zone={zone}
+          channelName={(id) => channelName.get(id) ?? "Channel"}
+          actions={(m) => (
               <form action={setMessageHiddenAction}>
                 <input type="hidden" name="roomId" value={room.id} />
                 <input type="hidden" name="messageId" value={m.id} />
@@ -546,9 +533,8 @@ export default async function LiveControlsPage({
                   {m.hidden ? "Restore" : "Hide"}
                 </Button>
               </form>
-            </li>
-          ))}
-        </ul>
+          )}
+        />
       </section>
     </div>
   );
