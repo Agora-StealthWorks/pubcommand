@@ -8,7 +8,7 @@ import { ToolError, date, str, type Tool } from "./tool-kit";
 /**
  * Live Rooms bots for AI agents: an organization agent acts as the brand's room bot, with the bot key
  * an admin stored on Live Rooms → Bots → "Use with AI agents" (features/rooms/bot-key.ts). The tools
- * call Webinar Rooms' bot API (`<rooms site>/api/bot/*`) with that key as the Bearer token; Webinar
+ * call Webinar Rooms' bot API (`<rooms site>/live/api/bot/*`) with that key as the Bearer token; Webinar
  * Rooms limits the bot to its own brand's channels it is ticked on. The key never appears in a result,
  * an error or a log. Reading needs rooms.read in the brand; posting needs rooms.live (like a host's post).
  */

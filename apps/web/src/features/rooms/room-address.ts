@@ -15,7 +15,7 @@ import { cleanRoomHost } from "./brand-host";
  *    PubCommand can reach it, which gives the DNS records to add; otherwise a platform admin adds it
  *    in Railway by hand and may type the CNAME target Railway shows. Stored in rooms_brand_domains.
  * 2. Check: Railway's DNS and certificate status (when registered automatically), the DNS answer for
- *    the name, and an HTTPS request to `https://<domain>/api/bot/channels`. Only a 401
+ *    the name, and an HTTPS request to `https://<domain>/live/api/bot/channels`. Only a 401
  *    `{"error":"unauthorized"}` from Webinar Rooms over HTTPS counts as verified, so a domain is
  *    never handed to Rooms (and to viewers) before it has a working certificate.
  * 3. The caller then PUTs the host to Rooms (`setBrandHost`).
@@ -223,7 +223,7 @@ export async function answersAsRooms(host: string, deps: Pick<CheckDeps, "fetch"
     return { ok: false, reason: "The domain does not resolve yet." };
   }
   try {
-    const res = await (deps.fetch ?? fetch)(`https://${host}/api/bot/channels`, { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    const res = await (deps.fetch ?? fetch)(`https://${host}/live/api/bot/channels`, { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8_000) });
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
     if (res.status === 401 && body?.error === "unauthorized") return { ok: true, reason: null };
     return { ok: false, reason: "The domain answers, but not as Live Rooms yet. Check the CNAME record." };

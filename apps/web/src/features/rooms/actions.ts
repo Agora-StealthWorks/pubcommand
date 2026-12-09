@@ -2,7 +2,7 @@
 
 import { appendOrgAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
-import { assertAgentMay } from "@/lib/auth";
+import { assertAgentMay, rootDomain } from "@/lib/auth";
 import { brandRoomsOrigin } from "./brand-host";
 import {
   MODE_LABELS,
@@ -33,7 +33,8 @@ import {
   slugify,
   themeApiBody,
   themeUsage,
-  SLUG,
+  roomSlugProblem,
+  roomsAt,
   type RoomMode,
   EVENT_CHAT_ACTIONS,
   MODE_HAS_EVENT_CHATS,
@@ -52,6 +53,7 @@ import {
 import { removeBotKey, saveBotKey } from "./bot-key";
 import { RoomsApiError } from "./client";
 import { roomsAction, withMessage } from "./guard";
+import { autoOrgRoomAddress } from "./org-address";
 import {
   apiErrorMessage,
   brandRoom,
@@ -126,18 +128,15 @@ export async function createRoomAction(formData: FormData) {
   const mode = text(formData, "mode") as RoomMode;
   const streamId = text(formData, "streamId", 64) || null;
   if (!title) redirect(withMessage(back, "error", "Give the room a title."));
-  if (!SLUG.test(slug))
-    redirect(
-      withMessage(
-        back,
-        "error",
-        "The link name needs at least two letters or numbers.",
-      ),
-    );
+  const slugError = roomSlugProblem(slug);
+  if (slugError) redirect(withMessage(back, "error", slugError));
   if (!ROOM_MODES.includes(mode))
     redirect(withMessage(back, "error", "Pick a mode."));
+  // A brand's first room may give the brand the organization's room address (org-address.ts).
+  let hadRooms = true;
   const result = await attempt(async () => {
     if (streamId) await brandStream(ctx.api, streamId, ctx.brand.id);
+    hadRooms = (await ctx.api.listRooms(ctx.brand.id)).length > 0;
     // Check the link name first, so a taken name never leaves a theme behind.
     if (await ctx.api.slugTaken(slug))
       throw new RoomsApiError(
@@ -182,11 +181,20 @@ export async function createRoomAction(formData: FormData) {
     streamId: room.streamId,
     themeId: theme.id,
   });
+  const orgHost = await autoOrgRoomAddress({
+    api: ctx.api,
+    organizationId: ctx.resolved.id,
+    orgSlug: ctx.resolved.slug,
+    brandId: ctx.brand.id,
+    actorId: ctx.actorId,
+    rootDomain: rootDomain(),
+    hadRooms,
+  });
   redirect(
     withMessage(
       `/rooms/${room.id}`,
       "notice",
-      "Room created in the brand's look. Set who may enter, then go live from Live controls.",
+      `Room created in the brand's look.${orgHost ? ` ${ctx.brand.name}'s rooms open on ${roomsAt(`https://${orgHost}`, "/")}.` : ""} Set who may enter, then go live from Live controls.`,
     ),
   );
 }
@@ -199,7 +207,8 @@ export async function duplicateRoomAction(formData: FormData) {
   const title = text(formData, "title", 200);
   const slug = slugify(text(formData, "slug", 80));
   if (!title) redirect(withMessage(back, "error", "Give the copy a name."));
-  if (!SLUG.test(slug)) redirect(withMessage(back, "error", "The address needs at least two letters or numbers."));
+  const slugError = roomSlugProblem(slug, "The address needs at least two letters or numbers.");
+  if (slugError) redirect(withMessage(back, "error", slugError));
   let source: Awaited<ReturnType<typeof brandRoom>>;
   let copy: Awaited<ReturnType<typeof brandRoom>>;
   try {

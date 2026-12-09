@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { assertAgentMay, rootDomain } from "@/lib/auth";
 import { brandHostMap, brandHostOf, forgetBrandHosts, hostOf } from "./brand-host";
 import { roomsAction, withMessage } from "./guard";
+import { setOrgRoomAddress } from "./org-address";
 import { checkRoomDomain, clearVerified, connectRoomDomain, removeRoomDomain, roomDomainFor, roomsRailwayFromEnv, saveManualTarget } from "./room-address";
 import { apiErrorMessage } from "./server";
+import { roomsAt } from "../../../../../modules/rooms/rooms";
 
 /**
  * Live Rooms → Room address (rooms.manage): the brand's own domain for its rooms.
@@ -85,27 +87,41 @@ export async function checkRoomAddressAction() {
   redirect(withMessage(BACK, "notice", message));
 }
 
-/** "Use the PubCommand address instead" / "Remove this domain": back to the default address. */
-export async function resetRoomAddressAction() {
+/**
+ * "Move rooms to <org>.pubcommand.com/live" / "Go back to the PubCommand address": stores the
+ * organization's PubCommand address as this brand's host in Rooms (org-address.ts), then removes
+ * the brand's own domain from PubCommand and the Webinar Rooms Railway service, if it had one.
+ * Only ever this brand: no other brand's address changes.
+ */
+export async function useOrgRoomAddressAction() {
   await assertAgentMay("delete", "rooms");
   const ctx = await roomsAction("rooms.manage", BACK);
-  const map = await brandHostMap(ctx.api);
-  const live = brandHostOf(map, ctx.brand.id);
-  if (live) {
-    try {
-      await ctx.api.setBrandHost(ctx.brand.id, null);
-    } catch (error) {
-      redirect(withMessage(BACK, "error", apiErrorMessage(error)));
-    }
-    forgetBrandHosts();
-  }
+  const before = brandHostOf(await brandHostMap(ctx.api), ctx.brand.id);
+  const result = await setOrgRoomAddress(ctx.api, ctx.brand.id, ctx.resolved.slug, rootDomain());
+  if (!result.ok) redirect(withMessage(BACK, "error", result.error));
   const pending = await roomDomainFor(ctx.resolved.id, ctx.brand.id);
   const { client } = roomsRailwayFromEnv();
   const removed = pending ? await removeRoomDomain(client, ctx.resolved.id, ctx.brand.id) : { hostname: null, railwayNote: null };
-  if (!live && !removed.hostname) redirect(withMessage(BACK, "notice", "This brand already uses the PubCommand address."));
-  await audit(ctx, "rooms.brand_host.reset", { host: live ?? removed.hostname });
+  if (!result.changed && !removed.hostname) redirect(withMessage(BACK, "notice", `${ctx.brand.name}'s rooms already open on ${result.host}.`));
+  await audit(ctx, "rooms.brand_host.org_default", { host: result.host, from: before, removedDomain: removed.hostname });
   const note = removed.railwayNote ? ` ${removed.railwayNote}` : "";
-  redirect(withMessage(BACK, "notice", `${ctx.brand.name}'s rooms now open on the PubCommand address.${note}`));
+  redirect(withMessage(BACK, "notice", `${ctx.brand.name}'s rooms now open on ${roomsAt(`https://${result.host}`, "/")}.${note}`));
+}
+
+/** "Cancel this domain": drops a domain still being set up. The rooms stay where they are. */
+export async function cancelRoomDomainAction() {
+  await assertAgentMay("delete", "rooms");
+  const ctx = await roomsAction("rooms.manage", BACK);
+  const pending = await roomDomainFor(ctx.resolved.id, ctx.brand.id);
+  if (!pending) redirect(withMessage(BACK, "notice", "There is no domain being set up."));
+  if (brandHostOf(await brandHostMap(ctx.api), ctx.brand.id) === pending.hostname) {
+    redirect(withMessage(BACK, "error", `${pending.hostname} is already live. Use "Go back to the PubCommand address" to move the rooms first.`));
+  }
+  const { client } = roomsRailwayFromEnv();
+  const removed = await removeRoomDomain(client, ctx.resolved.id, ctx.brand.id);
+  await audit(ctx, "rooms.brand_host.cancelled", { host: removed.hostname });
+  const note = removed.railwayNote ? ` ${removed.railwayNote}` : "";
+  redirect(withMessage(BACK, "notice", `${removed.hostname ?? "The domain"} was removed. The rooms stay where they are.${note}`));
 }
 
 /**

@@ -3,20 +3,26 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { RecordsTable, StatusPill } from "@/features/domains/ui";
 import {
+  cancelRoomDomainAction,
   checkRoomAddressAction,
   connectRoomAddressAction,
   keepCurrentRoomAddressAction,
-  resetRoomAddressAction,
   saveRoomAddressTargetAction,
+  useOrgRoomAddressAction,
 } from "@/features/rooms/address-actions";
-import { brandHostMap, brandHostOf, hostOf, originForBrand } from "@/features/rooms/brand-host";
+import { brandHostMap, brandHostOf, hostOf, orgRoomsHost, originForBrand } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { cnameTarget, roomDomainFor, roomsRailwayFromEnv } from "@/features/rooms/room-address";
 import { NotConnected } from "@/features/rooms/ui";
+import { rootDomain } from "@/lib/auth";
+import { roomsAt } from "../../../../../../../../../modules/rooms/rooms";
 
 /**
- * Live Rooms → Room address: where this brand's rooms open. The brand's own domain (a CNAME to the
- * Webinar Rooms service) or the PubCommand address. Organization admins (rooms.manage).
+ * Live Rooms → Room address: where this brand's rooms open. By default the organization's PubCommand
+ * address (https://<org>.<root>/live/<room>, forwarded to Webinar Rooms by the middleware); or the
+ * brand's own domain (a CNAME to the Webinar Rooms service). A brand that has not chosen yet (rooms
+ * still on ROOMS_PUBLIC_URL, like Free Market Society) is asked, never moved on its own.
+ * Organization admins (rooms.manage).
  */
 export default async function RoomAddressPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug } = await params;
@@ -29,55 +35,76 @@ export default async function RoomAddressPage({ params, searchParams }: { params
   const [map, pending] = await Promise.all([brandHostMap(api), roomDomainFor(ctx.resolved.id, ctx.brand.id)]);
   const current = originForBrand(map, ctx.brand.id, api.config.publicUrl);
   const ownHost = brandHostOf(map, ctx.brand.id);
-  const defaultOrigin = map.defaultOrigin ?? api.config.publicUrl;
+  const orgHost = orgRoomsHost(ctx.resolved.slug, rootDomain());
+  const orgLive = orgHost ? roomsAt(`https://${orgHost}`, "/") : null;
+  const onOrg = !!ownHost && ownHost === orgHost;
   const publicHost = hostOf(api.config.publicUrl);
-  const showKeep = map.supported && !ownHost && !!publicHost && publicHost !== hostOf(map.defaultOrigin);
+  const undecided = map.supported && !ownHost;
   const railway = roomsRailwayFromEnv();
   const target = pending ? cnameTarget(pending.records) : null;
   const live = !!pending && ownHost === pending.hostname;
+  const example = `${roomsAt(current, "/")}/<room>`;
 
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
       <p className="max-w-3xl text-sm text-muted">
-        Where {ctx.brand.name}&apos;s rooms open. Every room link, short link and sign-in uses this address. Use your own domain (for example live.{ctx.brand.name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.com) or the
-        PubCommand address.
+        Where {ctx.brand.name}&apos;s rooms open. Every room link, short link and staff sign-in uses this address: your PubCommand address, or your own domain (for example live.
+        {ctx.brand.name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.com).
       </p>
 
       <section className="max-w-3xl space-y-2 rounded-xl border border-line bg-white p-4 sm:p-5">
-        <h2 className="text-base font-semibold">Current address</h2>
-        <p className="break-all font-mono text-sm">{current}</p>
-        <p className="text-xs text-muted">{ownHost ? "This brand's own domain." : map.defaultOrigin ? "The PubCommand address (brands without their own domain use it)." : "The shared Live Rooms address."}</p>
+        <h2 className="text-base font-semibold">Your rooms</h2>
+        <p className="break-all font-mono text-sm">{example}</p>
+        <p className="text-xs text-muted">
+          {onOrg
+            ? "Your organization's PubCommand address."
+            : ownHost
+              ? ownHost === publicHost
+                ? `Kept on ${ownHost}.`
+                : "This brand's own domain."
+              : `Not chosen yet: rooms open on ${publicHost ?? "the Live Rooms address"}.`}
+        </p>
         {!map.supported ? <p className="text-sm text-[#b54708]">Webinar Rooms needs its latest update before brands can have their own address.</p> : null}
-        {ownHost ? (
-          <form action={resetRoomAddressAction} className="flex flex-wrap items-center gap-2 pt-1">
+        {ownHost && !onOrg && orgLive ? (
+          <form action={useOrgRoomAddressAction} className="flex flex-wrap items-center gap-2 pt-1">
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" required className="h-4 w-4" />
-              Room links move to {defaultOrigin}
+              Room links move to {orgLive}
             </label>
             <Button type="submit" size="sm" variant="secondary">
-              Use the PubCommand address instead
+              Go back to the PubCommand address
             </Button>
           </form>
         ) : null}
       </section>
 
-      {showKeep ? (
-        <section className="max-w-3xl space-y-2 rounded-xl border border-[#fedf89] bg-[#fffcf5] p-4 sm:p-5">
-          <h2 className="text-base font-semibold">Keep rooms on {publicHost}</h2>
+      {undecided && publicHost ? (
+        <section className="max-w-3xl space-y-3 rounded-xl border border-[#fedf89] bg-[#fffcf5] p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Your rooms are on {publicHost}</h2>
           <p className="text-sm text-muted">
-            Rooms have been opening on {publicHost}. If that is {ctx.brand.name}&apos;s own domain, keep them there: it already works, so no DNS change is needed. Other brands&apos; rooms will move to
-            the PubCommand address.
+            Pick where {ctx.brand.name}&apos;s rooms open. Nothing moves until you press a button. If {publicHost} is {ctx.brand.name}&apos;s own domain, keep the rooms there: it already
+            works, so no DNS change is needed.
           </p>
-          <form action={keepCurrentRoomAddressAction}>
-            <Button type="submit" size="sm">
-              Keep rooms on {publicHost}
-            </Button>
-          </form>
+          <div className="flex flex-wrap items-center gap-2">
+            <form action={keepCurrentRoomAddressAction}>
+              <Button type="submit" size="sm">
+                Keep rooms on {publicHost}
+              </Button>
+            </form>
+            {orgLive ? (
+              <form action={useOrgRoomAddressAction}>
+                <Button type="submit" size="sm" variant="secondary">
+                  Move rooms to {orgLive.replace(/^https:\/\//, "")}
+                </Button>
+              </form>
+            ) : null}
+          </div>
+          <p className="text-xs text-muted">Moving changes every room link of this brand. Links already sent out on {publicHost} keep working: they forward to the new address.</p>
         </section>
       ) : null}
 
-      {map.supported && !pending && !ownHost ? (
+      {map.supported && !pending && (!ownHost || onOrg) ? (
         <section className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
           <h2 className="text-base font-semibold">Use your own domain</h2>
           <p className="text-sm text-muted">Use a subdomain of your website, like live.yourbrand.com. Rooms keep working on the current address until the new one is ready.</p>
@@ -138,7 +165,7 @@ export default async function RoomAddressPage({ params, searchParams }: { params
                 Check again
               </Button>
             </form>
-            <form action={resetRoomAddressAction}>
+            <form action={cancelRoomDomainAction}>
               <Button type="submit" size="sm" variant="secondary">
                 Cancel this domain
               </Button>

@@ -79,7 +79,7 @@ describe("Live Rooms bot tools", () => {
   it("lists channels with the key only in the Authorization header", async () => {
     answer = () => ({ status: 200, body: { bot: { id: "bot_1", name: "Market Close" }, channels: [{ id: "ch_1", name: "Alerts", locked: true, closed: false, room: { id: "r1", slug: "room", title: "Room", status: "LIVE" } }] } });
     const result = await tool("list_room_bot_channels").run(ctx(), {});
-    expect(calls[0]!.url).toBe("https://rooms-api.example.com/api/bot/channels");
+    expect(calls[0]!.url).toBe("https://rooms-api.example.com/live/api/bot/channels");
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe(`Bearer ${KEY}`);
     expect(calls[0]!.url).not.toContain("wrb_");
     expect(result.data).toMatchObject({ brand: "Alpha", bot: { id: "bot_1" }, channels: [{ id: "ch_1" }] });
@@ -90,7 +90,7 @@ describe("Live Rooms bot tools", () => {
     answer = () => ({ status: 200, body: { messages: [{ id: "m1", name: "Ann", body: "Hi", role: "VIEWER", replyToId: null, createdAt: "2026-12-09T15:00:01.000Z" }] } });
     const result = await tool("read_room_chat").run(ctx(), { channelId: "ch_1", since: "2026-12-09T15:00:00Z" });
     const url = new URL(calls[0]!.url);
-    expect(url.pathname).toBe("/api/bot/messages");
+    expect(url.pathname).toBe("/live/api/bot/messages");
     expect(url.searchParams.get("channel")).toBe("ch_1");
     expect(url.searchParams.get("since")).toBe("2026-12-09T15:00:00.000Z");
     expect(result.data).toMatchObject({ latest: "2026-12-09T15:00:01.000Z", messages: [{ id: "m1" }] });

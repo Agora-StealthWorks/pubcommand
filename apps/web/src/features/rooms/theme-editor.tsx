@@ -7,7 +7,7 @@ import { ThemeColours } from "./theme-colours";
 import { ThemePreview } from "./theme-preview";
 import { TopBarFields } from "./top-bar-form";
 import { UnsavedGuard } from "./unsaved-guard";
-import { LOGO_HEIGHT, THEME_FIELDS, type ThemeField, type TopBar } from "../../../../../modules/rooms/rooms";
+import { LOGO_HEIGHT, THEME_FIELDS, roomsAt, type ThemeField, type TopBar } from "../../../../../modules/rooms/rooms";
 
 const FORM_ID = "theme-editor";
 
@@ -51,7 +51,7 @@ export function ThemeEditor({
     return typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
   };
   // Images saved as a /path are served by Webinar Rooms itself.
-  const image = (key: string) => (value(key).startsWith("/") ? `${roomsOrigin}${value(key)}` : value(key));
+  const image = (key: string) => (value(key).startsWith("/") ? roomsAt(roomsOrigin, value(key)) : value(key));
   const hidden = "roomId" in target ? <input type="hidden" name="roomId" value={target.roomId} /> : <input type="hidden" name="themeId" value={target.themeId} />;
   const disabled = !canWrite;
   const fields = (group: ThemeField["group"]) => THEME_FIELDS.filter((f) => f.group === group);

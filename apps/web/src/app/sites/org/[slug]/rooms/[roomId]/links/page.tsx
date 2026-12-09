@@ -7,7 +7,7 @@ import { roomsPage } from "@/features/rooms/guard";
 import { LinkBuilder } from "@/features/rooms/link-builder";
 import { apiErrorMessage, brandRoom } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
-import { roomModeNow } from "../../../../../../../../../../modules/rooms/rooms";
+import { roomModeNow, roomsAt } from "../../../../../../../../../../modules/rooms/rooms";
 
 /** Room → Links: links to paste into emails and pages, the short link, and personal links. */
 export default async function RoomLinksPage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -41,7 +41,7 @@ export default async function RoomLinksPage({ params, searchParams }: { params: 
         <fieldset disabled={!access.can.write} className="flex min-w-0 flex-wrap items-end gap-2">
           <div className="min-w-[12rem] flex-1 space-y-1.5">
             <Label htmlFor="lk-code">Short word</Label>
-            <p className="text-xs text-muted">{`${roomsOrigin.replace(/\/+$/, "")}/s/…`}</p>
+            <p className="text-xs text-muted">{roomsAt(roomsOrigin, "/s/…")}</p>
             <Input id="lk-code" name="shortCode" maxLength={24} pattern="[A-Za-z0-9\-]{2,24}" placeholder="outlook" defaultValue={room.shortCode ?? ""} />
           </div>
           <Button type="submit" variant="secondary">

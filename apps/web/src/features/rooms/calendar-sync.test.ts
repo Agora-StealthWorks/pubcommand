@@ -15,11 +15,11 @@ function fakeRooms(rooms: Record<string, unknown>[]) {
   const patches: { id: string; body: unknown }[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const u = new URL(url);
-    if (init.method === "GET" && u.pathname === "/api/admin/rooms") {
+    if (init.method === "GET" && u.pathname === "/live/api/admin/rooms") {
       const ref = u.searchParams.get("calendarEventRef");
       return Response.json({ rooms: ref ? rooms.filter((r) => r.calendarEventRef === ref) : rooms });
     }
-    const m = /^\/api\/admin\/rooms\/([^/]+)$/.exec(u.pathname);
+    const m = /^\/live\/api\/admin\/rooms\/([^/]+)$/.exec(u.pathname);
     if (init.method === "PATCH" && m) {
       const body = JSON.parse(String(init.body));
       patches.push({ id: m[1]!, body });

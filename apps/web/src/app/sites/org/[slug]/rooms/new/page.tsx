@@ -7,7 +7,7 @@ import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage } from "@/features/rooms/server";
 import { ApiProblem, BackToRooms, NotConnected } from "@/features/rooms/ui";
-import { MODE_HELP, MODE_LABELS, ROOM_MODES } from "../../../../../../../../../modules/rooms/rooms";
+import { MODE_HELP, MODE_LABELS, ROOM_MODES, roomUrl } from "../../../../../../../../../modules/rooms/rooms";
 
 export default async function NewRoomPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string }> }) {
   const { slug } = await params;
@@ -38,7 +38,7 @@ export default async function NewRoomPage({ params, searchParams }: { params: Pr
         <div className="space-y-1.5">
           <Label htmlFor="r-slug">Link name</Label>
           <Input id="r-slug" name="slug" maxLength={80} placeholder="outlook-2027" pattern="[a-z0-9\-]{2,80}" />
-          <p className="text-xs text-muted">The end of the room&apos;s link: {roomsOrigin}/r/link-name. Leave empty to use the title.</p>
+          <p className="text-xs text-muted">The end of the room&apos;s link: {roomUrl(roomsOrigin, "link-name")}. Leave empty to use the title.</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="r-mode">Mode</Label>

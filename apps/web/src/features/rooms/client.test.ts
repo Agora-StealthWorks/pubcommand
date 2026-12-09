@@ -23,7 +23,7 @@ describe("rooms client", () => {
     // Another brand's room is dropped even if Webinar Rooms returned it.
     expect(rooms.map((r) => r.id)).toEqual(["r1"]);
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe("http://rooms.test/api/admin/rooms?brandRef=brand%201");
+    expect(url).toBe("http://rooms.test/live/api/admin/rooms?brandRef=brand%201");
     expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${config.token}`);
     expect((init.headers as Record<string, string>)["x-actor"]).toBe("pubcommand:user-1");
   });
@@ -32,7 +32,7 @@ describe("rooms client", () => {
     const fetch = fakeFetch(200, { room: { id: "r1", mode: "LIVE_CHAT" } });
     await roomsClient("a", config, fetch).setMode("r1", "LIVE_CHAT");
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe("http://rooms.test/api/admin/rooms/r1/mode");
+    expect(url).toBe("http://rooms.test/live/api/admin/rooms/r1/mode");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({ mode: "LIVE_CHAT" });
   });
@@ -41,7 +41,7 @@ describe("rooms client", () => {
     const fetch = fakeFetch(201, { room: { id: "r2", slug: "outlook-copy" } });
     expect((await roomsClient("a", config, fetch).duplicateRoom("r1", { title: "Outlook (copy)", slug: "outlook-copy" })).id).toBe("r2");
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toBe("http://rooms.test/api/admin/rooms/r1/duplicate");
+    expect(url).toBe("http://rooms.test/live/api/admin/rooms/r1/duplicate");
     expect(init.method).toBe("POST");
     expect(JSON.parse(String(init.body))).toEqual({ title: "Outlook (copy)", slug: "outlook-copy" });
     await expect(roomsClient("a", config, fakeFetch(409, { error: "already_exists", fields: ["slug"] })).duplicateRoom("r1", {})).rejects.toMatchObject({ status: 409 });
@@ -73,7 +73,7 @@ describe("rooms client", () => {
     await api.postMessage("r1", { channelId: "c1", body: "Hi", name: "Host" });
     await api.setMessageHidden("m1", true);
     await api.putScript("r1", [{ atSecond: 5, name: "Dana", body: "Hi" }]);
-    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/api/admin", "")}`);
+    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/live/api/admin", "")}`);
     expect(calls).toEqual([
       "GET /rooms/r1/channels",
       "POST /rooms/r1/channels",
@@ -98,7 +98,7 @@ describe("rooms client", () => {
     await api.createCtaFolder("r1", { name: "Tue" });
     await api.updateCtaFolder("f1", { name: "Wed" });
     await api.deleteCtaFolder("f1");
-    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/api/admin", "")}`);
+    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/live/api/admin", "")}`);
     expect(calls).toEqual(["GET /rooms/r1/ctas", "POST /rooms/r1/ctas/show", "POST /rooms/r1/ctas/show", "POST /rooms/r1/cta-folders", "PATCH /cta-folders/f1", "DELETE /cta-folders/f1"]);
     expect(JSON.parse(String(fetch.mock.calls[1]![1].body))).toEqual({ show: true, ctaIds: ["a", "b"] });
     expect(JSON.parse(String(fetch.mock.calls[2]![1].body))).toEqual({ show: false, folderId: "f1" });
@@ -120,7 +120,7 @@ describe("bots and event chats", () => {
   it("lists only the brand's bots and creates one with its key", async () => {
     const list = fakeFetch(200, { bots: [{ id: "b1", brandRef: "brand" }, { id: "b2", brandRef: "other" }] });
     expect((await roomsClient("a", config, list).listBots("brand")).map((b) => b.id)).toEqual(["b1"]);
-    expect(list.mock.calls[0]![0]).toBe("http://rooms.test/api/admin/bots?brandRef=brand");
+    expect(list.mock.calls[0]![0]).toBe("http://rooms.test/live/api/admin/bots?brandRef=brand");
     const create = fakeFetch(201, { bot: { id: "b3", brandRef: "brand", name: "Alerts" }, key: "secret-key" });
     const made = await roomsClient("a", config, create).createBot({ brandRef: "brand", name: "Alerts" });
     expect(made.key).toBe("secret-key");

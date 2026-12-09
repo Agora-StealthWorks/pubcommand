@@ -10,6 +10,7 @@ import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, unlessOlder } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
+import { roomsAt } from "../../../../../../../../../modules/rooms/rooms";
 
 /**
  * The brand's bots: named posters for locked chat channels (new issues, market closes, alerts).
@@ -32,8 +33,8 @@ export default async function BotsPage({ params, searchParams }: { params: Promi
   }
   if (!bots) return <ApiProblem message="Webinar Rooms needs its latest update before bots can be added here." />;
   const agentKey = await botKeyStatus(ctx.resolved.id, ctx.brand.id);
-  const image = (url: string) => (url.startsWith("/") ? `${roomsOrigin}${url}` : url);
-  const endpoint = `${roomsOrigin}/api/bot/messages`;
+  const image = (url: string) => (url.startsWith("/") ? roomsAt(roomsOrigin, url) : url);
+  const endpoint = roomsAt(roomsOrigin, "/api/bot/messages");
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />

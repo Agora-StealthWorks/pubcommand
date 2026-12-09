@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { allowedRoomOrigins, brandHostMap, brandRoomsOrigin, cleanRoomHost, forgetBrandHosts, originForBrand, type BrandHostMap } from "./brand-host";
+import { allowedRoomOrigins, brandHostMap, brandRoomsOrigin, cleanRoomHost, forgetBrandHosts, orgRoomsHost, orgSlugOfRoomsOrigin, originForBrand, type BrandHostMap } from "./brand-host";
 import { RoomsApiError, roomsClient } from "./client";
 
 const config = { baseUrl: "http://rooms.test", publicUrl: "https://watch.example.org", token: "t".repeat(32) };
@@ -21,22 +21,38 @@ const map: BrandHostMap = {
   hosts: [
     { brandRef: "brand-fms", host: "watch.example.org", origin: "https://watch.example.org", updatedAt: "2026-12-09T00:00:00Z" },
     { brandRef: "brand-a", host: "live.brand-a.com", origin: "https://live.brand-a.com", updatedAt: "2026-12-09T00:00:00Z" },
+    { brandRef: "brand-org", host: "validea.pubcommand.com", origin: "https://validea.pubcommand.com", updatedAt: "2026-12-09T00:00:00Z" },
   ],
 };
 
 describe("brand room address", () => {
   beforeEach(() => forgetBrandHosts());
 
-  it("uses the brand's host, else the default, else ROOMS_PUBLIC_URL", () => {
+  it("uses the brand's stored host, else ROOMS_PUBLIC_URL (never Rooms' old default address)", () => {
     expect(originForBrand(map, "brand-a", config.publicUrl)).toBe("https://live.brand-a.com");
-    expect(originForBrand(map, "brand-b", config.publicUrl)).toBe("https://live.pubcommand.com");
-    expect(originForBrand({ ...map, defaultOrigin: null }, "brand-b", config.publicUrl)).toBe("https://watch.example.org");
+    expect(originForBrand(map, "brand-org", config.publicUrl)).toBe("https://validea.pubcommand.com");
+    // A brand that has not chosen (FMS before "Keep") stays where its rooms already open.
+    expect(originForBrand(map, "brand-b", config.publicUrl)).toBe("https://watch.example.org");
     expect(originForBrand({ supported: false, defaultOrigin: null, hosts: [] }, "brand-a", "https://watch.example.org/")).toBe("https://watch.example.org");
   });
 
-  it("allows every brand's origin, the default and ROOMS_PUBLIC_URL for staff sign-in", () => {
-    expect(allowedRoomOrigins(map, config.publicUrl).sort()).toEqual(["https://live.brand-a.com", "https://live.pubcommand.com", "https://watch.example.org"]);
+  it("allows every stored brand host and ROOMS_PUBLIC_URL for staff sign-in", () => {
+    expect(allowedRoomOrigins(map, config.publicUrl).sort()).toEqual(["https://live.brand-a.com", "https://validea.pubcommand.com", "https://watch.example.org"]);
     expect(allowedRoomOrigins({ supported: false, defaultOrigin: null, hosts: [] }, config.publicUrl)).toEqual(["https://watch.example.org"]);
+  });
+
+  it("knows the organization's PubCommand room address", () => {
+    expect(orgRoomsHost("validea", "pubcommand.com")).toBe("validea.pubcommand.com");
+    expect(orgRoomsHost("validea", "localhost")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://validea.pubcommand.com", "pubcommand.com")).toBe("validea");
+    expect(orgSlugOfRoomsOrigin("http://validea.pubcommand.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://validea.pubcommand.com:8443", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://validea.pubcommand.com.evil.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://a.b.pubcommand.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://app.pubcommand.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://admin.pubcommand.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("https://pubcommand.com", "pubcommand.com")).toBeNull();
+    expect(orgSlugOfRoomsOrigin("http://acme.localhost:3000", "localhost")).toBe("acme");
   });
 
   it("cleans hosts like Webinar Rooms does", () => {
@@ -49,8 +65,8 @@ describe("brand room address", () => {
   it("reads every brand once and caches the answer", async () => {
     const { api, calls } = fakeApi(() => json(200, { defaultOrigin: "https://live.pubcommand.com/", hosts: map.hosts }));
     expect(await brandRoomsOrigin(api, "brand-a")).toBe("https://live.brand-a.com");
-    expect(await brandRoomsOrigin(api, "brand-b")).toBe("https://live.pubcommand.com");
-    expect(calls).toEqual(["http://rooms.test/api/admin/brand-hosts"]);
+    expect(await brandRoomsOrigin(api, "brand-b")).toBe("https://watch.example.org");
+    expect(calls).toEqual(["http://rooms.test/live/api/admin/brand-hosts"]);
     forgetBrandHosts();
     await brandRoomsOrigin(api, "brand-a");
     expect(calls).toHaveLength(2);

@@ -1,3 +1,5 @@
+import { roomsAt } from "./rooms";
+
 /**
  * Live Rooms user badges and the admin chat log: pure parsing and display helpers (no I/O).
  * Badges live in Webinar Rooms per brand (brandRef = the PubCommand brand id). A badge is earned
@@ -146,7 +148,7 @@ export function chatInitials(name: string): string {
 export function roomsImageUrl(url: string | null | undefined, publicUrl: string): string | null {
   const u = (url ?? "").trim();
   if (!u) return null;
-  if (/^\/[\w./-]+$/.test(u)) return `${publicUrl}${u}`;
+  if (/^\/[\w./-]+$/.test(u)) return roomsAt(publicUrl, u);
   return /^https?:\/\//i.test(u) ? u : null;
 }
 

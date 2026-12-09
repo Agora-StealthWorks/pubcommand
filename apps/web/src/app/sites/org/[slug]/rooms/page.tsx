@@ -62,7 +62,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                       {room.title}
                     </Link>
                     <a href={staffRoomHref(roomUrl(base, room.slug))} target="_blank" rel="noreferrer" className="block break-all text-xs text-accent hover:underline">
-                      /r/{room.slug}
+                      /live/{room.slug}
                     </a>
                   </td>
                   <td className="px-3 py-3">
@@ -89,7 +89,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                             <input id={`dup-title-${room.id}`} name="title" required maxLength={200} defaultValue={`${room.title} (copy)`.slice(0, 200)} className="w-full rounded-md border border-line px-2 py-1.5 text-sm" />
                             <label className="block text-xs font-semibold text-ink" htmlFor={`dup-slug-${room.id}`}>Address</label>
                             <div className="flex items-center gap-1 text-xs text-muted">
-                              /r/
+                              /live/
                               <input id={`dup-slug-${room.id}`} name="slug" required maxLength={80} pattern="[a-z0-9\-]{2,80}" defaultValue={`${room.slug.slice(0, 75)}-copy`} className="w-full rounded-md border border-line px-2 py-1.5 text-sm text-ink" />
                             </div>
                             <p className="text-xs text-muted">Copies every setting, the calls-to-action, pre-loaded chat and channels. Not sign-ups, questions or messages. The copy starts off air.</p>

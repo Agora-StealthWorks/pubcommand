@@ -46,6 +46,7 @@ import { orgAudit, orgMutation } from "./org-mutation";
 import { chatroomRoleLabel, isChatroomRole, cleanChatroomLabel } from "@/features/live-rooms-sso/roles";
 import { saveOrgBranding } from "@/features/org-branding/server";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
+import { moveOrgRoomAddresses } from "@/features/rooms/org-address";
 
 const audit = orgAudit;
 
@@ -100,6 +101,8 @@ export async function updateSlug(formData: FormData) {
     const updated = await changeOrganizationSlug(ctx.resolved.id, String(formData.get("slug") ?? ""));
     updatedSlug = updated.slug;
     await audit(ctx, "settings.slug.changed", "organization", ctx.resolved.id, { slug: updated.slug });
+    // Brands whose Live Rooms are on the old organization address move to the new one.
+    await moveOrgRoomAddresses({ organizationId: ctx.resolved.id, oldSlug: ctx.resolved.slug, newSlug: updated.slug, actorId: ctx.auth.user.id, rootDomain: process.env.ROOT_DOMAIN ?? "localhost" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not change the slug.";
     redirect(`/settings?error=${encodeURIComponent(message)}`);
