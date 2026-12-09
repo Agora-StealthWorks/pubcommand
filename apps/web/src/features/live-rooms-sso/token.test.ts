@@ -76,6 +76,19 @@ describe("return address", () => {
     expect(allowedReturnUrl("", rooms)).toBeNull();
     expect(allowedReturnUrl(null, rooms)).toBeNull();
   });
+
+  it("accepts any brand's room address, exactly", () => {
+    const origins = ["https://watch.example.org", "https://live.pubcommand.com", "https://live.brand.com"];
+    expect(allowedReturnUrl("https://live.brand.com/r/outlook", origins)).toBe("https://live.brand.com/r/outlook");
+    expect(allowedReturnUrl("https://live.pubcommand.com/s/abc", origins)).toBe("https://live.pubcommand.com/s/abc");
+    expect(allowedReturnUrl("https://watch.example.org/r/a", origins)).toBe("https://watch.example.org/r/a");
+    expect(allowedReturnUrl("https://live.brand.com.evil.com/r/a", origins)).toBeNull();
+    expect(allowedReturnUrl("https://evil.live.brand.com/r/a", origins)).toBeNull();
+    expect(allowedReturnUrl("http://live.brand.com/r/a", origins)).toBeNull();
+    expect(allowedReturnUrl("https://other.com/r/a", origins)).toBeNull();
+    expect(allowedReturnUrl("https://live.brand.com/r/a", [])).toBeNull();
+    expect(allowedReturnUrl("https://live.brand.com/r/a", ["not a url"])).toBeNull();
+  });
 });
 
 describe("helpers", () => {

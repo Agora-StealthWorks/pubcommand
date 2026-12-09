@@ -87,7 +87,8 @@ function toDomain(value: unknown): RailwayDomain {
 export class RailwayClient {
   private readonly fetcher: Fetch;
   constructor(
-    private readonly options: { token: string; projectId: string; serviceId: string; environmentId: string; fetch?: Fetch; url?: string },
+    /** targetPort: the port the service listens on, when Railway should not guess it (Webinar Rooms: 3110). */
+    private readonly options: { token: string; projectId: string; serviceId: string; environmentId: string; targetPort?: number; fetch?: Fetch; url?: string },
   ) {
     this.fetcher = options.fetch ?? ((input, init) => fetch(input, init));
   }
@@ -134,6 +135,7 @@ export class RailwayClient {
           projectId: this.options.projectId,
           serviceId: this.options.serviceId,
           environmentId: this.options.environmentId,
+          ...(this.options.targetPort ? { targetPort: this.options.targetPort } : {}),
         },
       },
     );

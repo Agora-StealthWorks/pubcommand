@@ -45,8 +45,9 @@ type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 /** Channel ids are cuids: nothing else goes into a query string. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-export function roomsBotClient(publicUrl: string, key: string, fetchImpl: FetchLike = fetch) {
-  const base = publicUrl.replace(/\/+$/, "");
+/** baseUrl: ROOMS_API_URL (server to server; the bot API answers on every Rooms address). */
+export function roomsBotClient(baseUrl: string, key: string, fetchImpl: FetchLike = fetch) {
+  const base = baseUrl.replace(/\/+$/, "");
 
   async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     let res: Response;

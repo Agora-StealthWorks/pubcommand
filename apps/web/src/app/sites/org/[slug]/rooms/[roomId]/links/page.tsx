@@ -2,6 +2,7 @@ import { Button, Input, Label } from "@pubcommand/ui";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { saveShortCodeAction } from "@/features/rooms/actions";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { LinkBuilder } from "@/features/rooms/link-builder";
 import { apiErrorMessage, brandRoom } from "@/features/rooms/server";
@@ -17,6 +18,7 @@ export default async function RoomLinksPage({ params, searchParams }: { params: 
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let room;
   try {
     room = await brandRoom(api, roomId, ctx.brand.id);
@@ -30,7 +32,7 @@ export default async function RoomLinksPage({ params, searchParams }: { params: 
       <Flash error={query.error} notice={query.notice} />
       <section className="space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
         <h3 className="text-base font-semibold">Links</h3>
-        <LinkBuilder origin={api.config.publicUrl} slug={room.slug} shortCode={room.shortCode ?? null} evergreen={evergreen} />
+        <LinkBuilder origin={roomsOrigin} slug={room.slug} shortCode={room.shortCode ?? null} evergreen={evergreen} />
       </section>
 
       <form action={saveShortCodeAction} className="space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
@@ -39,7 +41,7 @@ export default async function RoomLinksPage({ params, searchParams }: { params: 
         <fieldset disabled={!access.can.write} className="flex min-w-0 flex-wrap items-end gap-2">
           <div className="min-w-[12rem] flex-1 space-y-1.5">
             <Label htmlFor="lk-code">Short word</Label>
-            <p className="text-xs text-muted">{`${api.config.publicUrl.replace(/\/+$/, "")}/s/…`}</p>
+            <p className="text-xs text-muted">{`${roomsOrigin.replace(/\/+$/, "")}/s/…`}</p>
             <Input id="lk-code" name="shortCode" maxLength={24} pattern="[A-Za-z0-9\-]{2,24}" placeholder="outlook" defaultValue={room.shortCode ?? ""} />
           </div>
           <Button type="submit" variant="secondary">

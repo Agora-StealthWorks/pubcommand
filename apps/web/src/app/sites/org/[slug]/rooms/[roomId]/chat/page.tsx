@@ -8,6 +8,7 @@ import { ChatLog } from "@/features/rooms/chat-log";
 import { ChatRulesFields } from "@/features/rooms/chat-rules-form";
 import type { RemoteBot, RemoteEventChat, RemoteRoom } from "@/features/rooms/client";
 import { FormSwitches } from "@/features/rooms/form-switches";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, brandShared, brandThemes, roomsSiteDomain, roomsZone, unlessOlder } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
@@ -43,6 +44,7 @@ export default async function RoomChatPage({
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
@@ -73,7 +75,7 @@ export default async function RoomChatPage({
   const { room, channels, script, bots, eventMode, eventChats, rooms, themes, zone, logs, current, messages, badges } = data;
   const disabled = !access.can.write;
   const community = rooms.filter((r) => r.mode === "COMMUNITY" && r.id !== room.id);
-  const brandRules = chatRulesOf(brandShared(themes).chatRules, roomsSiteDomain(api));
+  const brandRules = chatRulesOf(brandShared(themes).chatRules, roomsSiteDomain(roomsOrigin));
   const log = chatLogView(messages, current);
   return (
     <div className="space-y-4">
@@ -111,7 +113,7 @@ export default async function RoomChatPage({
           </p>
           {access.can.live ? (
             <div className="max-h-[70vh] overflow-y-auto">
-              <ChatLog messages={log.messages} pinned={log.pinned} badges={badges ?? []} publicUrl={api.config.publicUrl} zone={zone} />
+              <ChatLog messages={log.messages} pinned={log.pinned} badges={badges ?? []} publicUrl={roomsOrigin} zone={zone} />
             </div>
           ) : (
             <p className="rounded-lg bg-canvas p-3 text-sm text-muted">The chat log is for people who can use Live controls.</p>
