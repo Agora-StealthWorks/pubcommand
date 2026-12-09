@@ -11,7 +11,7 @@
 
 ## Still open
 
-- Webinar Rooms stores each host for one brand (`BrandHost.host @unique`), so only one brand per organization can use the organization address. Needs a Rooms change (allow the same host for brands of one organization) for multi-brand organizations.
+- Shared hosts: Webinar Rooms 382150f lets brands share a host, so every brand of an organization can use the organization address, and brands of one organization can share an own domain (PubCommand refuses brands of other organizations itself).
 - Webinar Rooms' `DEFAULT_PUBLIC_URL` must be unset in production, or brands with no stored host are redirected there by Rooms.
 - Free Market Society: someone should press **Keep rooms on watch.freemarketsociety.org** so Rooms also redirects FMS rooms opened on other hosts.
 - Not clicked through end to end against a deployed Rooms (SSE, avatar upload, staff SSO through the proxy); checked by reading Next 15.5's proxy code and unit tests.

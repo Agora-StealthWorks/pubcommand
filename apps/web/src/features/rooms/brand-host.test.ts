@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { allowedRoomOrigins, brandHostMap, brandRoomsOrigin, cleanRoomHost, forgetBrandHosts, orgRoomsHost, orgSlugOfRoomsOrigin, originForBrand, type BrandHostMap } from "./brand-host";
+import { allowedRoomOrigins, brandHostMap, brandRoomsOrigin, brandsOnHost, cleanRoomHost, hostOwnership, forgetBrandHosts, orgRoomsHost, orgSlugOfRoomsOrigin, originForBrand, type BrandHostMap } from "./brand-host";
 import { RoomsApiError, roomsClient } from "./client";
 
 const config = { baseUrl: "http://rooms.test", publicUrl: "https://watch.example.org", token: "t".repeat(32) };
@@ -39,6 +39,15 @@ describe("brand room address", () => {
   it("allows every stored brand host and ROOMS_PUBLIC_URL for staff sign-in", () => {
     expect(allowedRoomOrigins(map, config.publicUrl).sort()).toEqual(["https://live.brand-a.com", "https://validea.pubcommand.com", "https://watch.example.org"]);
     expect(allowedRoomOrigins({ supported: false, defaultOrigin: null, hosts: [] }, config.publicUrl)).toEqual(["https://watch.example.org"]);
+  });
+
+  it("lets brands of one organization share a domain, never brands of another organization", () => {
+    const shared: BrandHostMap = { ...map, hosts: [...map.hosts, { brandRef: "brand-a2", host: "live.brand-a.com", origin: "https://live.brand-a.com", updatedAt: "2026-12-09T00:00:00Z" }] };
+    expect(brandsOnHost(shared, "live.brand-a.com", "brand-a").sort()).toEqual(["brand-a2"]);
+    expect(hostOwnership(map, "live.brand-a.com", "brand-new", ["brand-a", "brand-new"])).toBe("sibling");
+    expect(hostOwnership(map, "live.brand-a.com", "brand-new", ["brand-new"])).toBe("other_org");
+    expect(hostOwnership(map, "live.unused.com", "brand-new", ["brand-new"])).toBeNull();
+    expect(hostOwnership(map, "live.brand-a.com", "brand-a", ["brand-a"])).toBeNull();
   });
 
   it("knows the organization's PubCommand room address", () => {

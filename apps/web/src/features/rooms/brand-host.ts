@@ -119,6 +119,23 @@ export function brandHostOf(map: BrandHostMap, brandId: string): string | null {
   return row ? cleanRoomHost(row.host) : null;
 }
 
+/** Other brands that store this host in Rooms (several brands may share one host since Webinar Rooms 382150f). */
+export function brandsOnHost(map: BrandHostMap, host: string, exceptBrandId: string): string[] {
+  const want = host.toLowerCase();
+  return map.hosts.filter((h) => h.brandRef !== exceptBrandId && cleanRoomHost(h.host) === want).map((h) => h.brandRef);
+}
+
+/**
+ * Who already uses a domain in Rooms, for "Connect domain": "sibling" when another brand of the same
+ * organization stores it (this brand may share it), "other_org" when a brand of another
+ * organization does (refused), null when no other brand does.
+ */
+export function hostOwnership(map: BrandHostMap, host: string, brandId: string, orgBrandIds: readonly string[]): "sibling" | "other_org" | null {
+  const others = brandsOnHost(map, host, brandId);
+  if (others.some((id) => !orgBrandIds.includes(id))) return "other_org";
+  return others.length ? "sibling" : null;
+}
+
 /** The brand's room origin: its stored host, else ROOMS_PUBLIC_URL (as configured; where rooms opened before brand addresses). */
 export function originForBrand(map: BrandHostMap, brandId: string, publicUrl: string): string {
   const host = brandHostOf(map, brandId);

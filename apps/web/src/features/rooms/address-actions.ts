@@ -1,9 +1,9 @@
 "use server";
 
-import { appendOrgAudit } from "@pubcommand/db";
+import { appendOrgAudit, tenantDb } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { assertAgentMay, rootDomain } from "@/lib/auth";
-import { brandHostMap, brandHostOf, forgetBrandHosts, hostOf } from "./brand-host";
+import { brandHostMap, brandHostOf, brandsOnHost, cleanRoomHost, forgetBrandHosts, hostOf, hostOwnership } from "./brand-host";
 import { roomsAction, withMessage } from "./guard";
 import { setOrgRoomAddress } from "./org-address";
 import { checkRoomDomain, clearVerified, connectRoomDomain, removeRoomDomain, roomDomainFor, roomsRailwayFromEnv, saveManualTarget } from "./room-address";
@@ -34,8 +34,24 @@ export async function connectRoomAddressAction(formData: FormData) {
   const ctx = await roomsAction("rooms.manage", BACK);
   const map = await brandHostMap(ctx.api);
   if (!map.supported) redirect(withMessage(BACK, "error", "Webinar Rooms does not support brand addresses yet. Update Webinar Rooms first."));
+  const orgBrandIds = (await tenantDb(ctx.resolved.id).brand.findMany({ select: { id: true } })).map((b) => b.id);
+  const typed = cleanRoomHost(field(formData, "host"));
+  // A domain another brand of this organization already uses in Rooms: share it. It already
+  // answers as Webinar Rooms with a certificate (it is live for that brand), so no Railway or DNS step.
+  if (typed && !brandHostOf(map, ctx.brand.id) && hostOwnership(map, typed, ctx.brand.id, orgBrandIds) === "sibling") {
+    if (await roomDomainFor(ctx.resolved.id, ctx.brand.id)) redirect(withMessage(BACK, "error", "Cancel the domain being set up for this brand first."));
+    try {
+      await ctx.api.setBrandHost(ctx.brand.id, typed);
+    } catch (error) {
+      redirect(withMessage(BACK, "error", apiErrorMessage(error)));
+    }
+    forgetBrandHosts();
+    await audit(ctx, "rooms.brand_host.shared", { host: typed });
+    redirect(withMessage(BACK, "notice", `${ctx.brand.name}'s rooms now open on ${typed}, shared with another brand of this organization.`));
+  }
   const reservedHosts = [hostOf(map.defaultOrigin), hostOf(ctx.api.config.publicUrl)].filter((h): h is string => !!h);
-  const takenHosts = map.hosts.filter((h) => h.brandRef !== ctx.brand.id).map((h) => h.host.toLowerCase());
+  // Only brands of other organizations block a domain (brands of one organization may share one).
+  const takenHosts = map.hosts.filter((h) => h.brandRef !== ctx.brand.id && !orgBrandIds.includes(h.brandRef)).map((h) => h.host.toLowerCase());
   const { client } = roomsRailwayFromEnv();
   const result = await connectRoomDomain(client, {
     organizationId: ctx.resolved.id,
@@ -96,10 +112,16 @@ export async function checkRoomAddressAction() {
 export async function useOrgRoomAddressAction() {
   await assertAgentMay("delete", "rooms");
   const ctx = await roomsAction("rooms.manage", BACK);
-  const before = brandHostOf(await brandHostMap(ctx.api), ctx.brand.id);
+  const map = await brandHostMap(ctx.api);
+  const before = brandHostOf(map, ctx.brand.id);
+  const owned = await roomDomainFor(ctx.resolved.id, ctx.brand.id);
+  // This brand's domain is shared by other brands of the organization: removing it would break their rooms.
+  if (owned && brandsOnHost(map, owned.hostname, ctx.brand.id).length) {
+    redirect(withMessage(BACK, "error", `Other brands of this organization also use ${owned.hostname}. Move them to the PubCommand address first.`));
+  }
   const result = await setOrgRoomAddress(ctx.api, ctx.brand.id, ctx.resolved.slug, rootDomain());
   if (!result.ok) redirect(withMessage(BACK, "error", result.error));
-  const pending = await roomDomainFor(ctx.resolved.id, ctx.brand.id);
+  const pending = owned;
   const { client } = roomsRailwayFromEnv();
   const removed = pending ? await removeRoomDomain(client, ctx.resolved.id, ctx.brand.id) : { hostname: null, railwayNote: null };
   if (!result.changed && !removed.hostname) redirect(withMessage(BACK, "notice", `${ctx.brand.name}'s rooms already open on ${result.host}.`));
@@ -114,8 +136,12 @@ export async function cancelRoomDomainAction() {
   const ctx = await roomsAction("rooms.manage", BACK);
   const pending = await roomDomainFor(ctx.resolved.id, ctx.brand.id);
   if (!pending) redirect(withMessage(BACK, "notice", "There is no domain being set up."));
-  if (brandHostOf(await brandHostMap(ctx.api), ctx.brand.id) === pending.hostname) {
+  const map = await brandHostMap(ctx.api);
+  if (brandHostOf(map, ctx.brand.id) === pending.hostname) {
     redirect(withMessage(BACK, "error", `${pending.hostname} is already live. Use "Go back to the PubCommand address" to move the rooms first.`));
+  }
+  if (brandsOnHost(map, pending.hostname, ctx.brand.id).length) {
+    redirect(withMessage(BACK, "error", `Other brands of this organization use ${pending.hostname}. Move them to the PubCommand address first.`));
   }
   const { client } = roomsRailwayFromEnv();
   const removed = await removeRoomDomain(client, ctx.resolved.id, ctx.brand.id);

@@ -28,12 +28,6 @@ export async function setOrgRoomAddress(api: RoomsClient, brandId: string, orgSl
   try {
     await api.setBrandHost(brandId, host);
   } catch (error) {
-    if (error instanceof RoomsApiError && error.code === "host_taken") {
-      return {
-        ok: false,
-        error: `Another brand already uses ${host}. Webinar Rooms gives each address to one brand for now, so use your own domain for this brand.`,
-      };
-    }
     if (error instanceof RoomsApiError) return { ok: false, error: error.message };
     throw error;
   }

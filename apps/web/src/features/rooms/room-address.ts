@@ -83,17 +83,21 @@ export async function roomDomainFor(organizationId: string, brandId: string): Pr
   return row ? toRow(row) : null;
 }
 
-/** Is this hostname already used: by another brand's room domain or by a PubCommand custom domain (any organization)? */
-async function hostnameInUse(hostname: string, brandId: string): Promise<string | null> {
+/**
+ * Is this hostname already used: by another brand's room domain or by a PubCommand custom domain
+ * (any organization)? Another brand of the same organization is told how to share it instead.
+ */
+async function hostnameInUse(hostname: string, brandId: string, organizationId: string): Promise<string | null> {
   const rows = await rawPrisma().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
     return tx.$queryRaw<{ kind: string }[]>`
-      SELECT 'rooms' AS kind FROM rooms_brand_domains WHERE hostname = ${hostname} AND brand_id <> ${brandId}::uuid
+      SELECT CASE WHEN organization_id = ${organizationId}::uuid THEN 'sibling' ELSE 'rooms' END AS kind FROM rooms_brand_domains WHERE hostname = ${hostname} AND brand_id <> ${brandId}::uuid
       UNION ALL
       SELECT 'site' AS kind FROM custom_domains WHERE hostname = ${hostname}
       LIMIT 1`;
   });
   const kind = rows[0]?.kind;
+  if (kind === "sibling") return "Another brand of this organization is still connecting that domain. Once it works there, connect it here to share it.";
   if (kind === "rooms") return "Another brand's rooms already use that domain.";
   if (kind === "site") return "That domain is connected to a PubCommand site (Settings → Domains). Use a different name, like live.yourbrand.com.";
   return null;
@@ -127,7 +131,7 @@ export async function connectRoomDomain(railway: RailwayClient | null, input: Co
   const db = tenantDb(input.organizationId);
   const existing = await db.roomsBrandDomain.findFirst({ where: { brandId: input.brandId }, select: { hostname: true } });
   if (existing) return { ok: false, error: `${existing.hostname} is already set up for this brand. Remove it first to use another domain.` };
-  const inUse = await hostnameInUse(hostname, input.brandId);
+  const inUse = await hostnameInUse(hostname, input.brandId, input.organizationId);
   if (inUse) return { ok: false, error: inUse };
 
   let railwayDomainId: string | null = null;

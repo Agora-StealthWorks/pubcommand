@@ -25,7 +25,7 @@ const { roomsClient } = await import("./client");
 
 const config = { baseUrl: "http://rooms.test", publicUrl: "https://watch.freemarketsociety.org", token: "t".repeat(32) };
 
-/** A Webinar Rooms brand-hosts API: hosts are unique, like Rooms' BrandHost table. */
+/** A Webinar Rooms brand-hosts API (382150f and later: several brands may store the same host). */
 function fakeRooms(initial: Record<string, string>) {
   const hosts = new Map(Object.entries(initial));
   const puts: string[] = [];
@@ -39,8 +39,6 @@ function fakeRooms(initial: Record<string, string>) {
       const brandRef = m[1]!;
       const { host } = JSON.parse(String(init.body)) as { host: string };
       puts.push(`${brandRef}=${host}`);
-      const owner = [...hosts].find(([, h]) => h === host)?.[0];
-      if (owner && owner !== brandRef) return Response.json({ error: "host_taken" }, { status: 409 });
       hosts.set(brandRef, host);
       return Response.json({ brandRef, host, origin: `https://${host}` });
     }
@@ -65,11 +63,11 @@ describe("setOrgRoomAddress", () => {
     expect(rooms.puts).toHaveLength(1);
   });
 
-  it("explains when another brand already has the organization address", async () => {
+  it("lets every brand of the organization share the organization address", async () => {
     const rooms = fakeRooms({ "brand-a": "validea.pubcommand.com" });
-    const result = await setOrgRoomAddress(rooms.api, "brand-b", "validea", "pubcommand.com");
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/Another brand already uses validea\.pubcommand\.com/);
+    expect(await setOrgRoomAddress(rooms.api, "brand-b", "validea", "pubcommand.com")).toEqual({ ok: true, host: "validea.pubcommand.com", changed: true });
+    expect(rooms.hosts.get("brand-a")).toBe("validea.pubcommand.com");
+    expect(rooms.hosts.get("brand-b")).toBe("validea.pubcommand.com");
   });
 
   it("refuses without a public root domain", async () => {
@@ -108,6 +106,12 @@ describe("autoOrgRoomAddress (a brand's first room)", () => {
     expect(audits).toEqual([{ action: "rooms.brand_host.org_default", targetType: "brand_host", targetId: "brand-a" }]);
   });
 
+  it("gives a second brand's first room the same organization address", async () => {
+    const rooms = fakeRooms({ "brand-a": "validea.pubcommand.com" });
+    expect(await autoOrgRoomAddress({ ...base, api: rooms.api, brandId: "brand-b", hadRooms: false })).toBe("validea.pubcommand.com");
+    expect(rooms.hosts.get("brand-b")).toBe("validea.pubcommand.com");
+  });
+
   it("does nothing on a Webinar Rooms build without brand addresses", async () => {
     const api = roomsClient("pubcommand:test", config, async () => Response.json({ error: "not_found" }, { status: 404 }));
     expect(await autoOrgRoomAddress({ ...base, api, brandId: "brand-a", hadRooms: false })).toBeNull();
@@ -121,17 +125,17 @@ describe("moveOrgRoomAddresses (the organization's slug changed)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("moves only the brands on the old organization address", async () => {
-    const rooms = fakeRooms({ "brand-a": "validea.pubcommand.com", "brand-b": "live.brand-b.com", "brand-fms": "watch.freemarketsociety.org" });
+  it("moves every brand of the organization on the old organization address, and only those", async () => {
+    const rooms = fakeRooms({ "brand-a": "validea.pubcommand.com", "brand-b": "validea.pubcommand.com", "brand-fms": "watch.freemarketsociety.org", "brand-other-org": "validea.pubcommand.com" });
     vi.stubGlobal("fetch", rooms.fetchImpl);
     process.env.ROOMS_API_URL = config.baseUrl;
     process.env.ROOMS_API_TOKEN = config.token;
     process.env.ROOMS_PUBLIC_URL = config.publicUrl;
     const moved = await moveOrgRoomAddresses({ organizationId: "org-1", oldSlug: "validea", newSlug: "validea-research", actorId: "user-1", rootDomain: "pubcommand.com" });
-    expect(moved).toBe(1);
-    expect(rooms.puts).toEqual(["brand-a=validea-research.pubcommand.com"]);
-    expect(rooms.hosts.get("brand-b")).toBe("live.brand-b.com");
+    expect(moved).toBe(2);
+    expect(rooms.puts.sort()).toEqual(["brand-a=validea-research.pubcommand.com", "brand-b=validea-research.pubcommand.com"]);
+    expect(rooms.hosts.get("brand-other-org")).toBe("validea.pubcommand.com");
     expect(rooms.hosts.get("brand-fms")).toBe("watch.freemarketsociety.org");
-    expect(audits.map((a) => a.action)).toEqual(["rooms.brand_host.slug_moved"]);
+    expect(audits.map((a) => a.action)).toEqual(["rooms.brand_host.slug_moved", "rooms.brand_host.slug_moved"]);
   });
 });

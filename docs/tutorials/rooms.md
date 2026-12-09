@@ -316,7 +316,7 @@ Tick the box and press **Go back to the PubCommand address**. Your rooms move to
 
 **Tips**
 
-- If your organization has several brands, only one brand can use the PubCommand address for now. Give the other brands their own domain.
+- Every brand of your organization can use the PubCommand address. Brands of one organization can also share your own domain: once it works for one brand, type the same domain under **Use your own domain** for the other brand and press **Connect domain**.
 - If your organization's web address (its slug) changes, rooms on the PubCommand address move to the new address by themselves.
 
 ## See the stats
