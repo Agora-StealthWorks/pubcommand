@@ -13,7 +13,8 @@ import type { ChatroomRole } from "./roles";
 
 export const STAFF_TOKEN_TTL_SECONDS = 120;
 
-export type StaffRole = { brandRef: string; role: Exclude<ChatroomRole, "none"> };
+/** `label` (optional, 24 characters at most) is shown in chat instead of the role name. */
+export type StaffRole = { brandRef: string; role: Exclude<ChatroomRole, "none">; label?: string };
 
 export type StaffTokenPayload = {
   v: 1;

@@ -109,3 +109,13 @@ describe("silent sign-in helpers", () => {
     expect(staffRoomHref("https://watch.example.org/r/a b")).toBe("/api/live-rooms/staff-sign-in?silent=1&return=https%3A%2F%2Fwatch.example.org%2Fr%2Fa%20b");
   });
 });
+
+describe("chat labels", () => {
+  it("accepts up to 24 characters and refuses markup", async () => {
+    const { cleanChatroomLabel } = await import("./roles");
+    expect(cleanChatroomLabel("  The   Publisher ")).toBe("The Publisher");
+    expect(cleanChatroomLabel("")).toBe("");
+    expect(cleanChatroomLabel("x".repeat(25))).toBeNull();
+    expect(cleanChatroomLabel("<b>Host</b>")).toBeNull();
+  });
+});

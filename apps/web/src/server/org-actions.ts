@@ -43,7 +43,7 @@ import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed, orgBrandRecord
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
 import { orgAudit, orgMutation } from "./org-mutation";
-import { chatroomRoleLabel, isChatroomRole } from "@/features/live-rooms-sso/roles";
+import { chatroomRoleLabel, isChatroomRole, cleanChatroomLabel } from "@/features/live-rooms-sso/roles";
 import { saveOrgBranding } from "@/features/org-branding/server";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
@@ -376,9 +376,11 @@ export async function changeMemberChatroomRole(formData: FormData) {
   const member = await db.membership.findFirst({ where: { userId, status: { in: ["ACTIVE", "INVITED"] } } });
   if (!member) redirect(`${href}?error=Unknown member.`);
   if (await db.aiAgent.count({ where: { userId } })) redirect(`${href}?error=${encodeURIComponent("AI agents cannot have a Live Rooms chat role.")}`);
-  if (member.chatroomRole === value) redirect(href);
-  await db.membership.updateMany({ where: { id: member.id }, data: { chatroomRole: value } });
-  await audit(ctx, "member.chatroom_role.changed", "membership", member.id, { userId, from: member.chatroomRole, to: value });
+  const label = cleanChatroomLabel(formData.get("chatroomLabel") ?? member.chatroomLabel);
+  if (label === null) redirect(`${href}?error=${encodeURIComponent("Use a chat label of 24 characters or fewer.")}`);
+  if (member.chatroomRole === value && member.chatroomLabel === label) redirect(href);
+  await db.membership.updateMany({ where: { id: member.id }, data: { chatroomRole: value, chatroomLabel: label } });
+  await audit(ctx, "member.chatroom_role.changed", "membership", member.id, { userId, from: member.chatroomRole, to: value, label });
   redirect(`${href}?notice=${encodeURIComponent(`Live Rooms chat role set to ${chatroomRoleLabel(value)}.`)}`);
 }
 

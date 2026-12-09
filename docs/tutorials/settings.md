@@ -43,7 +43,7 @@ A person's own app access always wins over their role and groups.
 
 1. Open **Settings → Users** and click the person.
 2. Under **Live Rooms chat role**, pick **Moderator**, **Host**, **Admin**, **Guest expert** or **None**.
-3. Press **Save chat role**. They can now sign in to your live rooms' chat as staff. Someone tied to one brand gets the role in that brand's rooms only.
+3. Optionally type a **Chat label** (like "Publisher"), shown on their messages instead of the role. Press **Save chat role**. They can now sign in to your live rooms' chat as staff. Someone tied to one brand gets the role in that brand's rooms only.
 
 ## Let people sign themselves up (optional)
 
