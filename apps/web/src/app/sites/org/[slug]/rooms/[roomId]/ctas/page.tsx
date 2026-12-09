@@ -83,7 +83,7 @@ function CtaEditor({ cta, zone, folders, defaultFolder }: { cta: RemoteCta | nul
           <legend className="mb-2 text-sm font-semibold">Kind</legend>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
             {CTA_KINDS.map((k) => (
-              <label key={k} className="flex min-h-16 cursor-pointer flex-col justify-center rounded-lg border border-line px-3 py-2 has-[:checked]:border-accent has-[:checked]:bg-[#eef2ff]">
+              <label key={k} className="flex min-h-16 cursor-pointer flex-col justify-center rounded-lg border border-line px-3 py-2 has-[:checked]:border-accent has-[:checked]:bg-[#eef2ff] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40">
                 <input type="radio" name="kind" value={k} defaultChecked={k === kind} className="sr-only" />
                 <span className="text-sm font-semibold">{CTA_KIND_LABELS[k]}</span>
                 <span className="text-xs text-muted">{CTA_KIND_HELP[k]}</span>

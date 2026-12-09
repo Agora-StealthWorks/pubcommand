@@ -46,7 +46,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                 <th className="px-3 py-2">Room</th>
                 <th className="px-3 py-2">Status</th>
                 <th className="px-3 py-2">Mode</th>
-                <th className="px-3 py-2">Who may enter</th>
+                <th className="px-3 py-2">Who gets in</th>
                 <th className="px-3 py-2">Stream</th>
                 <th className="px-3 py-2"> </th>
               </tr>
@@ -68,7 +68,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                   <td className="px-3 py-3">
                     <ModeBadge mode={roomModeNow(room).mode} pending={roomModeNow(room).switchingTo} />
                   </td>
-                  <td className="px-3 py-3 text-muted">{GATE_LABELS[room.gate].split(":")[0]}</td>
+                  <td className="px-3 py-3 text-muted">{GATE_LABELS[room.gate]}</td>
                   <td className="px-3 py-3 text-muted">{room.stream?.name ?? "None"}</td>
                   <td className="px-3 py-3 text-right">
                     {access.can.live ? (
