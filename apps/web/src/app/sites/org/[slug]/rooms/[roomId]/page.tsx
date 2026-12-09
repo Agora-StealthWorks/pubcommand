@@ -13,6 +13,7 @@ import {
 import { FormSwitches } from "@/features/rooms/form-switches";
 import { QUESTION_TEXT_MAX, QUESTION_TITLE_DEFAULT, QUESTION_TITLE_MAX } from "../../../../../../../../../modules/rooms/badges";
 import { TopBarFields } from "@/features/rooms/top-bar-form";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
 import { ResourcesForm } from "@/features/rooms/resources-form";
@@ -65,6 +66,7 @@ export default async function RoomSettingsPage({
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
@@ -97,7 +99,7 @@ export default async function RoomSettingsPage({
   const liveNow = MODE_HAS_LIVE_VIDEO[target];
   const sidebarNow = MODE_HAS_SIDEBAR[target];
   const chatNow = target === "COMMUNITY" || target === "LIVE_CHAT";
-  const url = roomUrl(api.config.publicUrl, room.slug);
+  const url = roomUrl(roomsOrigin, room.slug);
   const disabled = !access.can.write;
   return (
     <div className="space-y-4">

@@ -78,17 +78,25 @@ export function verifyStaffToken(token: string, roomsApiToken: string): StaffTok
 }
 
 /**
- * The `return` address must be on the Live Rooms viewer origin (ROOMS_PUBLIC_URL). Compares parsed
- * origins exactly, so `https://watch.example.org.evil.com` does not pass for `https://watch.example.org`.
+ * The `return` address must be on a Live Rooms address: any brand's room domain, the default
+ * PubCommand address, or ROOMS_PUBLIC_URL (`allowedRoomOrigins`, features/rooms/brand-host.ts).
+ * Compares parsed origins exactly, so `https://watch.example.org.evil.com` does not pass for
+ * `https://watch.example.org`.
  */
-export function allowedReturnUrl(value: string | null | undefined, roomsPublicUrl: string): string | null {
+export function allowedReturnUrl(value: string | null | undefined, roomsAddresses: string | readonly string[]): string | null {
   if (!value) return null;
   try {
     const target = new URL(value);
-    const rooms = new URL(roomsPublicUrl);
     if (target.protocol !== "https:" && target.protocol !== "http:") return null;
     if (target.username || target.password) return null;
-    if (target.origin !== rooms.origin) return null;
+    const origins = (typeof roomsAddresses === "string" ? [roomsAddresses] : roomsAddresses).flatMap((address) => {
+      try {
+        return [new URL(address).origin];
+      } catch {
+        return [];
+      }
+    });
+    if (!origins.includes(target.origin)) return null;
     return target.toString();
   } catch {
     return null;

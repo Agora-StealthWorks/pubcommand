@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { saveBrandChatRulesAction } from "@/features/rooms/actions";
 import { ChatRulesFields } from "@/features/rooms/chat-rules-form";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandShared, brandThemes, roomsSiteDomain } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
@@ -17,13 +18,14 @@ export default async function ChatRulesPage({ params, searchParams }: { params: 
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let themes;
   try {
     themes = await brandThemes(api, ctx.brand.id);
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const rules = chatRulesOf(brandShared(themes).chatRules, roomsSiteDomain(api));
+  const rules = chatRulesOf(brandShared(themes).chatRules, roomsSiteDomain(roomsOrigin));
   const disabled = !access.can.write;
   return (
     <div className="space-y-4">
