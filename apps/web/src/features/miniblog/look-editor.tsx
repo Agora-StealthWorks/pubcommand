@@ -1,5 +1,6 @@
 "use client";
 
+import { SitePreview } from "./site-preview";
 import { useState } from "react";
 import { HexColorInput } from "@/components/hex-color-input";
 import { THEMES, themeById, type ThemeId } from "../../../../../modules/miniblog/themes";
@@ -248,9 +249,8 @@ export function LookEditor({
       {followBrand ? <p className="text-xs text-muted">“Use the brand look” is on, so the header and link colors and the logo come from the brand when you save (the preview may show your own colors until then). Changing the header or link color above turns it off.</p> : null}
 
       <div>
-        <p className="text-sm font-semibold">Live preview</p>
-        <p className="text-xs text-muted">{sample ? "Your latest post" : "A sample post"} in this look. Updates as you change it.</p>
-        <div className="mt-2 max-h-[640px] overflow-auto rounded-xl border border-line shadow-sm">
+        <p className="mb-2 text-xs text-muted">{sample ? "Your latest post" : "A sample post"} in this look. Updates as you change it.</p>
+        <SitePreview label="Live preview" maxHeight="640px">
           <LookRoot look={look}>
             <BlogHeader look={look} logoSrc={logoSrc} name={siteName} href={null} />
             <div className="mb-wrap">
@@ -282,7 +282,7 @@ export function LookEditor({
               </footer>
             ) : null}
           </LookRoot>
-        </div>
+        </SitePreview>
       </div>
     </div>
   );

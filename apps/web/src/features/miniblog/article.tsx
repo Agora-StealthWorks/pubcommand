@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AdCodeRunner } from "./tracker";
-import { adTextParagraphs, type CustomAd, type SpaceItem, type SpaceLayout } from "../../../../../modules/miniblog/custom-ads";
+import { adTextParagraphs, type ButtonWidth, type CustomAd, type SpaceItem, type SpaceLayout } from "../../../../../modules/miniblog/custom-ads";
 import { contrastText, safeColor } from "../../../../../modules/miniblog/site";
+import { rewriteLinks } from "../../../../../modules/miniblog/links";
 import { FONT_STACKS, themeById, type MiniBlogTheme } from "../../../../../modules/miniblog/themes";
 
 /**
@@ -103,9 +104,18 @@ a.mb-textad{color:var(--mb-accent);text-decoration:underline}
 .mb-space-img{flex:none;width:34%;max-width:200px}
 .mb-space-img img{display:block;width:100%;height:auto;border-radius:4px}
 .mb-space .mb-btn{margin:12px 0 0}
+.mb-space-eyebrow{color:var(--mb-muted);text-align:var(--mb-ad-align,left);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.3;margin:0 0 4px}
 .mb-space-sub{color:var(--mb-muted);font-style:italic;text-align:var(--mb-ad-align,left);font-size:calc(var(--mb-ad-t,15px) + 2px);line-height:1.4;margin:-2px 0 12px;overflow-wrap:anywhere}
 .mb-space-t+.mb-space-t{margin-top:10px}
+.mb-space-rich{color:var(--mb-ink);font-size:var(--mb-ad-t,15px);line-height:1.6;overflow-wrap:anywhere}
+.mb-space-rich>*{margin:0}.mb-space-rich>*+*{margin-top:10px}.mb-space-rich+.mb-space-t{margin-top:10px}
+.mb-space-rich a{color:var(--mb-accent);text-decoration:underline}
+.mb-space-rich ul,.mb-space-rich ol{padding-left:1.4em;display:flow-root}.mb-space-rich ul{list-style:disc}.mb-space-rich ol{list-style:decimal}
 .mb-space-cta{text-align:var(--mb-ad-align,left)}.mb-space-cta .mb-btn{display:inline-block;margin:14px 0 0}
+.mb-space-cta-wide .mb-btn{width:66%;min-width:min(100%,260px);box-sizing:border-box}.mb-space-cta-full .mb-btn{width:100%;box-sizing:border-box}
+.mb-space-cta-large .mb-btn{font-size:20px;padding:15px 30px;border-radius:10px}
+@media (max-width:480px){.mb-space-cta-wide .mb-btn{width:100%}}
+@container (max-width:480px){.mb-space-cta-wide .mb-btn{width:100%}}
 .mb-space-cta .mb-space-btn{background:var(--mb-ad-button,var(--mb-button));color:var(--mb-ad-button-ink,var(--mb-button-ink))}
 .mb-space-wrap{display:block}.mb-space-wrap::after{content:"";display:table;clear:both}
 .mb-space-wrap .mb-space-img{float:left;width:38%;max-width:220px;margin:4px 16px 8px 0}
@@ -117,6 +127,7 @@ a.mb-textad{color:var(--mb-accent);text-decoration:underline}
 .mb-card .mb-stack{border-top:1px solid var(--mb-line);padding-top:14px}
 .mb-space-top{display:block}.mb-space-top .mb-space-img{width:100%;max-width:none;margin:0 0 12px}
 @media (max-width:480px){.mb-space{flex-direction:column-reverse}.mb-space-img{width:100%;max-width:none}.mb-space-wrap .mb-space-img{float:none;width:100%;max-width:none;margin:0 0 12px}}
+@container (max-width:480px){.mb-space{flex-direction:column-reverse}.mb-space-img{width:100%;max-width:none}.mb-space-wrap .mb-space-img{float:none;width:100%;max-width:none;margin:0 0 12px}}
 .mb-action{margin-top:24px;border-radius:8px;padding:20px}
 .mb-action.tletter{background:var(--mb-ad);border:var(--mb-action-border)}
 .mb-action.boxed{border:2px solid var(--mb-border)}
@@ -262,7 +273,18 @@ function AdText({ text, href, rel, details }: { text: string; href: string | nul
   );
 }
 
-function SpaceBody({ item, links, button, layout = "side", subhead }: { item: SpaceItem; links: AdLinks; button?: string | null; layout?: SpaceLayout; subhead?: string }) {
+/** Ad HTML from the rich-text editor, already sanitized (features/miniblog/ad-html.ts), with tracked links and sponsored rel. */
+function AdRichText({ html, links, details }: { html: string; links: AdLinks; details: ReactNode }) {
+  const tracked = rewriteLinks(html, (url) => links.href(url)).replace(/<a\b([^>]*?)\s+rel="[^"]*"/gi, "<a$1").replace(/<a\b/gi, '<a rel="nofollow sponsored noopener"');
+  return (
+    <>
+      <div className="mb-space-rich" dangerouslySetInnerHTML={{ __html: tracked }} />
+      {details ? <p className="mb-space-t">{details}</p> : null}
+    </>
+  );
+}
+
+function SpaceBody({ item, links, button, layout = "side", subhead, html, eyebrow, buttonWidth = "auto", buttonSize = "normal" }: { item: SpaceItem; links: AdLinks; button?: string | null; layout?: SpaceLayout; subhead?: string; html?: string; eyebrow?: string; buttonWidth?: ButtonWidth; buttonSize?: "normal" | "large" }) {
   const href = item.link ? links.href(item.link) : null;
   const rel = "nofollow sponsored noopener";
   const headline = item.headline ? (
@@ -277,16 +299,17 @@ function SpaceBody({ item, links, button, layout = "side", subhead }: { item: Sp
     )
   ) : null;
   const sub = subhead ? <p className="mb-space-sub">{subhead}</p> : null;
+  const label = eyebrow ? <p className="mb-space-eyebrow">{eyebrow}</p> : null;
   const details =
     href && !button ? (
       <a href={href} rel={rel}>
         Details here
       </a>
     ) : null;
-  const text = item.text ? <AdText text={item.text} href={href} rel={rel} details={details} /> : details ? <p className="mb-space-t">{details}</p> : null;
+  const text = html ? <AdRichText html={html} links={links} details={details} /> : item.text ? <AdText text={item.text} href={href} rel={rel} details={details} /> : details ? <p className="mb-space-t">{details}</p> : null;
   const cta =
     href && button ? (
-      <div className="mb-space-cta">
+      <div className={`mb-space-cta${buttonWidth === "auto" ? "" : ` mb-space-cta-${buttonWidth}`}${buttonSize === "large" ? " mb-space-cta-large" : ""}`}>
         <a className="mb-btn mb-space-btn" href={href} rel={rel}>
           {button}
         </a>
@@ -306,6 +329,7 @@ function SpaceBody({ item, links, button, layout = "side", subhead }: { item: Sp
   if (layout === "top" || layout === "left")
     return (
       <div className={`mb-space ${layout === "top" ? "mb-space-top" : "mb-space-wrap"}`}>
+        {label}
         {headline}
         {sub}
         {image}
@@ -316,6 +340,7 @@ function SpaceBody({ item, links, button, layout = "side", subhead }: { item: Sp
   return (
     <div className="mb-space">
       <div className="mb-space-body">
+        {label}
         {headline}
         {sub}
         {text}
@@ -345,7 +370,7 @@ export function CustomAdView({ ad, links }: { ad: CustomAd; links: AdLinks }) {
   if (ad.type === "space") {
     return (
       <aside className="mb-spacead" data-ad="space" style={style}>
-        <SpaceBody item={ad} links={links} button={ad.button} layout={ad.layout} subhead={ad.subhead} />
+        <SpaceBody item={ad} links={links} button={ad.button} layout={ad.layout} subhead={ad.subhead} html={ad.html} eyebrow={ad.eyebrow} buttonWidth={ad.buttonWidth} buttonSize={ad.buttonSize} />
       </aside>
     );
   }

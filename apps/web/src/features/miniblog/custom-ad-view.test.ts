@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AD_STYLE, type CustomAd } from "../../../../../modules/miniblog/custom-ads";
 import { CustomAdView } from "./article";
+import { cleanCustomAd } from "./ad-html";
 
 // The web vitest config compiles JSX with the classic runtime, which expects a global React.
 (globalThis as { React?: typeof React }).React = React;
 
 const links = { href: (url: string) => url, imageSrc: (id: string) => `/img/${id}` };
-const space = (style: Partial<typeof DEFAULT_AD_STYLE>): CustomAd => ({ type: "space", headline: "Big news", subhead: "", imageId: null, text: "Read this", link: "https://x.test", button: null, layout: "top", ...DEFAULT_AD_STYLE, ...style });
+const space = (style: Partial<typeof DEFAULT_AD_STYLE>): CustomAd => ({ type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "Big news", subhead: "", imageId: null, text: "Read this", html: "", link: "https://x.test", button: null, layout: "top", ...DEFAULT_AD_STYLE, ...style });
 const html = (ad: CustomAd) => renderToStaticMarkup(createElement(CustomAdView, { ad, links }));
 
 describe("CustomAdView style", () => {
@@ -51,5 +52,33 @@ describe("CustomAdView content", () => {
     expect(out).toContain("<strong>the one protein</strong>");
     expect(out).toContain('<a href="https://x.test" rel="nofollow sponsored noopener">eye-opening video</a>');
     expect(out.match(/class="mb-space-t"/g)?.length).toBe(2);
+  });
+});
+
+describe("CustomAdView rich text", () => {
+  it("cleans the editor HTML, points links at the tracked address and marks them sponsored", () => {
+    const ad = cleanCustomAd({ ...space({}), text: "", html: '<p>See <a href="https://x.test" rel="noopener" onclick="x()">this</a></p><script>alert(1)</script><img src=x onerror=alert(1)>' } as CustomAd);
+    const out = renderToStaticMarkup(createElement(CustomAdView, { ad, links: { href: (url: string) => (url === "https://x.test" ? "/b/s/go/1" : null), imageSrc: () => "" } }));
+    expect(out).not.toMatch(/script|onclick|onerror|<img/);
+    expect(out).toContain('<a rel="nofollow sponsored noopener" href="/b/s/go/1">this</a>');
+    expect(out).not.toContain("Read this");
+  });
+});
+
+describe("CustomAdView label", () => {
+  it("shows the small label above the headline", () => {
+    const out = html({ ...space({}), eyebrow: "Sponsored" } as CustomAd);
+    expect(out).toMatch(/<p class="mb-space-eyebrow">Sponsored<\/p><a class="mb-space-h"/);
+    expect(html(space({}))).not.toContain("mb-space-eyebrow");
+  });
+});
+
+describe("CustomAdView button width", () => {
+  it("makes the button wide or full width when asked", () => {
+    const withButton = (buttonWidth: string) => html({ ...space({}), button: "Watch", buttonWidth } as CustomAd);
+    expect(withButton("auto")).toContain('<div class="mb-space-cta">');
+    expect(withButton("wide")).toContain('class="mb-space-cta mb-space-cta-wide"');
+    expect(withButton("full")).toContain('class="mb-space-cta mb-space-cta-full"');
+    expect(html({ ...space({}), button: "Watch", buttonWidth: "wide", buttonSize: "large" } as CustomAd)).toContain('class="mb-space-cta mb-space-cta-wide mb-space-cta-large"');
   });
 });

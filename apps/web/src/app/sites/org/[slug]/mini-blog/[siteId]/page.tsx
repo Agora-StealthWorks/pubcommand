@@ -1,4 +1,5 @@
 import { MiniBlogRichText } from "@/features/miniblog/rich-text";
+import { cleanAdLibrary } from "@/features/miniblog/ad-html";
 import { tenantDb } from "@pubcommand/db";
 import { Badge, Button, Input, Textarea } from "@pubcommand/ui";
 import Link from "next/link";
@@ -18,7 +19,7 @@ import { createPost, deleteLibraryAd, deleteSite, restorePost, saveAdCodes, save
 import { LibraryAdForm } from "@/features/miniblog/ad-fields";
 import { miniBlogPath } from "../../../../../../../../../modules/miniblog/paths";
 import { AD_NETWORKS, CONTENT_AD_SHORTCODE, networkLabel, parseAdCodes } from "../../../../../../../../../modules/miniblog/ads";
-import { customAdSummary, libraryAdStats, parseAdLibrary } from "../../../../../../../../../modules/miniblog/custom-ads";
+import { customAdSummary, libraryAdStats } from "../../../../../../../../../modules/miniblog/custom-ads";
 import { mediumOptions, subscribeKind } from "../../../../../../../../../modules/miniblog/mediums";
 import { checkSite, postState } from "../../../../../../../../../modules/miniblog/site";
 import { formatPct, type PostStats } from "../../../../../../../../../modules/miniblog/stats";
@@ -87,7 +88,7 @@ export default async function MiniBlogPage({ params, searchParams }: { params: P
   const branding = siteBranding(site, ctx.brand.name, publicUrl.replace(/\/(\?.*)?$/, ""));
   const latest = posts[0];
   const editing = codes.find((code) => code.id === query.edit) ?? null;
-  const library = parseAdLibrary(site.adLibrary);
+  const library = cleanAdLibrary(site.adLibrary);
   const editingLib = query.lib === "new" ? "new" : (library.find((item) => item.id === query.lib) ?? null);
   const slotUse = (field: "topAd" | "contentAd" | "bottomAd") => {
     const used = posts.filter((post) => post[field] !== "none").length;

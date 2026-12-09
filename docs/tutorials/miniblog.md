@@ -48,18 +48,19 @@ Every post has three ad spots: the **Top ad** (above the post), the **Content ad
    - **No ad**.
    - **Custom ad**: write it right there. Pick the type:
      - **Text ad**: a short line in a grey box, with an optional link.
-     - **Space ad**: a **Headline**, an optional **Subheadline** (a small italic line under it, like “(It's So Easy)”), an image (click **Upload image**), some **Short text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, **Image right, text beside**, or **Image left, text wraps**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text; tick **Button color** to give it its own color).
+     - **Space ad**: an optional **Small label above the headline** (click **+ Add “Sponsored”**, or type your own, like “Advertisement”), a **Headline**, an optional **Subheadline** (a small italic line under it, like “(It's So Easy)”), an image (click **Upload image**), the **Text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, **Image right, text beside**, or **Image left, text wraps**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text; pick its **Button width**: **Normal**, **Wide** or **Full width**, and its **Button size**: **Normal** or **Large**; tick **Button color** to give it its own color).
      - **Space ad stack**: a **Header** like “Further reading”, then up to 4 small space ads. Click **+ Add another ad to the stack** for each one.
 
-     In the **Short text**, leave a blank line to start a new paragraph. Put two stars around words for **bold** (`**the one protein**`), one star for *italic* (`*almost no woman*`), and square brackets to make words a link to the ad's link (`[eye-opening video]`).
+     The space ad's **Text** box is a full editor, like the post body: select words and use the toolbar for **bold**, *italic*, underline, text color, highlight, alignment, lists and links. To make words a link, select them, click the link button and paste the address (usually the same as the ad's **Link**). Clicks on these links count as ad clicks. Stack items still use a short plain **Short text** box, where two stars make **bold**, one star *italic*, and [square brackets] link words to the item's link.
 
      For a space ad or a stack, open **Style** to set **Align headline** (**Left**, **Center** or **Right**; with a button it lines up the button too), the **Headline size** and the **Text size** (Small to Huge). Under **Colors**: tick **Link color** to give its links their own color, and **Background** or **Border** to put a colored box behind it. With a border, pick its **Border thickness**. Each one has its own color.
    - **From ad library**: pick a saved ad.
    - **Ad zone**: pick a zone from the list.
 3. Do the same for **Content ad**. Then click **+ Content ad** in the body's toolbar where it should show.
 4. For **Bottom ad**, also pick **Above “Action to take”** or **Below “Action to take”**.
+5. To move an ad to another spot, click **Swap with** and the spot's name (**Top ad**, **Content ad** or **Bottom ad**) at the top of the ad. The two spots trade their ads, with all their text, images and style. Click **Save** to keep it.
 
-   *You'll see:* the ads in the **Live preview** on the right (for an ad zone, click **Load live preview**).
+   *You'll see:* the ads in the **Live preview** on the right (for an ad zone, click **Load live preview**). The preview is drawn at the real page width and shrunk to fit, so line breaks and wrapping match the live site. Click **Phone** above it to see the phone layout.
 
 **Tip:** to reuse a custom ad later, type a name under **Save to ad library as** before you save the post.
 

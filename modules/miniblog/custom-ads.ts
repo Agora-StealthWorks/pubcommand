@@ -17,6 +17,8 @@
  * and referenced by id; they are served at `/b/<site>/asset/<id>`.
  */
 
+import { extractLinks } from "./links";
+
 export const AD_SLOTS = ["top", "content", "bottom"] as const;
 export type AdSlot = (typeof AD_SLOTS)[number];
 
@@ -82,7 +84,20 @@ function size(value: unknown, min: number, max: number): number | null {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : null;
 }
 /** button: null = a "Details here" link after the text; text = a button under it. */
-export type SpaceAdContent = { type: "space"; headline: string; subhead: string; imageId: string | null; text: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
+/**
+ * html: the text written in the rich-text editor (bold, italic, colors, alignment, lists,
+ * links). It replaces `text` when set; `text` is the older plain text with light markup
+ * (see adTextParagraphs), still read for ads written before the editor. The HTML is NOT
+ * cleaned here (this module is pure): the web app runs the rich-text sanitizer on save and
+ * before every render (`features/miniblog/ad-html.ts`).
+ */
+/** How wide a space ad's button is: fit its text, about two thirds of the ad, or the whole width. */
+export const BUTTON_WIDTHS = ["auto", "wide", "full"] as const;
+export type ButtonWidth = (typeof BUTTON_WIDTHS)[number];
+
+/** eyebrow: a small label above the headline ("Sponsored", "Advertisement"); "" = none. */
+export type SpaceAdContent = { type: "space"; eyebrow: string; buttonWidth: ButtonWidth; buttonSize: "normal" | "large"; headline: string; subhead: string; imageId: string | null; text: string; html: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
+export const MAX_AD_HTML = 8000;
 export type StackAdContent = { type: "stack"; header: string; items: SpaceItem[] } & AdBox;
 export type CustomAd = TextAdContent | SpaceAdContent | StackAdContent;
 
@@ -153,7 +168,8 @@ export function parseCustomAd(raw: unknown): CustomAd | null {
   if (ad.type === "space") {
     const item = spaceItem(ad);
     const layout = (SPACE_LAYOUTS as readonly unknown[]).includes(ad.layout) ? (ad.layout as SpaceLayout) : "top";
-    return { type: "space", headline: item?.headline ?? "", subhead: line(ad.subhead, 200), imageId: item?.imageId ?? null, text: item?.text ?? "", link: item?.link ?? null, button: line(ad.button, 60) || null, layout, ...box(ad) };
+    const html = typeof ad.html === "string" && htmlText(ad.html) ? ad.html.trim().slice(0, MAX_AD_HTML) : "";
+    return { type: "space", eyebrow: line(ad.eyebrow, 40), buttonWidth: (BUTTON_WIDTHS as readonly unknown[]).includes(ad.buttonWidth) ? (ad.buttonWidth as ButtonWidth) : "auto", buttonSize: ad.buttonSize === "large" ? "large" : "normal", headline: item?.headline ?? "", subhead: line(ad.subhead, 200), imageId: item?.imageId ?? null, text: html ? "" : (item?.text ?? ""), html, link: item?.link ?? null, button: line(ad.button, 60) || null, layout, ...box(ad) };
   }
   if (ad.type === "stack") {
     const items = (Array.isArray(ad.items) ? ad.items : []).map(spaceItem).filter((item): item is SpaceItem => Boolean(item)).slice(0, MAX_STACK_ITEMS);
@@ -258,6 +274,50 @@ function paragraphRuns(paragraph: string): AdTextRun[] {
   return runs;
 }
 
+/** The visible text of some HTML (tags dropped, common entities decoded, spaces collapsed). */
+export function htmlText(html: string | null | undefined): string {
+  return String(html ?? "")
+    .replace(/<(br|\/p|\/li|\/div|\/h[1-6])\b[^>]*>/gi, " ")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A space ad's text as plain words (its editor HTML, or the older plain text). */
+export function spaceText(ad: Pick<SpaceAdContent, "html" | "text">): string {
+  return ad.html ? htmlText(ad.html) : adPlainText(ad.text);
+}
+
+const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * The older plain text (with its light markup) as editor HTML, so an ad written
+ * before the rich-text editor opens in it looking the same. [words] become links
+ * to the ad's link (dropped when it has none).
+ */
+export function adTextToHtml(text: string, link: string | null): string {
+  return adTextParagraphs(text)
+    .map((runs) => {
+      const inner = runs
+        .map((run) => {
+          let html = escapeHtml(run.text).replace(/\n/g, "<br>");
+          if (run.italic) html = `<em>${html}</em>`;
+          if (run.bold) html = `<strong>${html}</strong>`;
+          if (run.link && link) html = `<a href="${escapeHtml(link)}">${html}</a>`;
+          return html;
+        })
+        .join("");
+      return `<p>${inner}</p>`;
+    })
+    .join("");
+}
+
 /** Ad text without its markup, for labels and summaries. */
 export function adPlainText(text: string): string {
   return adTextParagraphs(text)
@@ -271,7 +331,7 @@ export function adPlainText(text: string): string {
 export function hasContent(ad: CustomAd | null | undefined): ad is CustomAd {
   if (!ad) return false;
   if (ad.type === "text") return Boolean(ad.text);
-  if (ad.type === "space") return Boolean(ad.headline || ad.text || ad.imageId);
+  if (ad.type === "space") return Boolean(ad.headline || ad.text || htmlText(ad.html) || ad.imageId);
   return ad.items.length > 0;
 }
 
@@ -279,7 +339,11 @@ export function hasContent(ad: CustomAd | null | undefined): ad is CustomAd {
 export function customAdLinks(ad: CustomAd | null | undefined): { url: string; label: string }[] {
   if (!ad) return [];
   if (ad.type === "text") return ad.link ? [{ url: ad.link, label: ad.text.slice(0, 200) || "Custom ad" }] : [];
-  if (ad.type === "space") return ad.link ? [{ url: ad.link, label: ad.headline || adPlainText(ad.text).slice(0, 120) || "Space ad" }] : [];
+  if (ad.type === "space") {
+    // The ad's link first (headline, image, button), then any other link written in its text.
+    const own = ad.link ? [{ url: ad.link, label: ad.headline || spaceText(ad).slice(0, 120) || "Space ad" }] : [];
+    return [...own, ...extractLinks(ad.html).filter((link) => link.url !== ad.link).map((link) => ({ url: link.url, label: link.label || ad.headline || "Space ad" }))];
+  }
   return ad.items.filter((item) => item.link).map((item) => ({ url: item.link!, label: item.headline || adPlainText(item.text).slice(0, 120) || "Space ad" }));
 }
 
@@ -293,14 +357,14 @@ export function customAdImages(ad: CustomAd | null | undefined): string[] {
 
 /** A short line for lists: "Space ad · Just 15 trading days left". */
 export function customAdSummary(ad: CustomAd): string {
-  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || adPlainText(ad.text) : ad.header || ad.items[0]?.headline || "";
+  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || spaceText(ad) : ad.header || ad.items[0]?.headline || "";
   const kind = ad.type === "stack" ? `${CUSTOM_AD_TYPE_LABEL.stack} (${ad.items.length})` : CUSTOM_AD_TYPE_LABEL[ad.type];
   return title ? `${kind} · ${title.slice(0, 80)}` : kind;
 }
 
 export function emptyCustomAd(type: CustomAdType): CustomAd {
   if (type === "text") return { type: "text", text: "", link: null };
-  if (type === "space") return { type: "space", headline: "", subhead: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
+  if (type === "space") return { type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "", subhead: "", imageId: null, text: "", html: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
   return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], ...DEFAULT_AD_STYLE };
 }
 

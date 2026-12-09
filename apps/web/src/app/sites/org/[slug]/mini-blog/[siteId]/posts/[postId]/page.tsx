@@ -1,4 +1,5 @@
 import { tenantDb } from "@pubcommand/db";
+import { cleanAdLibrary, cleanCustomAdJson } from "@/features/miniblog/ad-html";
 import { Badge, Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,7 +16,7 @@ import { can } from "@pubcommand/core";
 import { deletePost, savePost } from "@/features/miniblog/actions";
 import { miniBlogPath } from "../../../../../../../../../../../modules/miniblog/paths";
 import { parseAdCodes } from "../../../../../../../../../../../modules/miniblog/ads";
-import { parseAdLibrary, parseBottomPosition } from "../../../../../../../../../../../modules/miniblog/custom-ads";
+import { parseBottomPosition } from "../../../../../../../../../../../modules/miniblog/custom-ads";
 import { postState } from "../../../../../../../../../../../modules/miniblog/site";
 import { formatZoned, utcToZonedLocal, zoneLabel } from "../../../../../../../../../../../modules/miniblog/time";
 
@@ -102,11 +103,11 @@ export default async function MiniBlogPostEditor({ params, searchParams }: { par
         siteName={site.name}
         categories={site.postCategories}
         adCodes={codes}
-        library={parseAdLibrary(site.adLibrary)}
+        library={cleanAdLibrary(site.adLibrary)}
         ads={{
-          top: { choice: post.topAd, text: post.topAdText, link: post.topAdLink, custom: post.topAdCustom },
-          content: { choice: post.contentAd, text: post.contentAdText, link: post.contentAdLink, custom: post.contentAdCustom },
-          bottom: { choice: post.bottomAd, text: post.bottomAdText, link: post.bottomAdLink, custom: post.bottomAdCustom },
+          top: { choice: post.topAd, text: post.topAdText, link: post.topAdLink, custom: cleanCustomAdJson(post.topAdCustom) },
+          content: { choice: post.contentAd, text: post.contentAdText, link: post.contentAdLink, custom: cleanCustomAdJson(post.contentAdCustom) },
+          bottom: { choice: post.bottomAd, text: post.bottomAdText, link: post.bottomAdLink, custom: cleanCustomAdJson(post.bottomAdCustom) },
         }}
         bottomPosition={parseBottomPosition(post.bottomAdPosition)}
         zoneLabel={zoneLabel(post.publishAt, timeZone)}
