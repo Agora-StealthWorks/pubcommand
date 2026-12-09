@@ -57,14 +57,15 @@ export default async function RoomChatPage({
       api.listRooms(ctx.brand.id),
       brandThemes(api, ctx.brand.id),
       roomsZone(ctx.resolved.id),
-      api.listChatLog(roomId),
+      // The log shows held and hidden messages: Live controls access (rooms.live), as before.
+      access.can.live ? api.listChatLog(roomId) : Promise.resolve([] as Awaited<ReturnType<typeof api.listChatLog>>),
       unlessOlder(api.listBadges(ctx.brand.id)),
     ]);
     // The log's channels: the room's channels, its event chats and the moderator chat.
     const logs = logChannels(channels, allEventChats ?? [], recent);
     const current = logs.find((c) => c.id === query.channel) ?? logs[0] ?? null;
     // One channel's own latest 200 (the room-wide list may hold only a few of a quiet channel's).
-    const messages = current ? await api.listChatLog(roomId, current.id) : recent;
+    const messages = current && access.can.live ? await api.listChatLog(roomId, current.id) : recent;
     data = { room, channels, script, bots, eventMode, eventChats: eventMode ? allEventChats : null, rooms, themes, zone, logs, current, messages, badges };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
@@ -108,9 +109,13 @@ export default async function RoomChatPage({
             {current ? `${channelLabel(current)}: ` : ""}the latest {log.messages.length} message{log.messages.length === 1 ? "" : "s"}, oldest first, as viewers see them. Held and hidden messages are
             marked; only staff see them.{badges === null ? " Badges show once Webinar Rooms is updated." : ""}
           </p>
-          <div className="max-h-[70vh] overflow-y-auto">
-            <ChatLog messages={log.messages} pinned={log.pinned} badges={badges ?? []} publicUrl={api.config.publicUrl} zone={zone} />
-          </div>
+          {access.can.live ? (
+            <div className="max-h-[70vh] overflow-y-auto">
+              <ChatLog messages={log.messages} pinned={log.pinned} badges={badges ?? []} publicUrl={api.config.publicUrl} zone={zone} />
+            </div>
+          ) : (
+            <p className="rounded-lg bg-canvas p-3 text-sm text-muted">The chat log is for people who can use Live controls.</p>
+          )}
         </section>
 
         <div className="min-w-0 space-y-4">
