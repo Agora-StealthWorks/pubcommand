@@ -19,30 +19,8 @@ function textStyle(value: unknown): Obj {
   return { font: s.font, weight: s.weight, size: s.size, color: s.color, uppercase: s.uppercase, italic: s.italic, glow: s.glow ?? null };
 }
 
-/**
- * The old arrow bent its control point toward the corner under the tip (a "hockey stick"); the new one
- * offsets it sideways from the middle. Find the sideways offset that puts the control point in the same place.
- */
-export function convertBend(o: Obj): number {
-  const x1 = num(o.x1, 0.3);
-  const y1 = num(o.y1, 0.75);
-  const x2 = num(o.x2, 0.7);
-  const y2 = num(o.y2, 0.35);
-  const b = num(o.bend, 0.55);
-  if (o.style === "straight") return 0;
-  // Work in a 2:1 canvas so the angle matches a promo chart.
-  const W = 2;
-  const mx = ((x1 + x2) / 2) * W;
-  const my = (y1 + y2) / 2;
-  const [kx, ky] = b >= 0 ? [x2 * W, y1] : [x1 * W, y2];
-  const cx = mx + (kx - mx) * Math.abs(b);
-  const cy = my + (ky - my) * Math.abs(b);
-  const dx = (x2 - x1) * W;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const along = ((cx - mx) * -dy + (cy - my) * dx) / len;
-  return Math.max(-1, Math.min(1, along / (len * 0.35)));
-}
+/** The old app's arrow defaults, which differ from PubCommand's: an imported arrow missing a field keeps the old look. */
+const OLD_ARROW = { bend: 0.55, width: 14, head: "filled", headSize: 4 } as const;
 
 function overlay(value: unknown, perf: { legacy: boolean; boxes: boolean; arrows: boolean }): Obj | null {
   const o = obj(value);
@@ -59,7 +37,15 @@ function overlay(value: unknown, perf: { legacy: boolean; boxes: boolean; arrows
     case "text":
       return { ...o, style: textStyle(o.style) };
     case "arrow":
-      return { ...o, shape: o.style ?? "curve", bend: convertBend(o), perfColor: Boolean(o.perfColor) || (perf.legacy && perf.arrows) };
+      // The old hockey-stick swoop and head, drawn the way the old app drew them (render.ts arrowGeometry).
+      return {
+        ...OLD_ARROW,
+        ...o,
+        shape: o.style ?? "curve",
+        curve: "hockey",
+        bend: num(o.bend, OLD_ARROW.bend),
+        perfColor: Boolean(o.perfColor) || (perf.legacy && perf.arrows),
+      };
     case "dot": {
       // The old label sat centered above the dot in the dot's color, 2.4× its radius.
       const radius = num(o.radius, 14);

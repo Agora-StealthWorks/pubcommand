@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { autoInterval } from "./bot";
 import { familyOf, fontFileFor, snapWeight } from "./font-catalog";
-import { applyPerfColors, barIndex, dateTicks, measureText, niceTicks, renderChart, withoutSource } from "./render";
+import { applyPerfColors, arrowGeometry, barIndex, dateTicks, measureText, niceTicks, renderChart, withoutSource } from "./render";
 import { SIZE_PRESETS, normalizeSpec, normalizeTheme, type ArrowOverlay, type SizePreset } from "./spec";
 import { fromOxfordHub } from "./oxfordhub";
 import { STARTER_TEMPLATES, defaultSpec, startersFor } from "./templates";
@@ -181,11 +181,28 @@ describe("older charts keep their look", () => {
 
   it("fills in the new options with defaults that change nothing", () => {
     const spec = normalizeSpec({ overlays: [{ type: "arrow" }, { type: "dot" }, { type: "headline", box: { fill: "#fff" } }] }, "2024-01-01");
-    expect(spec.overlays[0]).toMatchObject({ shape: "curve", head: "filled", headSize: 3.2, taper: false, perfColor: false });
+    expect(spec.overlays[0]).toMatchObject({ shape: "curve", curve: "arc", head: "filled", headSize: 3.2, taper: false, perfColor: false });
     expect(spec.overlays[1]).toMatchObject({ hollow: false, fill: null, ring: null });
     expect(spec.overlays[2]).toMatchObject({ lineHeight: 1.08, sub: null, box: { shadow: false } });
     expect(spec.theme.yAxis).toMatchObject({ prefix: null, min: null, max: null, ticks: 5, decimals: -1, growth: null });
     expect(spec.lineLabels).toBe(false);
+  });
+
+  it("draws a hockey-stick arrow the way the OxfordHub Chart Builder did", () => {
+    const base = { x1: 0.1, y1: 0.9, x2: 0.9, y2: 0.1, bend: 0.6, width: 10, head: "filled" as const, headSize: 4 };
+    const g = arrowGeometry({ ...base, curve: "hockey" }, 1, 2000, 1000);
+    // The control point moves 60% of the way from the middle toward the corner under the tip (x2, y1).
+    expect(g.cx).toBeCloseTo(1000 + (1800 - 1000) * 0.6);
+    expect(g.cy).toBeCloseTo(500 + (900 - 500) * 0.6);
+    // Head length is width × headSize, never capped; a filled head covers 70% of it.
+    expect(g.head).toBe(40);
+    expect(Math.hypot(g.x2 - g.base.x, g.y2 - g.base.y)).toBeCloseTo(28);
+    // A negative bend swings toward the other corner (x1, y2).
+    const flipped = arrowGeometry({ ...base, bend: -1, curve: "hockey" }, 1, 2000, 1000);
+    expect([flipped.cx, flipped.cy]).toEqual([200, 100]);
+    // Arc arrows (the default) keep PubCommand's sideways bow.
+    const arc = arrowGeometry(base, 1, 2000, 1000);
+    expect(arc.cx).toBeCloseTo(1000 + (800 / Math.hypot(1600, 800)) * 0.6 * Math.hypot(1600, 800) * 0.35);
   });
 
   it("accepts the old app's arrow `style` field", () => {
@@ -293,9 +310,11 @@ describe("OxfordHub template import", () => {
     expect(style.theme.title.font).toBe("Barlow Condensed");
     expect(style.overlays.map((o) => o.type)).toEqual(["headline", "arrow", "band"]);
     const arrow = style.overlays[1] as ArrowOverlay;
-    // Up and to the right with the old hockey-stick bend: the curve sags below the straight line.
-    expect(arrow.bend).toBeGreaterThan(0);
-    expect(arrow.headSize).toBe(4);
+    // The old hockey-stick bend, kept as-is and drawn the old way.
+    expect(arrow).toMatchObject({ curve: "hockey", bend: 0.55, shape: "curve", width: 14, head: "filled", headSize: 4 });
+    // Fields the old template left out take the old app's defaults, not PubCommand's.
+    const bare = fromOxfordHub({ overlays: [{ id: "a", type: "arrow", x1: 0.2, y1: 0.8, x2: 0.8, y2: 0.2 }] }).overlays[0] as ArrowOverlay;
+    expect(bare).toMatchObject({ curve: "hockey", bend: 0.55, width: 14, head: "filled", headSize: 4 });
   });
 
   it("renders every imported template without broken numbers", () => {

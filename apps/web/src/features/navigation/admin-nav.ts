@@ -190,6 +190,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permissions: [PLATFORM_PERMISSIONS.manageIspy],
       },
       {
+        href: "/chart-templates",
+        label: "ChartBuilder templates",
+        description: "The predefined ChartBuilder templates every organization gets. Edit their look, add new ones, hide or remove them.",
+        permissions: [PLATFORM_PERMISSIONS.manageModules],
+      },
+      {
         href: "/ai-models",
         label: "AI Models",
         description: "Speed, cost and failures of every AI feature, which model each uses, and a test bench to try other models.",

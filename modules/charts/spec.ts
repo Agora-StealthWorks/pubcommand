@@ -101,6 +101,12 @@ export type ArrowOverlay = {
   y2: number;
   /** -1..1: 0 is straight, 1 is a full swoop. */
   bend: number;
+  /**
+   * How `bend` shapes a curved arrow. arc: the control point moves sideways from the middle (an even bow).
+   * hockey: the control point moves toward the corner under the tip (flat start, steep finish), with the
+   * head drawn the way the OxfordHub Chart Builder drew it. Imported OxfordHub templates use hockey.
+   */
+  curve: "arc" | "hockey";
   color: string;
   width: number;
   shape: "curve" | "straight";
@@ -435,6 +441,7 @@ export function normalizeOverlay(value: unknown, index = 0): Overlay | null {
         x2: pos(o.x2, 0.7),
         y2: pos(o.y2, 0.35),
         bend: num(o.bend, 0.4, -1, 1),
+        curve: pick(o.curve, ["arc", "hockey"] as const, "arc"),
         color: safeColor(o.color, "#ffffff"),
         width: num(o.width, 12, 1, 80),
         shape: pick(o.shape ?? o.style, ["curve", "straight"] as const, "curve"),

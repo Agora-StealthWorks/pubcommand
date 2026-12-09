@@ -20,21 +20,25 @@ import {
 } from "../../../../../modules/charts/spec";
 import { TOKEN_HELP, isoDate, literalFigures, type ChartBar } from "../../../../../modules/charts/tokens";
 import type { SaveResult } from "./actions";
-import { ColorField, DesignSections, HeadlineControls, Inspector, NumberField, toHex } from "./design-controls";
+import { ColorField, DesignSections, HeadlineControls, Inspector, NumberField, toHex, type UpDownColors } from "./design-controls";
+import { IMAGE_ACCEPT, isImageFile, toUploadable } from "./image-upload";
 import { TemplateBar } from "./template-bar";
 import type { CompareSeries, SeriesResult } from "./market";
 
 export type EditorSeries = { symbol: string; name: string; source: string; unit: "$" | ""; warnings: string[]; bars: ChartBar[]; compare?: CompareSeries[] };
 
+export type EditorImage = { id: string; filename: string; aspect: number };
+
 export type TickerHit = { symbol: string; name: string; kind: string; exchange: string };
 
-export type EditorTemplate = { id: string; name: string; category: string; style: StyleSpec; locked?: boolean; mine?: boolean };
+/** kind: app = app-wide (console), org = the organization's predefined, team = anyone's. Older callers leave it out. */
+export type EditorTemplate = { id: string; name: string; category: string; style: StyleSpec; locked?: boolean; kind?: "app" | "org" | "team"; mine?: boolean };
 
 export type EditorActions = {
   fetchSeries: (data: unknown) => Promise<SeriesResult>;
   save: (input: { spec: unknown; chartId?: string | null; projectId?: string | null; name?: string; asCopy?: boolean }) => Promise<SaveResult>;
   createProject: (input: { name: string }) => Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }>;
-  saveTemplate: (input: { name: string; category: string; spec: unknown }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  saveTemplate: (input: { name: string; description?: string; category: string; spec: unknown }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
   /** Optional so older callers (the viewport harness) keep working; template mode needs it. */
   updateTemplate?: (input: {
     templateId: string;
@@ -43,7 +47,10 @@ export type EditorActions = {
     category: string;
     spec: unknown;
   }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
-  uploadImage: (form: FormData) => Promise<{ ok: true; id: string; aspect: number } | { ok: false; error: string }>;
+  /** Left out in the console: images belong to one organization, so app-wide templates have none. */
+  uploadImage?: (form: FormData) => Promise<{ ok: true; id: string; aspect: number } | { ok: false; error: string }>;
+  /** The organization's uploaded images (logos), newest first, to add again without uploading. Optional for older callers. */
+  listImages?: () => Promise<EditorImage[]>;
   /** Optional so older callers (the viewport harness) keep working; without it the box is plain text. */
   searchTickers?: (query: string) => Promise<TickerHit[]>;
 };
@@ -66,6 +73,8 @@ type Props = {
   chartId: string | null;
   /** Template mode: the editor saves its look back over this template instead of saving a chart. */
   editingTemplate?: { id: string; name: string; description: string; category: string } | null;
+  /** Console → ChartBuilder templates: the editor edits app-wide templates only (no downloads, charts or images). */
+  consoleMode?: { backHref: string } | null;
   chartName: string;
   projectId: string | null;
   templates: EditorTemplate[];
@@ -113,7 +122,7 @@ function templateFor(type: Overlay["type"], spec: ChartSpec): Overlay | null {
         style: { size: 40, weight: 700, color: dark ? "#0b1220" : "#ffffff" },
       });
     case "arrow":
-      return normalizeOverlay({ id, type, x1: 0.3, y1: 0.78, x2: 0.7, y2: 0.4, bend: 0.35, color: dark ? "#ffffff" : "#1d4ed8", width: 14 });
+      return normalizeOverlay({ id, type, x1: 0.3, y1: 0.78, x2: 0.7, y2: 0.4, bend: 0.55, curve: "hockey", headSize: 4, color: dark ? "#ffffff" : "#1d4ed8", width: 14 });
     case "dot":
       return normalizeOverlay({ id, type, at: "end", color: dark ? "#facc15" : "#1d4ed8", radius: 14, label: "{end}", labelStyle: { size: 36, weight: 700, color: ink } });
     case "band":
@@ -172,6 +181,9 @@ export function ChartEditor(props: Props) {
   const [projectId, setProjectId] = useState<string | null>(props.projectId);
   const [projects, setProjects] = useState(props.projects);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [images, setImages] = useState<EditorImage[] | null>(null);
   const [loading, startLoading] = useTransition();
   const [saving, startSaving] = useTransition();
   const previewRef = useRef<HTMLDivElement>(null);
@@ -408,8 +420,18 @@ export function ChartEditor(props: Props) {
   const [templateCategory, setTemplateCategory] = useState(editing?.category ?? "PROMO");
 
   function updateTemplate() {
-    if (!editing || !props.actions.updateTemplate) return;
+    if (!editing) return;
     setNotice(null);
+    if (!editing.id) {
+      // A new template (Console → New template): saved under the name typed above, then opened for editing.
+      startSaving(async () => {
+        const result = await props.actions.saveTemplate({ name: templateName, description: templateDescription, category: templateCategory, spec });
+        if (!result.ok) return setNotice({ tone: "error", text: result.error });
+        window.location.href = `${props.consoleMode?.backHref ?? "/charts/templates"}/${result.id}`;
+      });
+      return;
+    }
+    if (!props.actions.updateTemplate) return;
     startSaving(async () => {
       const result = await props.actions.updateTemplate!({ templateId: editing.id, name: templateName, description: templateDescription, category: templateCategory, spec });
       if (result.ok) {
@@ -428,26 +450,63 @@ export function ChartEditor(props: Props) {
   async function saveAsTemplate() {
     const name = window.prompt("Template name");
     if (!name) return;
-    const category = window.confirm("Is this a Promo template? (Cancel = Publication)") ? "PROMO" : "PUBLICATION";
+    const category = props.consoleMode ? templateCategory : window.confirm("Is this a Promo template? (Cancel = Publication)") ? "PROMO" : "PUBLICATION";
     const result = await props.actions.saveTemplate({ name, category, spec });
     if (result.ok) {
-      setTemplates((list) => [...list, { id: result.id, name, category, style: styleOf(spec), mine: true }]);
+      setTemplates((list) => [...list, { id: result.id, name, category, style: styleOf(spec), kind: props.consoleMode ? "app" : "team", mine: true }]);
       update((draft) => void (draft.templateId = result.id));
     }
-    setNotice(result.ok ? { tone: "ok", text: `Template "${name}" saved for the team.` } : { tone: "error", text: result.error });
+    setNotice(result.ok ? { tone: "ok", text: props.consoleMode ? `Template "${name}" added for every organization.` : `Template "${name}" saved for the team.` } : { tone: "error", text: result.error });
   }
 
-  async function addImage(file: File) {
-    const form = new FormData();
-    form.set("file", file);
-    const result = await props.actions.uploadImage(form);
-    if (!result.ok) return setNotice({ tone: "error", text: result.error });
-    const overlay = normalizeOverlay({ id: newId("image"), type: "image", assetId: result.id, x: 0.8, y: 0.05, w: 0.14, aspect: result.aspect, opacity: 1 });
+  const upDown: UpDownColors = {
+    up: spec.theme.candle.up,
+    down: spec.theme.candle.down,
+    onChange: (which, color) => update((draft) => void (draft.theme.candle[which] = color)),
+  };
+
+  function placeImage(assetId: string, aspect: number) {
+    const overlay = normalizeOverlay({ id: newId("image"), type: "image", assetId, x: 0.8, y: 0.05, w: 0.14, aspect, opacity: 1 });
     if (!overlay) return;
     update((draft) => {
       draft.overlays.push(overlay);
     });
     setSelected(overlay.id);
+  }
+
+  async function addImage(file: File) {
+    setUploading(true);
+    try {
+      // SVG, WebP, GIF and other images are turned into a PNG in the browser; the server keeps PNG and JPEG.
+      const ready = await toUploadable(file);
+      if (!ready.ok) return setNotice({ tone: "error", text: ready.error });
+      if (!props.actions.uploadImage) return setNotice({ tone: "error", text: "Images can't be added here." });
+      const form = new FormData();
+      form.set("file", ready.file);
+      const result = await props.actions.uploadImage(form);
+      if (!result.ok) return setNotice({ tone: "error", text: result.error });
+      placeImage(result.id, result.aspect);
+      setImages((list) => (list ? [{ id: result.id, filename: ready.file.name, aspect: result.aspect }, ...list.filter((image) => image.id !== result.id)] : list));
+      setNotice({ tone: "ok", text: `Added ${file.name}. Drag it into place; the corner handle resizes it.` });
+    } catch {
+      setNotice({ tone: "error", text: "That image could not be uploaded. Try a smaller PNG (5 MB or less)." });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function imageFrom(list: DataTransferItemList | FileList | null | undefined): File | null {
+    if (!list) return null;
+    for (const entry of Array.from(list as ArrayLike<DataTransferItem | File>)) {
+      const file = entry instanceof File ? entry : entry.kind === "file" ? entry.getAsFile() : null;
+      if (file && isImageFile(file)) return file;
+    }
+    return null;
+  }
+
+  async function openImages() {
+    if (images || !props.actions.listImages) return;
+    setImages(await props.actions.listImages());
   }
 
   function addOverlay(type: Overlay["type"]) {
@@ -470,6 +529,7 @@ export function ChartEditor(props: Props) {
         spec={spec}
         bars={series?.bars ?? []}
         meta={meta}
+        allHref={props.consoleMode?.backHref}
         onPick={(template) => {
           setSpec((current) => applyStyle(current, template.style, template.id));
           setSelected(null);
@@ -485,7 +545,7 @@ export function ChartEditor(props: Props) {
         <section className="min-w-0 xl:sticky xl:top-3 xl:order-2 xl:max-h-[calc(100dvh-1.5rem)] xl:self-start xl:overflow-y-auto">
           <div className="space-y-3">
             <div className="rounded-xl border border-line bg-white p-3">
-              <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="downloads">
+              <div className={`mb-2 flex flex-wrap items-center gap-1.5 ${props.consoleMode ? "hidden" : ""}`} data-testid="downloads">
                 <span className="mr-1 text-sm font-semibold text-ink">Download</span>
                 {DOWNLOADS.map((item) => (
                   <Button key={item.format} type="button" variant="secondary" size="sm" onClick={() => save({ thenDownload: item.format })} disabled={saving || !series}>
@@ -501,6 +561,26 @@ export function ChartEditor(props: Props) {
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
+                onDragOver={(event) => {
+                  if (!props.actions.uploadImage || !Array.from(event.dataTransfer.types).includes("Files")) return;
+                  event.preventDefault();
+                  setDropping(true);
+                }}
+                onDragLeave={() => setDropping(false)}
+                onDrop={(event) => {
+                  const file = props.actions.uploadImage ? imageFrom(event.dataTransfer.files) : null;
+                  setDropping(false);
+                  if (!file) return;
+                  event.preventDefault();
+                  void addImage(file);
+                }}
+                onPaste={(event) => {
+                  const file = props.actions.uploadImage ? imageFrom(event.clipboardData.items) : null;
+                  if (!file) return;
+                  event.preventDefault();
+                  void addImage(file);
+                }}
+                tabIndex={-1}
                 aria-label="Chart preview"
               >
                 <div dangerouslySetInnerHTML={{ __html: rendered.svg }} />
@@ -537,14 +617,19 @@ export function ChartEditor(props: Props) {
                   />
                 ) : null}
                 {loading ? <div className="absolute inset-0 grid place-items-center bg-white/60 text-sm font-semibold text-muted">Loading data…</div> : null}
+                {dropping || uploading ? (
+                  <div className="pointer-events-none absolute inset-0 grid place-items-center border-2 border-dashed border-accent bg-white/70 text-sm font-semibold text-ink">
+                    {uploading ? "Adding the image…" : "Drop the image to add it to the chart"}
+                  </div>
+                ) : null}
               </div>
               <p className="mt-2 text-xs text-muted">
-                Drag text, boxes, arrows, dots and images on the chart. Click one, then drag the square corner handle to resize it. Select an arrow to move its ends. The download
-                is drawn by the same renderer.
+                Drag text, boxes, arrows, dots and images on the chart. Click one, then drag the square corner handle to resize it. Select an arrow to move its ends. Drop or
+                paste a logo onto the chart to add it. The download is drawn by the same renderer.
               </p>
               {selectedOverlay ? (
                 <div className="mt-2">
-                  <Inspector overlay={selectedOverlay} bars={series?.bars ?? []} onChange={(change) => updateOverlay(selectedOverlay.id, change)} />
+                  <Inspector overlay={selectedOverlay} bars={series?.bars ?? []} onChange={(change) => updateOverlay(selectedOverlay.id, change)} upDown={upDown} />
                 </div>
               ) : null}
             </div>
@@ -563,10 +648,11 @@ export function ChartEditor(props: Props) {
         <section className="min-w-0 space-y-4 xl:order-1">
           {editing ? (
             <div className="rounded-xl border-2 border-accent bg-white p-3" data-testid="template-mode">
-              <p className="text-sm font-semibold text-ink">Editing a template</p>
+              <p className="text-sm font-semibold text-ink">{props.consoleMode ? "Editing an app-wide template" : "Editing a template"}</p>
               <p className="mt-0.5 text-xs text-muted">
-                Change the look with the controls, then save. The ticker and dates here are only for the preview. A download (above the chart) saves the example as a chart; it does
-                not change the template.
+                {props.consoleMode
+                  ? "Change the look with the controls, then save. Every organization gets the change at once. The ticker and dates here are only for the preview."
+                  : "Change the look with the controls, then save. The ticker and dates here are only for the preview. A download (above the chart) saves the example as a chart; it does not change the template."}
               </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="min-w-0">
@@ -598,7 +684,7 @@ export function ChartEditor(props: Props) {
                 <Button type="button" variant="secondary" onClick={saveAsTemplate}>
                   Save as new template
                 </Button>
-                <a href="/charts/templates" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-muted">
+                <a href={props.consoleMode?.backHref ?? "/charts/templates"} className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-muted">
                   Back to templates
                 </a>
               </div>
@@ -876,8 +962,8 @@ export function ChartEditor(props: Props) {
                   <option value="segments">Each step up or down</option>
                 </select>
               </div>
-              <ColorField label="Up" value={spec.theme.candle.up} onChange={(color) => update((draft) => void (draft.theme.candle.up = color))} />
-              <ColorField label="Down" value={spec.theme.candle.down} onChange={(color) => update((draft) => void (draft.theme.candle.down = color))} />
+              <ColorField label="Up color" value={spec.theme.candle.up} onChange={(color) => upDown.onChange("up", color)} />
+              <ColorField label="Down color" value={spec.theme.candle.down} onChange={(color) => upDown.onChange("down", color)} />
               <ColorField
                 label="Line"
                 value={spec.theme.line.color}
@@ -954,7 +1040,7 @@ export function ChartEditor(props: Props) {
                 <details className="mt-3 rounded-md border border-line">
                   <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Headline style, box and sub-line</summary>
                   <div className="border-t border-line p-3">
-                    <HeadlineControls overlay={headline} onChange={(change) => updateOverlay(headline.id, change)} />
+                    <HeadlineControls overlay={headline} onChange={(change) => updateOverlay(headline.id, change)} upDown={upDown} />
                   </div>
                 </details>
               </>
@@ -988,11 +1074,56 @@ export function ChartEditor(props: Props) {
                   + {text}
                 </Button>
               ))}
-              <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-3 text-sm font-semibold">
-                + Image
-                <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(event) => event.target.files?.[0] && addImage(event.target.files[0])} />
+{props.actions.uploadImage ? (
+                            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-accent">
+                {uploading ? "Adding…" : "+ Image"}
+                <input
+                  type="file"
+                  accept={IMAGE_ACCEPT}
+                  className="sr-only"
+                  disabled={uploading}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    // Cleared so the same file can be picked again.
+                    event.target.value = "";
+                    if (file) void addImage(file);
+                  }}
+                />
               </label>
+              ) : null}
             </div>
+            {props.actions.uploadImage ? (
+              <p className="mt-2 text-xs text-muted">Images: PNG, JPG, SVG, WebP or GIF up to 5 MB. Transparent logos stay transparent.</p>
+            ) : (
+              <p className="mt-2 text-xs text-muted">App-wide templates have no images: each organization adds its own logos.</p>
+            )}
+            {props.actions.listImages ? (
+              <details className="mt-2 rounded-md border border-line" onToggle={(event) => (event.currentTarget as HTMLDetailsElement).open && void openImages()}>
+                <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Your team&apos;s images and logos</summary>
+                <div className="border-t border-line p-3">
+                  {images === null ? (
+                    <p className="text-xs text-muted">Loading…</p>
+                  ) : images.length === 0 ? (
+                    <p className="text-xs text-muted">No images yet. Images you add are kept here for the whole team.</p>
+                  ) : (
+                    <ul className="grid grid-cols-3 gap-2">
+                      {images.map((image) => (
+                        <li key={image.id}>
+                          <button
+                            type="button"
+                            title={`Add ${image.filename}`}
+                            onClick={() => placeImage(image.id, image.aspect)}
+                            className="grid h-16 w-full place-items-center rounded border border-line bg-[repeating-conic-gradient(#e5e7eb_0_25%,#fff_0_50%)] bg-[length:12px_12px] p-1 hover:border-accent"
+                          >
+                            <img src={`/charts/assets/${image.id}`} alt={image.filename} className="max-h-full max-w-full object-contain" loading="lazy" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </details>
+            ) : null}
             <ul className="mt-3 divide-y divide-line rounded-md border border-line">
               {spec.overlays.map((overlay) => (
                 <li key={overlay.id} className={`flex items-center gap-2 px-3 py-2 text-sm ${overlay.id === selected ? "bg-[#eef2ff]" : ""}`}>
