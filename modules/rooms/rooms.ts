@@ -46,9 +46,79 @@ export const GATE_LABELS: Record<Gate, string> = {
   MEMBERS: "Paid members only",
 };
 
-export const CTA_KINDS = ["BANNER", "PINNED", "POPUP", "HIGHLIGHT"] as const;
+export const CTA_KINDS = ["BUTTON", "BANNER", "PINNED", "POPUP", "HIGHLIGHT"] as const;
 export type CtaKind = (typeof CTA_KINDS)[number];
-export const CTA_KIND_LABELS: Record<CtaKind, string> = { BANNER: "Banner", PINNED: "Pinned note", POPUP: "Pop-up", HIGHLIGHT: "Highlight" };
+export const CTA_KIND_LABELS: Record<CtaKind, string> = {
+  BUTTON: "Button (below video)",
+  BANNER: "Banner",
+  PINNED: "Pinned note",
+  POPUP: "Pop-up",
+  HIGHLIGHT: "Highlight",
+};
+/** Where each kind appears for viewers. */
+export const CTA_KIND_HELP: Record<CtaKind, string> = {
+  BUTTON: "A button under the video, with an optional box, headline, card logos and small print.",
+  BANNER: "A strip across the video.",
+  PINNED: "A note pinned at the top of the chat.",
+  POPUP: "A box in the middle of the screen.",
+  HIGHLIGHT: "A highlighted message in the chat.",
+};
+/** A one-character mark for each kind on the cards. */
+export const CTA_KIND_ICONS: Record<CtaKind, string> = { BUTTON: "▭", BANNER: "▬", PINNED: "📌", POPUP: "◰", HIGHLIGHT: "✦" };
+
+// Button look (Webinar Rooms `style`): the box, the button and what sits under it.
+export const CTA_BORDER_STYLES = ["none", "solid", "dashed", "dotted", "double"] as const;
+export type CtaBorderStyle = (typeof CTA_BORDER_STYLES)[number];
+export const CTA_BORDER_LABELS: Record<CtaBorderStyle, string> = { none: "No border", solid: "Solid", dashed: "Dashed", dotted: "Dotted", double: "Double" };
+export const CTA_EFFECTS = ["none", "pulse", "glow", "shake", "bounce", "shine"] as const;
+export type CtaEffect = (typeof CTA_EFFECTS)[number];
+export const CTA_EFFECT_LABELS: Record<CtaEffect, string> = { none: "None", pulse: "Pulse", glow: "Glow", shake: "Shake", bounce: "Bounce", shine: "Shine" };
+export const CTA_BADGES = ["visa", "mastercard", "amex", "discover", "applepay", "googlepay", "paypal", "secure"] as const;
+export type CtaBadge = (typeof CTA_BADGES)[number];
+export const CTA_BADGE_LABELS: Record<CtaBadge, string> = {
+  visa: "Visa",
+  mastercard: "Mastercard",
+  amex: "Amex",
+  discover: "Discover",
+  applepay: "Apple Pay",
+  googlepay: "Google Pay",
+  paypal: "PayPal",
+  secure: "Secure checkout",
+};
+export const CTA_ALIGNS = ["center", "left"] as const;
+export type CtaAlign = (typeof CTA_ALIGNS)[number];
+
+export type CtaStyle = {
+  box: { show: boolean; opacity: number; borderStyle: CtaBorderStyle; borderColor: string; borderWidth: number; radius: number };
+  button: { fontSize: number; radius: number; width: "auto" | "full"; effect: CtaEffect };
+  finePrint: string;
+  badges: CtaBadge[];
+  align: CtaAlign;
+};
+
+/** The look a new call-to-action starts with, and what a missing style field falls back to. */
+export const CTA_STYLE_DEFAULT: CtaStyle = {
+  box: { show: true, opacity: 100, borderStyle: "none", borderColor: "#c49a4e", borderWidth: 1, radius: 12 },
+  button: { fontSize: 18, radius: 8, width: "auto", effect: "none" },
+  finePrint: "",
+  badges: [],
+  align: "center",
+};
+
+/** A stored style (possibly partial, or null) with every field filled in. */
+export function ctaStyleOf(style: { box?: Partial<CtaStyle["box"]>; button?: Partial<CtaStyle["button"]>; finePrint?: string; badges?: string[]; align?: string } | null | undefined): CtaStyle {
+  const d = CTA_STYLE_DEFAULT;
+  return {
+    box: { ...d.box, ...(style?.box ?? {}) },
+    button: { ...d.button, ...(style?.button ?? {}) },
+    finePrint: style?.finePrint ?? d.finePrint,
+    badges: (style?.badges ?? []).filter((b): b is CtaBadge => (CTA_BADGES as readonly string[]).includes(b)),
+    align: style?.align === "left" ? "left" : "center",
+  };
+}
+
+/** Kinds that show the box, card logos and small print (the others use only the button look). */
+export const CTA_KIND_HAS_BOX: Record<CtaKind, boolean> = { BUTTON: true, POPUP: true, BANNER: false, PINNED: false, HIGHLIGHT: false };
 
 export const CTA_TRIGGERS = ["MANUAL", "AT_MINUTE", "AT_TIME", "WATCHED_MINUTES"] as const;
 export type CtaTrigger = (typeof CTA_TRIGGERS)[number];
@@ -497,6 +567,9 @@ export type CtaFormValues = {
   colorText: string | null;
   colorButton: string | null;
   colorButtonText: string | null;
+  /** The folder it is filed in; null = "No folder". Checked against the room's folders by the action. */
+  folderId: string | null;
+  style: CtaStyle;
 };
 
 /** An offer's own colors; null means the room theme's. Defaults are the theme fallbacks shown in the picker. */
@@ -538,6 +611,8 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
     if (!color) return { ok: false, error: `${field.label} color: use a color like #1d4ed8.` };
     colors[field.key] = color;
   }
+  const style = parseCtaStyle(form);
+  if (!style.ok) return style;
   return {
     ok: true,
     values: {
@@ -552,8 +627,108 @@ export function parseCtaForm(form: FormLike, toIso: (local: string) => string | 
       triggerMinute: trigger === "AT_MINUTE" || trigger === "WATCHED_MINUTES" ? minute : null,
       triggerAt: trigger === "AT_TIME" ? triggerAt : null,
       ...colors,
+      folderId: str(form, "folderId", 64) || null,
+      style: style.values,
     },
   };
+}
+
+/** A whole number from the form inside [min, max]; blank = the fallback. */
+function wholeIn(form: FormLike, key: string, min: number, max: number, fallback: number, label: string): Parsed<number> {
+  const raw = str(form, key, 10);
+  if (raw === "") return { ok: true, values: fallback };
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) return { ok: false, error: `${label} must be a whole number from ${min} to ${max}.` };
+  return { ok: true, values: n };
+}
+
+/** The button-look fields (`style*`) → a full CtaStyle. */
+export function parseCtaStyle(form: FormLike): Parsed<CtaStyle> {
+  const d = CTA_STYLE_DEFAULT;
+  const opacity = wholeIn(form, "styleOpacity", 0, 100, d.box.opacity, "Background strength");
+  if (!opacity.ok) return opacity;
+  const borderWidth = wholeIn(form, "styleBorderWidth", 0, 8, d.box.borderWidth, "Border width");
+  if (!borderWidth.ok) return borderWidth;
+  const boxRadius = wholeIn(form, "styleBoxRadius", 0, 32, d.box.radius, "Box corners");
+  if (!boxRadius.ok) return boxRadius;
+  const fontSize = wholeIn(form, "styleFontSize", 12, 40, d.button.fontSize, "Button text size");
+  if (!fontSize.ok) return fontSize;
+  const buttonRadius = wholeIn(form, "styleButtonRadius", 0, 40, d.button.radius, "Button corners");
+  if (!buttonRadius.ok) return buttonRadius;
+  const borderStyle = (str(form, "styleBorder") || d.box.borderStyle) as CtaBorderStyle;
+  if (!CTA_BORDER_STYLES.includes(borderStyle)) return { ok: false, error: "Pick a border style." };
+  const borderColorRaw = str(form, "styleBorderColor", 20);
+  const borderColor = borderColorRaw ? normalizeColor(borderColorRaw) : d.box.borderColor;
+  if (!borderColor) return { ok: false, error: "Border color: use a color like #c49a4e." };
+  const effect = (str(form, "styleEffect") || d.button.effect) as CtaEffect;
+  if (!CTA_EFFECTS.includes(effect)) return { ok: false, error: "Pick a button effect." };
+  const badges = strings(form, "styleBadges");
+  const unknown = badges.find((b) => !(CTA_BADGES as readonly string[]).includes(b));
+  if (unknown) return { ok: false, error: "Pick card logos from the list." };
+  const align = str(form, "styleAlign") === "left" ? "left" : "center";
+  return {
+    ok: true,
+    values: {
+      box: {
+        show: str(form, "styleBox") === "on",
+        opacity: opacity.values,
+        borderStyle,
+        borderColor,
+        borderWidth: borderWidth.values,
+        radius: boxRadius.values,
+      },
+      button: { fontSize: fontSize.values, radius: buttonRadius.values, width: str(form, "styleFullWidth") === "on" ? "full" : "auto", effect },
+      finePrint: str(form, "styleFinePrint", 300),
+      badges: CTA_BADGES.filter((b) => badges.includes(b)),
+      align,
+    },
+  };
+}
+
+/** A CSS rgba() for a #rrggbb at 0–100 strength (the box background's transparency). */
+export function withOpacity(hex: string, opacity: number): string {
+  const c = normalizeColor(hex) ?? "#000000";
+  const n = parseInt(c.slice(1), 16);
+  const a = Math.max(0, Math.min(100, opacity)) / 100;
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+// CTA folders ----------------------------------------------------------------------------------
+
+export type CtaFolder = { id: string; name: string; sortOrder: number };
+
+export function parseFolderForm(form: FormLike): Parsed<{ name: string; sortOrder?: number }> {
+  const name = str(form, "name", 80);
+  if (!name) return { ok: false, error: "Give the folder a name." };
+  const order = str(form, "sortOrder", 6);
+  if (order === "") return { ok: true, values: { name } };
+  const n = Number(order);
+  if (!Number.isInteger(n) || n < 0 || n > 9999) return { ok: false, error: "Order must be a whole number from 0 to 9999." };
+  return { ok: true, values: { name, sortOrder: n } };
+}
+
+/** "all", "none" (no folder) or a folder id from the ?folder= filter; an unknown id falls back to "all". */
+export function folderFilter(raw: string | undefined, folders: { id: string }[]): string {
+  if (raw === "none") return "none";
+  return raw && folders.some((f) => f.id === raw) ? raw : "all";
+}
+
+/**
+ * CTAs grouped by folder, folders in their order then "No folder" last, empty groups dropped
+ * unless it is a real folder (so a new folder shows up). `filter` is from folderFilter().
+ */
+export function ctaGroups<T extends { folderId?: string | null; sortOrder: number }>(
+  ctas: T[],
+  folders: CtaFolder[],
+  filter = "all",
+): { folder: CtaFolder | null; ctas: T[] }[] {
+  const known = new Set(folders.map((f) => f.id));
+  const sorted = [...ctas].sort((a, b) => a.sortOrder - b.sortOrder);
+  const groups = [...folders]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+    .map((folder) => ({ folder: folder as CtaFolder | null, ctas: sorted.filter((c) => c.folderId === folder.id) }));
+  groups.push({ folder: null, ctas: sorted.filter((c) => !c.folderId || !known.has(c.folderId)) });
+  return groups.filter((g) => (filter === "all" ? g.folder !== null || g.ctas.length > 0 : filter === "none" ? g.folder === null : g.folder?.id === filter));
 }
 
 export function ctaWhen(cta: { trigger: string; triggerMinute: number | null; triggerAt: string | null }): string {

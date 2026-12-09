@@ -10,6 +10,7 @@ import {
   THEME_FIELDS,
   parseChannelForm,
   parseCtaForm,
+  parseFolderForm,
   parseHostPost,
   parseRoomForm,
   parseScript,
@@ -26,6 +27,7 @@ import { roomsAction, withMessage } from "./guard";
 import {
   apiErrorMessage,
   brandRoom,
+  roomCtas,
   brandStream,
   brandTheme,
   brandThemeDefaults,
@@ -282,15 +284,28 @@ export async function deleteStreamAction(formData: FormData) {
 
 // Calls-to-action ------------------------------------------------------------------------------
 
+/** "?folder=…" for a page's folder view (all, none or an id-shaped value; the page re-checks it). */
+function viewQuery(formData: FormData): string {
+  const view = text(formData, "view", 64);
+  return view && view !== "all" && /^[A-Za-z0-9_-]+$/.test(view) ? `?folder=${view}` : "";
+}
+
+/** The CTA's folder must be one of this room's folders (Webinar Rooms' folder routes are not room-scoped). */
+function checkFolder(folderId: string | null, folders: { id: string }[]) {
+  if (folderId && !folders.some((f) => f.id === folderId)) throw new RoomsApiError(400, "form", "That folder is not in this room.");
+}
+
 export async function saveCtaAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
   const ctaId = text(formData, "ctaId", 64);
-  const back = `/rooms/${roomId}/ctas`;
+  const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
   const ctx = await roomsAction("rooms.write", back);
   const result = await attempt(async () => {
     const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
     const parsed = parseCtaForm(formData, localToIso(await roomsZone(ctx.resolved.id)));
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    const { folders } = await roomCtas(ctx.api, room);
+    checkFolder(parsed.values.folderId, folders);
     if (ctaId) {
       if (!room.ctas?.some((c) => c.id === ctaId)) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
       return { cta: await ctx.api.updateCta(ctaId, parsed.values), created: false };
@@ -303,16 +318,36 @@ export async function saveCtaAction(formData: FormData) {
     roomId,
     kind: cta.kind,
     trigger: cta.trigger,
+    folderId: cta.folderId ?? null,
     ownColors: [cta.colorBg, cta.colorText, cta.colorButton, cta.colorButtonText].some(Boolean),
   });
   redirect(withMessage(back, "notice", created ? "Call-to-action added." : "Call-to-action saved."));
+}
+
+/** File a call-to-action in another folder (or "No folder"). */
+export async function moveCtaAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const ctaId = text(formData, "ctaId", 64);
+  const folderId = text(formData, "folderId", 64) || null;
+  const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    if (!room.ctas?.some((c) => c.id === ctaId)) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
+    const { folders } = await roomCtas(ctx.api, room);
+    checkFolder(folderId, folders);
+    return { cta: await ctx.api.updateCta(ctaId, { folderId }), folder: folders.find((f) => f.id === folderId)?.name ?? null };
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.cta.moved", "room_cta", ctaId, { roomId, folderId });
+  redirect(withMessage(back, "notice", result.value.folder ? `Moved to "${result.value.folder}".` : "Moved to No folder."));
 }
 
 export async function deleteCtaAction(formData: FormData) {
   await assertAgentMay("delete", "rooms");
   const roomId = text(formData, "roomId", 64);
   const ctaId = text(formData, "ctaId", 64);
-  const back = `/rooms/${roomId}/ctas`;
+  const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
   const ctx = await roomsAction("rooms.write", back);
   const result = await attempt(async () => {
     const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
@@ -326,21 +361,85 @@ export async function deleteCtaAction(formData: FormData) {
   redirect(withMessage(back, "notice", "Call-to-action deleted."));
 }
 
-/** Fire (show) or hide a call-to-action for everyone in the room now. */
-export async function showCtaAction(formData: FormData) {
+/** Add a CTA folder to a room, or rename / reorder one. */
+export async function saveCtaFolderAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
-  const ctaId = text(formData, "ctaId", 64);
-  const back = `/rooms/${roomId}/live`;
-  const ctx = await roomsAction("rooms.live", back);
-  const show = text(formData, "show") === "yes";
+  const folderId = text(formData, "folderId", 64);
+  const back = `/rooms/${roomId}/ctas${viewQuery(formData)}`;
+  const ctx = await roomsAction("rooms.write", back);
   const result = await attempt(async () => {
-    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
-    if (!room.ctas?.some((c) => c.id === ctaId)) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
-    return { cta: await ctx.api.showCta(ctaId, show) };
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const parsed = parseFolderForm(formData);
+    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    const { folders } = await ctx.api.listCtas(roomId);
+    if (folderId) {
+      checkFolder(folderId, folders);
+      return { folder: await ctx.api.updateCtaFolder(folderId, parsed.values), created: false };
+    }
+    return { folder: await ctx.api.createCtaFolder(roomId, { sortOrder: folders.length, ...parsed.values }), created: true };
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
-  await audit(ctx, show ? "rooms.cta.fired" : "rooms.cta.hidden", "room_cta", ctaId, { roomId, kind: result.value.cta.kind });
-  redirect(withMessage(back, "notice", show ? `"${result.value.cta.name}" is on screen.` : `"${result.value.cta.name}" is hidden.`));
+  const { folder, created } = result.value;
+  await audit(ctx, created ? "rooms.cta_folder.created" : "rooms.cta_folder.updated", "room_cta_folder", folder.id, { roomId });
+  redirect(withMessage(created ? `/rooms/${roomId}/ctas?folder=${folder.id}` : back, "notice", created ? `Folder "${folder.name}" added.` : "Folder saved."));
+}
+
+/** Delete a CTA folder; its calls-to-action move to "No folder". */
+export async function deleteCtaFolderAction(formData: FormData) {
+  await assertAgentMay("delete", "rooms");
+  const roomId = text(formData, "roomId", 64);
+  const folderId = text(formData, "folderId", 64);
+  const back = `/rooms/${roomId}/ctas`;
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const folder = (await ctx.api.listCtas(roomId)).folders.find((f) => f.id === folderId);
+    if (!folder) throw new RoomsApiError(400, "form", "That folder is not in this room.");
+    await ctx.api.deleteCtaFolder(folderId);
+    return folder;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.cta_folder.deleted", "room_cta_folder", folderId, { roomId });
+  redirect(withMessage(back, "notice", `Folder "${result.value.name}" deleted. Its calls-to-action are now in No folder.`));
+}
+
+/**
+ * Fire (show) or hide calls-to-action for everyone in the room now: one (a card's own button,
+ * `single` = "<id>:yes|no"), the ticked ones (`ctaIds` + `show`), or a whole folder (`folderId` + `show`).
+ */
+export async function showCtasAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/live${viewQuery(formData)}`;
+  const ctx = await roomsAction("rooms.live", back);
+  const single = /^([A-Za-z0-9_-]{1,64}):(yes|no)$/.exec(text(formData, "single", 80));
+  const show = single ? single[2] === "yes" : text(formData, "show") === "yes";
+  const folderId = single ? "" : text(formData, "folderId", 64);
+  const picked = single ? [single[1]] : [...new Set(formData.getAll("ctaIds").filter((v): v is string => typeof v === "string"))].slice(0, 100);
+  if (!folderId && picked.length === 0) redirect(withMessage(back, "error", "Tick at least one call-to-action first."));
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const inRoom = new Set((room.ctas ?? []).map((c) => c.id));
+    if (folderId) {
+      const folder = (await ctx.api.listCtas(roomId)).folders.find((f) => f.id === folderId);
+      if (!folder) throw new RoomsApiError(400, "form", "That folder is not in this room.");
+      await ctx.api.showCtas(roomId, { show, folderId });
+      // Audit the folder's CTAs as this page knew them (the answer may list the whole room).
+      return { ids: (room.ctas ?? []).filter((c) => c.folderId === folderId).map((c) => c.id), label: `Folder "${folder.name}"` };
+    }
+    if (picked.some((id) => !inRoom.has(id))) throw new RoomsApiError(400, "form", "That call-to-action is not in this room.");
+    // One CTA goes through the single route (works on every Webinar Rooms build); several in one update.
+    if (picked.length === 1) {
+      const cta = await ctx.api.showCta(picked[0], show);
+      return { ids: [cta.id], label: `"${cta.name}"` };
+    }
+    await ctx.api.showCtas(roomId, { show, ctaIds: picked });
+    return { ids: picked, label: `${picked.length} calls-to-action` };
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  for (const id of result.value.ids) {
+    await audit(ctx, show ? "rooms.cta.fired" : "rooms.cta.hidden", "room_cta", id, { roomId, together: result.value.ids.length, folderId: folderId || null });
+  }
+  redirect(withMessage(back, "notice", `${result.value.label} ${show ? "on screen" : "hidden"}.`));
 }
 
 // Private questions ----------------------------------------------------------------------------

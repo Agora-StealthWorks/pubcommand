@@ -5,7 +5,7 @@ import { safeZone, utcToZonedLocal, zonedLocalToUtc } from "../../../../../modul
 import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, sniffRoomFile, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
 import { s3Delete, s3Put } from "@/lib/s3";
 import { sitePublications } from "@/features/websites/data";
-import { RoomsApiError, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
+import { RoomsApiError, type RemoteCta, type RemoteCtaFolder, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
 
 /**
  * Server helpers for Rooms. Webinar Rooms holds the rooms; PubCommand makes sure a person only
@@ -17,6 +17,19 @@ export async function brandRoom(api: RoomsClient, roomId: string, brandId: strin
   const room = await api.getRoom(roomId);
   if (room.brandRef !== brandId) throw new RoomsApiError(404, "not_found", "That room is not in this brand.");
   return room;
+}
+
+/**
+ * A room's CTAs and CTA folders. A Webinar Rooms build from before CTA folders has no such list
+ * (404): then the room's own CTAs and no folders, so the pages keep working until it updates.
+ */
+export async function roomCtas(api: RoomsClient, room: RemoteRoom): Promise<{ ctas: RemoteCta[]; folders: RemoteCtaFolder[] }> {
+  try {
+    return await api.listCtas(room.id);
+  } catch (error) {
+    if (error instanceof RoomsApiError && error.status === 404) return { ctas: room.ctas ?? [], folders: [] };
+    throw error;
+  }
 }
 
 export async function brandStream(api: RoomsClient, streamId: string, brandId: string): Promise<RemoteStream> {

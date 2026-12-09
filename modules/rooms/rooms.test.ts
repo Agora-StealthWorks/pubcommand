@@ -12,6 +12,7 @@ import {
   percent,
   shareOf,
   sniffRoomFile,
+  CTA_STYLE_DEFAULT, ctaGroups, ctaStyleOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   ctaOnAir, roomModeNow, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
@@ -283,5 +284,99 @@ describe("stats", () => {
     expect(hours).toHaveLength(48);
     expect(hours.at(-1)).toEqual({ hour: "2026-12-08T10:00:00.000Z", joins: 0 });
     expect(hours.at(-2)).toEqual({ hour: "2026-12-08T09:00:00.000Z", joins: 7 });
+  });
+});
+
+describe("call-to-action button look", () => {
+  const base = { kind: "BUTTON", name: "Offer" };
+  it("blank style fields take the defaults (box off unless ticked)", () => {
+    const parsed = parseCtaForm(form(base), toIso);
+    expect(parsed).toMatchObject({ ok: true, values: { kind: "BUTTON", folderId: null, style: { ...CTA_STYLE_DEFAULT, box: { ...CTA_STYLE_DEFAULT.box, show: false } } } });
+  });
+  it("reads every field", () => {
+    const parsed = parseCtaStyle(
+      form({
+        styleBox: "on",
+        styleOpacity: "40",
+        styleBorder: "dashed",
+        styleBorderColor: "#ABC",
+        styleBorderWidth: "3",
+        styleBoxRadius: "20",
+        styleFontSize: "24",
+        styleButtonRadius: "40",
+        styleFullWidth: "on",
+        styleEffect: "pulse",
+        styleFinePrint: "  Money-back guarantee ",
+        styleBadges: ["secure", "visa", "visa"],
+        styleAlign: "left",
+      }),
+    );
+    expect(parsed).toEqual({
+      ok: true,
+      values: {
+        box: { show: true, opacity: 40, borderStyle: "dashed", borderColor: "#aabbcc", borderWidth: 3, radius: 20 },
+        button: { fontSize: 24, radius: 40, width: "full", effect: "pulse" },
+        finePrint: "Money-back guarantee",
+        // In the list's order, no repeats.
+        badges: ["visa", "secure"],
+        align: "left",
+      },
+    });
+  });
+  it("refuses values out of range or not on the lists", () => {
+    expect(parseCtaStyle(form({ styleFontSize: "8" })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleOpacity: "101" })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorderWidth: "1.5" })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorder: "groove" })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleEffect: "spin" })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBadges: ["bitcoin"] })).ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorderColor: "gold" })).ok).toBe(false);
+  });
+  it("fills a stored partial style and drops unknown logos", () => {
+    expect(ctaStyleOf(null)).toEqual(CTA_STYLE_DEFAULT);
+    expect(ctaStyleOf({ button: { effect: "glow" }, badges: ["amex", "nope"] })).toMatchObject({ button: { ...CTA_STYLE_DEFAULT.button, effect: "glow" }, badges: ["amex"], box: CTA_STYLE_DEFAULT.box });
+  });
+  it("box background transparency", () => {
+    expect(withOpacity("#18304f", 50)).toBe("rgba(24, 48, 79, 0.5)");
+    expect(withOpacity("nope", 200)).toBe("rgba(0, 0, 0, 1)");
+  });
+});
+
+describe("CTA folders", () => {
+  const folders = [
+    { id: "f2", name: "Wednesday", sortOrder: 1 },
+    { id: "f1", name: "Tuesday", sortOrder: 0 },
+    { id: "f3", name: "Empty", sortOrder: 2 },
+  ];
+  const ctas = [
+    { id: "a", folderId: "f1", sortOrder: 2 },
+    { id: "b", folderId: null, sortOrder: 0 },
+    { id: "c", folderId: "f1", sortOrder: 1 },
+    { id: "d", folderId: "gone", sortOrder: 3 },
+    { id: "e", folderId: "f2", sortOrder: 4 },
+  ];
+  it("groups by folder in order, unknown folders count as No folder", () => {
+    const groups = ctaGroups(ctas, folders);
+    expect(groups.map((g) => [g.folder?.id ?? "none", g.ctas.map((c) => c.id)])).toEqual([
+      ["f1", ["c", "a"]],
+      ["f2", ["e"]],
+      ["f3", []],
+      ["none", ["b", "d"]],
+    ]);
+    expect(ctaGroups(ctas, folders, "f2").map((g) => g.folder?.id)).toEqual(["f2"]);
+    expect(ctaGroups(ctas, folders, "none").map((g) => g.ctas.length)).toEqual([2]);
+    expect(ctaGroups([{ id: "x", folderId: "f1", sortOrder: 0 }], [], "all").map((g) => g.folder)).toEqual([null]);
+  });
+  it("filter falls back to all for an unknown folder", () => {
+    expect(folderFilter("f1", folders)).toBe("f1");
+    expect(folderFilter("none", folders)).toBe("none");
+    expect(folderFilter("zzz", folders)).toBe("all");
+    expect(folderFilter(undefined, folders)).toBe("all");
+  });
+  it("folder form", () => {
+    expect(parseFolderForm(form({ name: " Tuesday " }))).toEqual({ ok: true, values: { name: "Tuesday" } });
+    expect(parseFolderForm(form({ name: "Tue", sortOrder: "3" }))).toEqual({ ok: true, values: { name: "Tue", sortOrder: 3 } });
+    expect(parseFolderForm(form({ name: "" })).ok).toBe(false);
+    expect(parseFolderForm(form({ name: "Tue", sortOrder: "-1" })).ok).toBe(false);
   });
 });
