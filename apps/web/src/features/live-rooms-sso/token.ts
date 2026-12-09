@@ -13,7 +13,8 @@ import type { ChatroomRole } from "./roles";
 
 export const STAFF_TOKEN_TTL_SECONDS = 120;
 
-export type StaffRole = { brandRef: string; role: Exclude<ChatroomRole, "none"> };
+/** `label` (optional, 24 characters at most) is shown in chat instead of the role name. */
+export type StaffRole = { brandRef: string; role: Exclude<ChatroomRole, "none">; label?: string };
 
 export type StaffTokenPayload = {
   v: 1;
@@ -108,4 +109,16 @@ export function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/** The room address with `staff=none`, so Webinar Rooms stops sending this person here. */
+export function withStaffNone(url: string): string {
+  const next = new URL(url);
+  next.searchParams.set("staff", "none");
+  return next.toString();
+}
+
+/** PubCommand's links into a room go through staff sign-in (silently: non-staff just open the room). */
+export function staffRoomHref(roomUrl: string): string {
+  return `/api/live-rooms/staff-sign-in?silent=1&return=${encodeURIComponent(roomUrl)}`;
 }

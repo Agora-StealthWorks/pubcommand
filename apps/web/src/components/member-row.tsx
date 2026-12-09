@@ -20,6 +20,7 @@ export function MemberRow({
   next,
   editable,
   chatroomRole,
+  chatroomLabel,
   actions,
 }: {
   /** The bold line: the person's email, or the organization's name. */
@@ -38,6 +39,8 @@ export function MemberRow({
   editable: boolean;
   /** The Live Rooms chat role (none, moderator…). Given: a "Save chat role" control too (console user page). */
   chatroomRole?: string;
+  /** Shown on their chat messages instead of the role name. */
+  chatroomLabel?: string;
   actions?: { changeRole?: FormAction; removeMember?: FormAction; changeChatroomRole?: FormAction };
 }) {
   const hidden = (
@@ -80,6 +83,7 @@ export function MemberRow({
               <option key={role} value={role}>{CHATROOM_ROLE_LABELS[role]}</option>
             ))}
           </select>
+          <input name="chatroomLabel" aria-label={`Chat label (${title})`} placeholder="Chat label, e.g. Publisher" maxLength={24} defaultValue={chatroomLabel ?? ""} className="pc-control w-full sm:w-44" />
           <Button type={actions?.changeChatroomRole ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
             Save chat role
           </Button>

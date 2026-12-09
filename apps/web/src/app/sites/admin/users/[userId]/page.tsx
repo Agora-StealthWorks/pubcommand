@@ -65,6 +65,7 @@ export default async function UserDetailPage({
     status: membership.status,
     roles: rolesFor.get(membership.organizationId) ?? [{ id: membership.roleId, name: membership.role.name }],
     chatroomRole: membership.chatroomRole,
+    chatroomLabel: membership.chatroomLabel,
   }));
   const placements: UserPlacement[] = organizations
     .filter((organization) => !activeOrgIds.has(organization.id))

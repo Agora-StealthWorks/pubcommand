@@ -1,4 +1,5 @@
 import { Button, Input, Label } from "@pubcommand/ui";
+import { staffRoomHref } from "@/features/live-rooms-sso/token";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
@@ -26,7 +27,7 @@ import { ctaModel } from "@/features/rooms/cta-model";
 import { CtaView, RoomStage } from "@/features/rooms/cta-preview";
 import {
   ApiProblem,
-  ModeBadge,
+  RoomTypeBadge,
   NotConnected,
   StatusBadge,
 } from "@/features/rooms/ui";
@@ -43,7 +44,7 @@ import {
   folderFilter,
   modeVideoGap,
   roomModeNow,
-  sidebarLabel,
+  sidebarLabel, roomUrl
 } from "../../../../../../../../../../modules/rooms/rooms";
 
 export default async function LiveControlsPage({
@@ -113,7 +114,10 @@ export default async function LiveControlsPage({
                 {room.title}
               </h2>
               <StatusBadge status={room.status} />
-              <ModeBadge mode={modeNow} pending={switchingTo} />
+              <RoomTypeBadge room={room} zone={zone} />
+              <a href={staffRoomHref(roomUrl(api.config.publicUrl, room.slug))} target="_blank" rel="noreferrer" className="text-sm font-semibold text-accent hover:underline">
+                Open room ↗
+              </a>
             </div>
             <p className="mt-1 text-xs text-muted">
               {live && room.wentLiveAt

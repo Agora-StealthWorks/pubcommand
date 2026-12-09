@@ -235,9 +235,16 @@ Badges show next to people's names in the chat, like "⭐ Alpha member".
 
 Searching for members reloads the page, so save your other changes to the badge first.
 
+## Choose your moderators
+
+1. Open **Live Rooms → Moderators**. Everyone in your organization is listed.
+2. Pick a role for a person: **Moderator**, **Host**, **Admin**, **Guest expert** or **None**.
+3. Optionally type a **Chat label**, the name shown on their messages instead of the role (like "Publisher" or "Chief Strategist").
+4. Press **Save** on their row.
+
 ## Staff in the chat
 
-Moderators, hosts, admins and guest experts sign in to rooms with their PubCommand account. An organization admin sets each person's role in **Settings → Users → the person → Live Rooms chat role** and presses **Save chat role**. Staff then open the room's staff sign-in link. If they are not signed in to PubCommand they log in first. People with no chat role see "You don't have a Live Rooms chat role".
+Moderators, hosts, admins and guest experts sign in to rooms with their PubCommand account. An organization admin sets each person's role in **Settings → Users → the person → Live Rooms chat role** and presses **Save chat role**. Staff who are signed in to PubCommand are signed in to the room automatically when they open it from PubCommand (the room address in the Rooms list, Settings, or **Open room** in Live controls). People without a chat role just see the room like any viewer.
 
 ## Run the show
 
