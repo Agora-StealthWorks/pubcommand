@@ -384,7 +384,8 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     deleteStream: async (id: string) => call<{ ok: true }>("DELETE", `/streams/${seg(id)}`),
 
     /** Every theme (all brands): callers keep only ownerRef = their brand. */
-    listThemes: async () => (await call<{ themes: RemoteTheme[] }>("GET", "/themes")).themes,
+    /** ownerRef: only that brand's themes (newer Webinar Rooms; older builds ignore it and list all, so callers still filter). */
+    listThemes: async (ownerRef?: string) => (await call<{ themes: RemoteTheme[] }>("GET", ownerRef ? `/themes?ownerRef=${encodeURIComponent(ownerRef)}` : "/themes")).themes,
     getTheme: async (id: string) => (await call<{ theme: RemoteTheme }>("GET", `/themes/${seg(id)}`)).theme,
     createTheme: async (body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("POST", "/themes", body)).theme,
     updateTheme: async (id: string, body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("PATCH", `/themes/${seg(id)}`, body)).theme,
