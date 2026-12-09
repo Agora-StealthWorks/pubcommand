@@ -98,6 +98,7 @@ Ask in plain words. Depending on its level, an agent can:
 - **Read and answer**: your Brain, the calendar, Track Record, Promo Analyzer, Reporting, list sizes (Pub Size) and these Support guides.
 - **Editorial calendar** (Editor): add, edit and move events, issues and promos.
 - **ChartBuilder, Forms, Research, Websites, Mini-Blog** (Editor): make and edit charts, forms, research outlines and posts.
+- **Live Rooms chat** (Viewer reads, Editor posts): read a room's chat and post as your brand's bot, once an admin saves the bot under **Live Rooms → Bots → Use with AI agents**.
 - **Publications** (Admin, or Manage on Publication Setup): add and edit your own publications and their mailing lists. It never sees other organizations' publications.
 - **Delete or merge** (Admin only): always with a reason, and it can be undone.
 
