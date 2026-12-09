@@ -37,6 +37,16 @@ describe("rooms client", () => {
     expect(JSON.parse(String(init.body))).toEqual({ mode: "LIVE_CHAT" });
   });
 
+  it("duplicates a room with a name and address, and reports a taken address", async () => {
+    const fetch = fakeFetch(201, { room: { id: "r2", slug: "outlook-copy" } });
+    expect((await roomsClient("a", config, fetch).duplicateRoom("r1", { title: "Outlook (copy)", slug: "outlook-copy" })).id).toBe("r2");
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("http://rooms.test/api/admin/rooms/r1/duplicate");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ title: "Outlook (copy)", slug: "outlook-copy" });
+    await expect(roomsClient("a", config, fakeFetch(409, { error: "already_exists", fields: ["slug"] })).duplicateRoom("r1", {})).rejects.toMatchObject({ status: 409 });
+  });
+
   it("never puts an unsafe id into a path", async () => {
     const fetch = fakeFetch(200, {});
     await expect(roomsClient("a", config, fetch).getRoom("../streams")).rejects.toBeInstanceOf(RoomsApiError);
