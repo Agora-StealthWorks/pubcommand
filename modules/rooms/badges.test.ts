@@ -93,7 +93,7 @@ describe("chat log", () => {
     expect(messageBadges(["b2", "gone", "b1"], badges).map((b) => b.id)).toEqual(["b1"]);
     expect(chatInitials("Jane van Doe")).toBe("JV");
     expect(chatInitials("")).toBe("?");
-    expect(roomsImageUrl("/avatars/a.png", "https://watch.example.org")).toBe("https://watch.example.org/avatars/a.png");
+    expect(roomsImageUrl("/avatars/a.png", "https://watch.example.org")).toBe("https://watch.example.org/live/avatars/a.png");
     expect(roomsImageUrl("javascript:alert(1)", "https://watch.example.org")).toBeNull();
   });
 });

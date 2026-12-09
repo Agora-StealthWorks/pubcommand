@@ -21,7 +21,7 @@ import {
   eventChatsOf, parseEventChats, eventChatsApiBody, eventChatButtons, MODE_HAS_EVENT_CHATS, ROOM_MODES, parseBotForm, parseChannelBots,
   ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
-  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
+  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, roomsAt, roomSlugProblem, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
   return {
@@ -155,9 +155,9 @@ describe("theme live preview", () => {
     expect(toBase64Url("é?>")).not.toMatch(/[+/=]/);
     const url = themePreviewUrl("https://watch.example.org/", "th1", { colorPrimary: "#000000" });
     const t = new URL(url).searchParams.get("t")!;
-    expect(url.startsWith("https://watch.example.org/preview/theme?id=th1&t=")).toBe(true);
+    expect(url.startsWith("https://watch.example.org/live/preview/theme?id=th1&t=")).toBe(true);
     expect(JSON.parse(Buffer.from(t, "base64url").toString("utf8"))).toEqual({ colorPrimary: "#000000" });
-    expect(themePreviewUrl("https://w.example", "th1", {})).toBe("https://w.example/preview/theme?id=th1");
+    expect(themePreviewUrl("https://w.example", "th1", {})).toBe("https://w.example/live/preview/theme?id=th1");
   });
   it("counts the rooms using each theme", () => {
     const usage = themeUsage([{ themeId: "a" }, { themeId: "a" }, { themeId: "b" }, { themeId: null }]);
@@ -225,9 +225,26 @@ describe("room mode now", () => {
 
 describe("helpers", () => {
   it("formats links, colors and watch time", () => {
-    expect(roomUrl("https://watch.example.org/", "outlook-2027")).toBe("https://watch.example.org/r/outlook-2027");
+    expect(roomUrl("https://watch.example.org/", "outlook-2027")).toBe("https://watch.example.org/live/outlook-2027");
     expect(normalizeColor("FFF")).toBe("#ffffff");
     expect(normalizeColor("nope")).toBeNull();
+  });
+  it("puts every Rooms path under /live once", () => {
+    expect(roomsAt("https://validea.pubcommand.com", "/s/ol")).toBe("https://validea.pubcommand.com/live/s/ol");
+    expect(roomsAt("https://validea.pubcommand.com/", "/live/api/me/avatar")).toBe("https://validea.pubcommand.com/live/api/me/avatar");
+    expect(roomsAt("https://validea.pubcommand.com", "/")).toBe("https://validea.pubcommand.com/live");
+    expect(roomsAt("https://x.com", "/livestream")).toBe("https://x.com/live/livestream");
+    expect(roomUrl("https://validea.pubcommand.com", "free-room")).toBe("https://validea.pubcommand.com/live/free-room");
+  });
+  it("refuses link names Webinar Rooms keeps for its own pages", () => {
+    for (const slug of ["account", "admin", "api", "j", "p", "r", "s", "staff", "preview", "brand", "ivs", "live"]) {
+      expect(roomSlugProblem(slug)).toMatch(/That address is taken by a page of its own/);
+    }
+    expect(roomSlugProblem("live-show")).toBeNull();
+    expect(roomSlugProblem("x")).toBe("The link name needs at least two letters or numbers.");
+    expect(roomSlugProblem("x", "The address needs at least two letters or numbers.")).toBe("The address needs at least two letters or numbers.");
+    const parsed = parseRoomForm(form({ title: "Staff", slug: "staff", sidebar: "CHAT" }), { streamIds: [] });
+    expect(parsed.ok).toBe(false);
   });
 });
 
@@ -655,14 +672,14 @@ describe("entry", () => {
 describe("room links", () => {
   it("builds the room, one-click join and short links with raw merge tags", () => {
     const l = roomLinks("https://watch.example.org/", { slug: "outlook", shortCode: "ol" }, { platform: "mailchimp", source: "news letter", session: "next" });
-    expect(l.room).toBe("https://watch.example.org/r/outlook?session=next&utm_source=news%20letter");
-    expect(l.join).toBe("https://watch.example.org/j/outlook?name=*|FNAME|*&email=*|EMAIL|*&session=next&utm_source=news%20letter");
-    expect(l.short).toBe("https://watch.example.org/s/ol");
+    expect(l.room).toBe("https://watch.example.org/live/outlook?session=next&utm_source=news%20letter");
+    expect(l.join).toBe("https://watch.example.org/live/j/outlook?name=*|FNAME|*&email=*|EMAIL|*&session=next&utm_source=news%20letter");
+    expect(l.short).toBe("https://watch.example.org/live/s/ol");
     const plain = roomLinks("https://watch.example.org", { slug: "outlook" });
-    expect(plain.room).toBe("https://watch.example.org/r/outlook");
-    expect(plain.join).toBe("https://watch.example.org/j/outlook?name={{first_name}}&email={{email}}");
+    expect(plain.room).toBe("https://watch.example.org/live/outlook");
+    expect(plain.join).toBe("https://watch.example.org/live/j/outlook?name={{first_name}}&email={{email}}");
     expect(plain.short).toBeNull();
-    expect(roomLinks("https://w.example", { slug: "o" }, { session: "2027-01-05T14:00:00.000Z" }).room).toBe("https://w.example/r/o?session=2027-01-05T14%3A00%3A00.000Z");
+    expect(roomLinks("https://w.example", { slug: "o" }, { session: "2027-01-05T14:00:00.000Z" }).room).toBe("https://w.example/live/o?session=2027-01-05T14%3A00%3A00.000Z");
   });
   it("short codes are 2 to 24 letters, numbers or dashes", () => {
     for (const ok of ["ol", "outlook-2027", "A1"]) expect(SHORT_CODE.test(ok)).toBe(true);

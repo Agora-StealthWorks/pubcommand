@@ -51,7 +51,7 @@ describe("brand themes", () => {
   it("deleteTheme sends DELETE for the theme", async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     await roomsClient("a", { baseUrl: "http://rooms.test", publicUrl: "https://w.example", token: "t".repeat(32) }, fetch).deleteTheme("t1");
-    expect(fetch.mock.calls[0]![0]).toBe("http://rooms.test/api/admin/themes/t1");
+    expect(fetch.mock.calls[0]![0]).toBe("http://rooms.test/live/api/admin/themes/t1");
     expect(fetch.mock.calls[0]![1].method).toBe("DELETE");
   });
 });

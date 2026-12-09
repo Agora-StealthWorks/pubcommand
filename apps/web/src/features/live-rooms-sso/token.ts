@@ -3,7 +3,7 @@ import type { ChatroomRole } from "./roles";
 
 /**
  * Staff sign-in token for Live Rooms (Webinar Rooms). PubCommand signs it; the Rooms app checks it
- * at `POST <rooms origin>/api/staff/sso`.
+ * at `POST <rooms origin>/live/api/staff/sso`.
  *
  *   token = base64url(JSON payload) + "." + base64url(HMAC-SHA256(key, <that base64url payload string>))
  *   key   = hex SHA-256("staff-sso:" + ROOMS_API_TOKEN), used as a string (Rooms calls the token ADMIN_API_TOKEN)
@@ -78,8 +78,9 @@ export function verifyStaffToken(token: string, roomsApiToken: string): StaffTok
 }
 
 /**
- * The `return` address must be on a Live Rooms address: any brand's room domain, the default
- * PubCommand address, or ROOMS_PUBLIC_URL (`allowedRoomOrigins`, features/rooms/brand-host.ts).
+ * The `return` address must be on a Live Rooms address: any brand's stored room host or
+ * ROOMS_PUBLIC_URL (`allowedRoomOrigins`, features/rooms/brand-host.ts), or an existing
+ * organization's PubCommand address (`orgSlugOfRoomsOrigin`, checked by the staff sign-in route).
  * Compares parsed origins exactly, so `https://watch.example.org.evil.com` does not pass for
  * `https://watch.example.org`.
  */

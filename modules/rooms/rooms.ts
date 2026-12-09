@@ -586,7 +586,7 @@ export function toBase64Url(text: string): string {
 
 /** The live preview link: a sample room in a saved theme, with unsaved changes laid over it. */
 export function themePreviewUrl(roomsOrigin: string, themeId: string, changes: Record<string, unknown>): string {
-  const base = `${roomsOrigin.replace(/\/+$/, "")}/preview/theme?id=${encodeURIComponent(themeId)}`;
+  const base = roomsAt(roomsOrigin, `/preview/theme?id=${encodeURIComponent(themeId)}`);
   return Object.keys(changes).length ? `${base}&t=${toBase64Url(JSON.stringify(changes))}` : base;
 }
 
@@ -693,7 +693,8 @@ export function parseRoomForm(form: FormLike, allowed: { streamIds: readonly str
   const title = str(form, "title", 200);
   if (!title) return { ok: false, error: "Give the room a title." };
   const slug = slugify(str(form, "slug", 80) || title);
-  if (!SLUG.test(slug)) return { ok: false, error: "The link name needs at least two letters or numbers." };
+  const slugError = roomSlugProblem(slug);
+  if (slugError) return { ok: false, error: slugError };
   const streamId = str(form, "streamId", 64) || null;
   if (streamId && !allowed.streamIds.includes(streamId)) return { ok: false, error: "Pick one of this brand's streams." };
   const sidebar = str(form, "sidebar") as Sidebar;
@@ -951,9 +952,9 @@ export function roomLinks(
   const source = (opts.source ?? "").trim().slice(0, 80);
   const tags = MERGE_TAGS[opts.platform ?? "other"];
   return {
-    room: `${origin}/r/${slug}${q([["session", session], ["utm_source", source]])}`,
-    join: `${origin}/j/${slug}${q([["name", tags.name, true], ["email", tags.email, true], ["session", session], ["utm_source", source]])}`,
-    short: room.shortCode ? `${origin}/s/${encodeURIComponent(room.shortCode)}` : null,
+    room: roomsAt(origin, `/${slug}${q([["session", session], ["utm_source", source]])}`),
+    join: roomsAt(origin, `/j/${slug}${q([["name", tags.name, true], ["email", tags.email, true], ["session", session], ["utm_source", source]])}`),
+    short: room.shortCode ? roomsAt(origin, `/s/${encodeURIComponent(room.shortCode)}`) : null,
   };
 }
 
@@ -1579,8 +1580,37 @@ export function sniffRoomFile(bytes: Uint8Array): RoomFileExt | null {
 
 // Links ----------------------------------------------------------------------------------------
 
+/**
+ * Every Webinar Rooms page and API is under /live (its Next.js basePath), on any address: a
+ * brand's own domain, the organization's PubCommand address (proxied, apps/web/src/middleware.ts)
+ * or ROOMS_PUBLIC_URL. This is the one place the prefix is written.
+ */
+export const ROOMS_BASE_PATH = "/live";
+
+/** A Rooms address on an origin: ("https://x.com", "/s/ab") → "https://x.com/live/s/ab". Paths already under /live are left alone. */
+export function roomsAt(origin: string, path: string): string {
+  const base = origin.replace(/\/+$/, "");
+  const p = path.startsWith("/") ? path : `/${path}`;
+  const under = p === ROOMS_BASE_PATH || p.startsWith(`${ROOMS_BASE_PATH}/`) || p.startsWith(`${ROOMS_BASE_PATH}?`);
+  return `${base}${under ? p : `${ROOMS_BASE_PATH}${p === "/" ? "" : p}`}`;
+}
+
+/** A room's viewer link: <origin>/live/<slug>. */
 export function roomUrl(base: string, slug: string): string {
-  return `${base.replace(/\/+$/, "")}/r/${encodeURIComponent(slug)}`;
+  return roomsAt(base, `/${encodeURIComponent(slug)}`);
+}
+
+/** Link names Webinar Rooms keeps for its own pages (RESERVED_SLUGS in its src/lib/paths.ts). */
+export const RESERVED_ROOM_SLUGS = ["account", "admin", "api", "j", "p", "r", "s", "staff", "preview", "brand", "ivs", "_next", "live"] as const;
+
+/** Webinar Rooms' own message for a reserved link name. */
+export const RESERVED_SLUG_MESSAGE = "That address is taken by a page of its own";
+
+/** Why a room link name can't be used, or null. `short` is the message for one that is too short or has other characters. */
+export function roomSlugProblem(slug: string, short = "The link name needs at least two letters or numbers."): string | null {
+  if ((RESERVED_ROOM_SLUGS as readonly string[]).includes(slug)) return `${RESERVED_SLUG_MESSAGE}. Pick another link name than "${slug}".`;
+  if (!SLUG.test(slug)) return short;
+  return null;
 }
 
 
@@ -1638,7 +1668,7 @@ export function topBarModeOf(value: unknown): TopBarMode {
   return (TOP_BAR_MODES as readonly string[]).includes(v) ? (v as TopBarMode) : "brand";
 }
 
-/** An https:// link or a path on the rooms site (/r/other-room). */
+/** An https:// link or a path on the rooms site (/live/other-room). */
 export const NAV_URL = (v: string) => /^https:\/\/[^\s]+$/i.test(v) || /^\/[\w./?=&%#-]*$/.test(v);
 
 function rec(v: unknown): Record<string, unknown> {
@@ -1683,7 +1713,7 @@ export function parseTopBar(form: FormLike): Parsed<TopBar> {
     if (!r.label) return `${what}: give it a label.`;
     if (r.label.length > max) return `"${r.label.slice(0, max)}…": labels can be up to ${max} characters.`;
     if (!r.url) return `"${r.label}": add its link.`;
-    if (r.url.length > 2000 || !NAV_URL(r.url)) return `"${r.label}": the link must start with https:// or be a path like /r/other-room.`;
+    if (r.url.length > 2000 || !NAV_URL(r.url)) return `"${r.label}": the link must start with https:// or be a path like /live/other-room.`;
     return null;
   };
   const links: (TopBarLink & { at: number; kids: number[] })[] = [];

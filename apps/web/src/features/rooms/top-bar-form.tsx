@@ -18,7 +18,7 @@ export function TopBarFields({ bar, idPrefix, profileMenu }: { bar: TopBar; idPr
         Save
       </button>
       <p className="text-xs text-muted">
-        Up to {TOP_BAR_MAX_LINKS} links, each with up to {TOP_BAR_MAX_CHILDREN} menu items. Links start with https:// or are a path on the rooms site, like /r/other-room. Fill a blank row to add one.
+        Up to {TOP_BAR_MAX_LINKS} links, each with up to {TOP_BAR_MAX_CHILDREN} menu items. Links start with https:// or are a path on the rooms site, like /live/other-room. Fill a blank row to add one.
       </p>
       {links.map((link, i) => {
         const saved = i < bar.links.length;
@@ -50,7 +50,7 @@ export function TopBarFields({ bar, idPrefix, profileMenu }: { bar: TopBar; idPr
               </div>
               <div className="space-y-1">
                 <Label htmlFor={`${id}-u`}>Link</Label>
-                <Input id={`${id}-u`} name={`tbUrl.${i}`} maxLength={2000} defaultValue={link.url} placeholder="https://… or /r/room" />
+                <Input id={`${id}-u`} name={`tbUrl.${i}`} maxLength={2000} defaultValue={link.url} placeholder="https://… or /live/room" />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

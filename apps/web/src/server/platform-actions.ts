@@ -61,6 +61,7 @@ import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 import { saveBrandBrandingAsStaff, saveOrganizationBrandingAsStaff } from "@/features/org-branding/staff";
 import { chatroomRoleLabel, isChatroomRole, cleanChatroomLabel } from "@/features/live-rooms-sso/roles";
+import { moveOrgRoomAddresses } from "@/features/rooms/org-address";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -265,6 +266,7 @@ export async function overrideSlug(formData: FormData) {
   const { auth } = await staffMutation(PLATFORM_PERMISSIONS.manageDomains);
   const organizationId = String(formData.get("organizationId") ?? "");
   try {
+    const before = await rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { slug: true } });
     const updated = await changeOrganizationSlug(organizationId, String(formData.get("slug") ?? ""));
     await appendPlatformAudit({
       actorId: auth.user.id,
@@ -273,6 +275,8 @@ export async function overrideSlug(formData: FormData) {
       targetId: organizationId,
       metadata: { slug: updated.slug },
     });
+    // Brands whose Live Rooms are on the old organization address move to the new one.
+    if (before) await moveOrgRoomAddresses({ organizationId, oldSlug: before.slug, newSlug: updated.slug, actorId: auth.user.id, rootDomain: process.env.ROOT_DOMAIN ?? "localhost" });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not change the slug.";
     redirect(`/domains?error=${encodeURIComponent(message)}`);

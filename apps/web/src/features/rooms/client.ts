@@ -1,5 +1,5 @@
 /**
- * Client for the Webinar Rooms admin API (`/api/admin/*` on the standalone Rooms app).
+ * Client for the Webinar Rooms admin API (`/live/api/admin/*` on the standalone Rooms app; every Rooms path is under /live).
  * Configured by ROOMS_API_URL and ROOMS_API_TOKEN (DEPLOY.md); ROOMS_PUBLIC_URL is the viewer
  * address (defaults to ROOMS_API_URL). Every call sends `x-actor` so the Rooms audit trail names
  * the PubCommand user. Rooms stores no names of brands or publications: only their ids.
@@ -347,7 +347,7 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
-      res = await fetchImpl(`${config.baseUrl}/api/admin${path}`, {
+      res = await fetchImpl(`${config.baseUrl}/live/api/admin${path}`, {
         method,
         headers: {
           authorization: `Bearer ${config.token}`,

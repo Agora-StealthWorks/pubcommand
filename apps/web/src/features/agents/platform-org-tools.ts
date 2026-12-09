@@ -8,6 +8,7 @@ import type { AgentContext } from "./context";
 import { ToolError, UUID, str, type Tool } from "./tool-kit";
 import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed } from "../publications/org-brand";
 import { clearRetiredMarker } from "../main-brain/retired-marker";
+import { moveOrgRoomAddresses } from "../rooms/org-address";
 
 /**
  * Platform Admin agents: restructure organizations and their Brains.
@@ -169,6 +170,7 @@ export const PLATFORM_ORG_TOOLS: Tool[] = [
       if (slug && slug !== target.slug) {
         try {
           await changeOrganizationSlug(target.id, slug);
+          await moveOrgRoomAddresses({ organizationId: target.id, oldSlug: target.slug, newSlug: slug, actorId: ctx.agent.userId, rootDomain: process.env.ROOT_DOMAIN ?? "localhost" });
         } catch (error) {
           throw new ToolError(error instanceof Error ? error.message : "Could not change the slug.");
         }

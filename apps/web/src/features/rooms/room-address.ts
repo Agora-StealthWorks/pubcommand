@@ -15,7 +15,7 @@ import { cleanRoomHost } from "./brand-host";
  *    PubCommand can reach it, which gives the DNS records to add; otherwise a platform admin adds it
  *    in Railway by hand and may type the CNAME target Railway shows. Stored in rooms_brand_domains.
  * 2. Check: Railway's DNS and certificate status (when registered automatically), the DNS answer for
- *    the name, and an HTTPS request to `https://<domain>/api/bot/channels`. Only a 401
+ *    the name, and an HTTPS request to `https://<domain>/live/api/bot/channels`. Only a 401
  *    `{"error":"unauthorized"}` from Webinar Rooms over HTTPS counts as verified, so a domain is
  *    never handed to Rooms (and to viewers) before it has a working certificate.
  * 3. The caller then PUTs the host to Rooms (`setBrandHost`).
@@ -83,17 +83,21 @@ export async function roomDomainFor(organizationId: string, brandId: string): Pr
   return row ? toRow(row) : null;
 }
 
-/** Is this hostname already used: by another brand's room domain or by a PubCommand custom domain (any organization)? */
-async function hostnameInUse(hostname: string, brandId: string): Promise<string | null> {
+/**
+ * Is this hostname already used: by another brand's room domain or by a PubCommand custom domain
+ * (any organization)? Another brand of the same organization is told how to share it instead.
+ */
+async function hostnameInUse(hostname: string, brandId: string, organizationId: string): Promise<string | null> {
   const rows = await rawPrisma().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
     return tx.$queryRaw<{ kind: string }[]>`
-      SELECT 'rooms' AS kind FROM rooms_brand_domains WHERE hostname = ${hostname} AND brand_id <> ${brandId}::uuid
+      SELECT CASE WHEN organization_id = ${organizationId}::uuid THEN 'sibling' ELSE 'rooms' END AS kind FROM rooms_brand_domains WHERE hostname = ${hostname} AND brand_id <> ${brandId}::uuid
       UNION ALL
       SELECT 'site' AS kind FROM custom_domains WHERE hostname = ${hostname}
       LIMIT 1`;
   });
   const kind = rows[0]?.kind;
+  if (kind === "sibling") return "Another brand of this organization is still connecting that domain. Once it works there, connect it here to share it.";
   if (kind === "rooms") return "Another brand's rooms already use that domain.";
   if (kind === "site") return "That domain is connected to a PubCommand site (Settings → Domains). Use a different name, like live.yourbrand.com.";
   return null;
@@ -127,7 +131,7 @@ export async function connectRoomDomain(railway: RailwayClient | null, input: Co
   const db = tenantDb(input.organizationId);
   const existing = await db.roomsBrandDomain.findFirst({ where: { brandId: input.brandId }, select: { hostname: true } });
   if (existing) return { ok: false, error: `${existing.hostname} is already set up for this brand. Remove it first to use another domain.` };
-  const inUse = await hostnameInUse(hostname, input.brandId);
+  const inUse = await hostnameInUse(hostname, input.brandId, input.organizationId);
   if (inUse) return { ok: false, error: inUse };
 
   let railwayDomainId: string | null = null;
@@ -223,7 +227,7 @@ export async function answersAsRooms(host: string, deps: Pick<CheckDeps, "fetch"
     return { ok: false, reason: "The domain does not resolve yet." };
   }
   try {
-    const res = await (deps.fetch ?? fetch)(`https://${host}/api/bot/channels`, { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    const res = await (deps.fetch ?? fetch)(`https://${host}/live/api/bot/channels`, { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8_000) });
     const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
     if (res.status === 401 && body?.error === "unauthorized") return { ok: true, reason: null };
     return { ok: false, reason: "The domain answers, but not as Live Rooms yet. Check the CNAME record." };

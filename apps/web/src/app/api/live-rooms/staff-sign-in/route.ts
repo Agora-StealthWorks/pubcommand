@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { buildSiteUrl, isAgentEmail } from "@pubcommand/core";
-import { appendOrgAudit } from "@pubcommand/db";
+import { appendOrgAudit, rawPrisma } from "@pubcommand/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPrefetchRequest } from "@/features/calendar/prefetch";
 import { flattenStaffRoles, loadStaffRoles } from "@/features/live-rooms-sso/staff-roles";
 import { allowedReturnUrl, buildStaffPayload, withStaffNone, escapeHtml, signStaffToken, staffDisplayName } from "@/features/live-rooms-sso/token";
-import { allowedRoomOrigins, brandHostMap } from "@/features/rooms/brand-host";
+import { allowedRoomOrigins, brandHostMap, orgSlugOfRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsClient, roomsConfig } from "@/features/rooms/client";
 import { readSession, rootDomain } from "@/lib/auth";
+import { roomsAt } from "../../../../../../../modules/rooms/rooms";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +17,11 @@ const PATH = "/api/live-rooms/staff-sign-in";
 /**
  * Staff sign-in for Live Rooms (Webinar Rooms), on app.<root>: `GET /api/live-rooms/staff-sign-in?return=<room URL>`.
  * A signed-in person with a Live Rooms chat role (organization Settings → Users, or Console → Users) gets a
- * short-lived signed token, posted by their browser to `<rooms origin>/api/staff/sso` with the return address.
+ * short-lived signed token, posted by their browser to `<rooms origin>/live/api/staff/sso` with the return address.
  * No session: the app login, which comes back here. `return` must be exactly on a Live Rooms
- * address: a brand's own room domain or the default address (Webinar Rooms' brand hosts, all brands,
- * cached 60 s) or ROOMS_PUBLIC_URL. The token is posted to that same origin.
+ * address: a host stored for a brand in Webinar Rooms (all brands, cached 60 s), ROOMS_PUBLIC_URL,
+ * or the PubCommand address of an organization that exists (`https://<slug>.<root>`, where the
+ * middleware forwards /live to Rooms). Origins are compared exactly. The token is posted to that same origin.
  * `silent=1` (Webinar Rooms sends people here when they arrive from PubCommand, and PubCommand's own
  * "open room" links use it): anyone signed out or without a chat role goes straight back to the room
  * with `staff=none`, never to the login page or an error.
@@ -31,7 +33,8 @@ export async function GET(request: NextRequest) {
   const config = roomsConfig();
   if (!config) return plain("Live Rooms is not set up on this PubCommand server.", 400);
   const origins = allowedRoomOrigins(await brandHostMap(roomsClient("pubcommand:staff-sign-in", config)), config.publicUrl);
-  const returnUrl = allowedReturnUrl(request.nextUrl.searchParams.get("return"), origins);
+  const asked = request.nextUrl.searchParams.get("return");
+  const returnUrl = allowedReturnUrl(asked, origins) ?? allowedReturnUrl(asked, await organizationRoomsOrigin(asked));
   if (!returnUrl) return plain("That Live Rooms address is not allowed. Open the room again and use its staff sign-in link.", 400);
 
   const silent = request.nextUrl.searchParams.get("silent") === "1";
@@ -76,7 +79,7 @@ export async function GET(request: NextRequest) {
   // The form posts to the room's own address (its origin passed the allow-list above).
   const roomsOrigin = new URL(returnUrl).origin;
   const nonce = randomBytes(16).toString("base64");
-  const action = `${roomsOrigin}/api/staff/sso`;
+  const action = roomsAt(roomsOrigin, "/api/staff/sso");
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -109,6 +112,24 @@ export async function GET(request: NextRequest) {
       "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; form-action ${roomsOrigin}; base-uri 'none'; frame-ancestors 'none'`,
     },
   });
+}
+
+/**
+ * An organization's PubCommand address (`https://<slug>.<root>`, rooms at /live) when `value` is on
+ * one and that organization exists, else no origins. Rooms there are forwarded by the middleware.
+ */
+async function organizationRoomsOrigin(value: string | null): Promise<string[]> {
+  if (!value) return [];
+  let origin: string;
+  try {
+    origin = new URL(value).origin;
+  } catch {
+    return [];
+  }
+  const slug = orgSlugOfRoomsOrigin(origin, rootDomain());
+  if (!slug) return [];
+  const found = await rawPrisma().organization.findFirst({ where: { slug, deletedAt: null }, select: { id: true } });
+  return found ? [origin] : [];
 }
 
 function plain(message: string, status: number) {

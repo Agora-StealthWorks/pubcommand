@@ -1,5 +1,5 @@
 /**
- * Webinar Rooms' bot API (`/api/bot/*` on the rooms site), called with one bot's key as
+ * Webinar Rooms' bot API (`/live/api/bot/*` on the rooms site), called with one bot's key as
  * `Authorization: Bearer wrb_…`. Used by the MCP room-bot tools (features/agents/rooms-bot-tools.ts)
  * and to check a pasted key on Live Rooms → Bots. The key goes only into that header: never into a
  * URL, an error message or a log. Webinar Rooms limits a bot to its own brand's channels it is ticked on.
@@ -52,7 +52,7 @@ export function roomsBotClient(baseUrl: string, key: string, fetchImpl: FetchLik
   async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
-      res = await fetchImpl(`${base}/api/bot${path}`, {
+      res = await fetchImpl(`${base}/live/api/bot${path}`, {
         method,
         headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),

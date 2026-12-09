@@ -150,13 +150,13 @@ Video capture (iSpy → Videos, and VidRipper in the admin console) runs on the 
 
 The **Rooms** app in PubCommand is the admin for Webinar Rooms, a separate service (its own repo, `webinar-rooms`,
 and its own Postgres) that viewers open at each brand's room address. PubCommand calls its admin API
-(`/api/admin/*`) from the server; viewers never talk to PubCommand through it. Set on the **pubcommand** web service:
+(`/live/api/admin/*`) from the server. Viewers reach Rooms directly (a brand's own domain) or through the organization host's `/live` forwarding. Set on the **pubcommand** web service:
 
 | Variable | Value |
 | --- | --- |
 | `ROOMS_API_URL` | The Webinar Rooms service address PubCommand calls, e.g. its Railway private address `http://webinar-rooms.railway.internal:3110` or `https://watch.freemarketsociety.org`. Local: `http://localhost:3110`. |
 | `ROOMS_API_TOKEN` | The same value as `ADMIN_API_TOKEN` on the Webinar Rooms service (16+ characters, random). Rotate both together. |
-| `ROOMS_PUBLIC_URL` | optional: the viewer address used when Webinar Rooms gives no brand address (an older build, or no `DEFAULT_PUBLIC_URL` there), and always allowed for staff sign-in (`https://watch.freemarketsociety.org`). Default: `ROOMS_API_URL`. |
+| `ROOMS_PUBLIC_URL` | optional: where rooms of a brand with no stored address open (rooms opened there before brand addresses: `https://watch.freemarketsociety.org`), and always allowed for staff sign-in. Room address offers **Keep rooms on** its host. Default: `ROOMS_API_URL`. |
 | `ROOMS_RAILWAY_PROJECT_ID` | optional: the Railway project of Webinar Rooms (`e80798c2-89c9-460c-86e8-59b4cdd4e8e1`). With the next two and a token, Live Rooms → Room address adds brands' own domains to the Webinar Rooms service itself. |
 | `ROOMS_RAILWAY_SERVICE_ID` | optional: the Webinar Rooms `web` service id (Railway → the service → Settings → Service ID). |
 | `ROOMS_RAILWAY_ENVIRONMENT_ID` | optional: that project's production environment id. |
@@ -167,11 +167,16 @@ Without `ROOMS_API_URL` and `ROOMS_API_TOKEN`, the Rooms pages say "Rooms is not
 Without the `ROOMS_RAILWAY_*` settings (or when the token can't reach that project), Room address still works: it shows a
 platform admin how to add the domain to the Webinar Rooms `web` service by hand (Settings → Networking → Custom Domain, port 3110).
 
-**Brand addresses.** Each brand's rooms open on its own domain (Live Rooms → Room address) or on Webinar Rooms'
-`DEFAULT_PUBLIC_URL` (`https://live.pubcommand.com`). Before `DEFAULT_PUBLIC_URL` is set on Webinar Rooms in production,
-someone must open Live Rooms → Room address for the Free Market Society brand and press **Keep rooms on
-watch.freemarketsociety.org**, or FMS rooms move to `live.pubcommand.com`. `live.pubcommand.com` itself must be a custom
-domain on the Webinar Rooms `web` service.
+**Brand addresses.** Every Webinar Rooms page and API is under `/live` (`ROOMS_API_URL` is the service's root, without
+`/live`; PubCommand adds it). By default a brand's rooms open on its organization's PubCommand address,
+`https://<org slug>.pubcommand.com/live/<room>`: the `pubcommand` service's middleware forwards `/live/*` on organization
+hosts to `ROOMS_API_URL`, signed with `ROOMS_API_TOKEN` (`docs/ARCHITECTURE.md`), so no DNS or Railway change is needed
+for it. A brand can use its own domain instead (Live Rooms → Room address). Webinar Rooms' `DEFAULT_PUBLIC_URL`
+(`live.pubcommand.com`) is no longer used: leave it **unset** on the Webinar Rooms service, or Rooms sends brands with no
+stored address there. The organization address is never applied to brands in bulk: Free Market Society keeps
+`watch.freemarketsociety.org` until someone presses **Keep rooms on watch.freemarketsociety.org** (stores it) or **Move
+rooms to …** on its Room address page. Brands get it by that button, automatically on their first room, or when the
+organization slug changes (only brands already on the old organization address).
 Room themes that use the brand's logo point at `https://<org host>/p/rooms-logo/<brandId>/<dark|light>`, a public
 PubCommand link that works only while the organization has the Rooms app.
 
