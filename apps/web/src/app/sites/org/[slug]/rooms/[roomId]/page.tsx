@@ -1,4 +1,4 @@
-import { Button, Input, Label, Textarea } from "@pubcommand/ui";
+import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
@@ -6,13 +6,9 @@ import { updateRoomAction, uploadRecordingAction } from "@/features/rooms/action
 import { roomsPage } from "@/features/rooms/guard";
 import { ResourcesForm } from "@/features/rooms/resources-form";
 import { ScheduleForm } from "@/features/rooms/schedule-form";
-import { apiErrorMessage, brandRoom, roomEventOptions, roomPublications, roomsZone } from "@/features/rooms/server";
+import { apiErrorMessage, brandRoom, roomEventOptions, roomsZone } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import {
-  GATE_LABELS,
-  GATE_STYLE_LABELS,
-  GATE_STYLES,
-  GATES,
   ROOM_FILE_MAX_BYTES,
   MODE_HAS_SIDEBAR,
   SIDEBARS,
@@ -37,17 +33,17 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
     const room = await brandRoom(api, roomId, ctx.brand.id);
     const { mode, switchingTo } = roomModeNow(room);
     const target = switchingTo ?? mode;
-    const [streams, pubs, zone, report] = await Promise.all([api.listStreams(ctx.brand.id), roomPublications(ctx.resolved.id, ctx.brand.id), roomsZone(ctx.resolved.id), api.report(roomId)]);
+    const [streams, zone, report] = await Promise.all([api.listStreams(ctx.brand.id), roomsZone(ctx.resolved.id), api.report(roomId)]);
     const [events, sessions] = await Promise.all([
       target === "LIVE_CHAT" || target === "LIVE_ONLY" ? roomEventOptions(ctx.resolved.id, ctx.brand.id, zone, room.calendarEventRef ?? null) : Promise.resolve([]),
       // null while Webinar Rooms runs a build without the sessions list.
       target === "EVERGREEN" ? api.sessions(roomId, 5).catch(() => null) : Promise.resolve(null),
     ]);
-    data = { room, streams, pubs, zone, report, target, events, sessions };
+    data = { room, streams, zone, report, target, events, sessions };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, streams, pubs, zone, report, target, events, sessions } = data;
+  const { room, streams, zone, report, target, events, sessions } = data;
   const url = roomUrl(api.config.publicUrl, room.slug);
   const disabled = !access.can.write;
   return (
@@ -183,75 +179,13 @@ export default async function RoomSettingsPage({ params, searchParams }: { param
           </div>
         </fieldset>
 
-        <fieldset disabled={disabled} className="space-y-4 border-t border-line pt-4">
-          <h3 className="text-base font-semibold">Entry screen</h3>
-          <div className="space-y-2">
-            {GATE_STYLES.map((style) => (
-              <label key={style} className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="radio" name="gateStyle" value={style} defaultChecked={(room.gateStyle ?? "PAGE") === style} className="h-4 w-4" />
-                {GATE_STYLE_LABELS[style]}
-              </label>
-            ))}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="s-gh">Headline</Label>
-              <Input id="s-gh" name="gateHeadline" maxLength={120} placeholder="Join the live briefing" defaultValue={room.gateHeadline ?? ""} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="s-gb">Button</Label>
-              <Input id="s-gb" name="gateButton" maxLength={40} placeholder="Enter the room" defaultValue={room.gateButton ?? ""} />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="s-gt">Text</Label>
-              <Textarea id="s-gt" name="gateText" rows={3} maxLength={600} defaultValue={room.gateText ?? ""} />
-              <p className="text-xs text-muted">Leave blank for the standard wording. In an open room, guests can chat with just a name.</p>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset disabled={disabled} className="space-y-3 border-t border-line pt-4">
-          <h3 className="text-base font-semibold">Who may enter</h3>
-          <div className="space-y-2">
-            {GATES.map((gate) => (
-              <label key={gate} className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="radio" name="gate" value={gate} defaultChecked={room.gate === gate} className="h-4 w-4" />
-                {GATE_LABELS[gate]}
-              </label>
-            ))}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium">Free sign-up subscribes them to</p>
-              <p className="text-xs text-muted">Used when the gate is Free sign-up. {access.ctx.brand.name}&apos;s free publications.</p>
-              {pubs.free.length ? (
-                pubs.free.map((p) => (
-                  <label key={p.id} className="flex min-h-9 items-center gap-2 text-sm">
-                    <input type="checkbox" name="signupPublicationIds" value={p.id} defaultChecked={room.signupPublicationIds.includes(p.id)} className="h-4 w-4" />
-                    {p.name}
-                  </label>
-                ))
-              ) : (
-                <p className="text-xs text-muted">No free publications in Publication Setup.</p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium">Members of</p>
-              <p className="text-xs text-muted">Used when the gate is Paid members only. None ticked = any paying member.</p>
-              {pubs.paid.length ? (
-                pubs.paid.map((p) => (
-                  <label key={p.id} className="flex min-h-9 items-center gap-2 text-sm">
-                    <input type="checkbox" name="accessPublicationIds" value={p.id} defaultChecked={room.accessPublicationIds.includes(p.id)} className="h-4 w-4" />
-                    {p.name}
-                  </label>
-                ))
-              ) : (
-                <p className="text-xs text-muted">No paid publications in Publication Setup.</p>
-              )}
-            </div>
-          </div>
-          <p className="text-xs text-muted">Members sign in with their website account (Websites → Members). Rooms keeps only their member id.</p>
-        </fieldset>
+        <p className="border-t border-line pt-4 text-sm text-muted">
+          Who gets in and the sign-up page are on the{" "}
+          <Link href={`/rooms/${room.id}/entry`} className="text-accent hover:underline">
+            Entry
+          </Link>{" "}
+          tab.
+        </p>
         {disabled ? <p className="text-sm text-muted">You can look but not change this room.</p> : <Button type="submit">Save room</Button>}
       </form>
 

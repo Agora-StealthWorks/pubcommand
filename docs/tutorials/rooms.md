@@ -4,7 +4,7 @@ app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live, evergreen and community rooms for your brand, brand them, decide who may enter, count down to the show, schedule evergreen sessions, design offers as cards in folders, run the show with live controls and chat moderation, and see each room's stats.
+summary: Set up live, evergreen and community rooms for your brand, brand them, decide who gets in, set up the sign-up page, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, run the show with live controls and chat moderation, and see each room's stats.
 ---
 
 # Run Live Rooms
@@ -27,21 +27,41 @@ Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch
 3. Pick a **Mode**: **Live only**, **Live + chat**, **Evergreen** (a recording that plays like a live show) or **Community** (chat channels, no video). Pick a **Stream** if the video comes from your own stream.
 4. Press **Create room**. The room starts in your brand's colors, fonts and logo, with a free sign-up.
 
-## Decide who may enter
+## Decide who gets in
 
-1. Open the room (click its title). You are on **Settings**.
-2. Under **Who may enter**, pick **Open**, **Free sign-up** or **Paid members only**.
-3. For Free sign-up, tick the free publications people are signed up to. For Paid members only, tick the publications that unlock the room (tick none to let in any paying member).
-4. Press **Save room**.
+1. Open the room (click its title), then the **Entry** tab.
+2. Under **Who gets in**, pick a card:
+   - **Open**: anyone with the link. Guests type a name to chat.
+   - **Watch first**: anyone can watch. A **Join the conversation** box in the chat asks for their name and email (just the email in Live only rooms).
+   - **Free sign-up**: a sign-up page first. Tick the free publications people are signed up to.
+   - **Members only**: tick the publications that unlock the room (tick none to let in any paying member). Members sign in with their website account.
+3. Press **Save entry**.
 
-Members sign in with their website account, the same one they use on your website. In an **Open** room, guests can chat with just a name.
+Not every event needs a sign-up. With **Open** or **Watch first**, the sign-up settings fold away (they are kept for later) and only the **Fine print** stays.
 
-## Change the entry screen
+## Set up the sign-up page
 
-1. In the room's **Settings**, find **Entry screen**.
-2. Pick **A sign-up page before the room** or **The room blurred, with the sign-up as a pop-up over it**.
-3. Type your own **Headline**, **Text** and **Button** wording, or leave them blank for the standard wording.
-4. Press **Save room**.
+1. On the **Entry** tab, with **Free sign-up** or **Members only** picked, choose a **Layout**: **Event page**, **Pop-up over the room** or **Quick entry** (just the card).
+2. Already have a landing page (for example in Funnels)? Paste it in **Landing page elsewhere**. People who aren't in yet go there, and the rest of the page settings don't apply.
+3. Under **Event page**, type a **Small line above the title**, pick what goes **At the top of the page** (the off-air picture, a picture or video you upload, or nothing), add up to five **What you'll learn** lines, and choose whether to show the date and time, the host (with their title and photo) and how many have signed up. The title, subtitle and host's name come from the room's **Settings**.
+4. Under **Sign-up card**, write the **Card headline**, the **Line under the headline** and the **Button**. Tick **Use its own card color** to type a hex code like #1D4ED8. Pick which details to ask for (email is always asked). When you ask for a question or a phone number, a box appears for your question or the text-message consent wording.
+5. Under **After they sign up**, pick a thank-you screen, straight into the room, or another page. Set how close to the start people go straight in, and whether to show **Add to calendar** buttons.
+6. Add any **Fine print** and press **Save entry**.
+
+## Share links to the room
+
+1. Open the room's **Links** tab.
+2. Copy the **Room link** for pages and posts.
+3. For emails, pick your **Email platform** and copy the **One-click join** link. Readers who click it are signed in with their name and email and go straight to the room.
+4. Type a **Source** (like "newsletter") to see where people came from.
+5. In an Evergreen room, pick the **Session**: the next one, watch now, let them pick, or a set time.
+6. Under **Short link**, type an easy word (2 to 24 letters, numbers or dashes) and press **Save short link**.
+
+Everyone who signs up also gets their own **personal link** that lets them straight back in.
+
+## See who signed up
+
+Admins can open **Sign-ups** in a room: each person's name, phone, session, when they joined, minutes watched, source, their answer and their personal link, newest first. Press **Older →** for more. Keep these details inside PubCommand.
 
 ## Choose the video
 
@@ -171,7 +191,7 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 
 - One broadcast can feed two rooms: a free room and a members room on the same stream.
 - Link a live room to its Calendar event, so a new time in the Calendar moves the countdown too.
-- Use the blurred pop-up entry screen to let people see the room before they sign up.
+- Use **Pop-up over the room** to let people see the room before they sign up, or **Watch first** to skip the sign-up altogether.
 - Put all the offers for one webinar in a folder, then fire the whole folder at the pitch with one press.
 - A room shows one offer of each kind at a time. If you fire two buttons together, viewers see the first one in order.
 - Use **Copy** to try a second version of an offer without starting from scratch.

@@ -11,11 +11,13 @@ import {
   parseChannelForm,
   CTA_KIND_FIELDS,
   CTA_KINDS,
+  SHORT_CODE,
   ctaOnAir,
   type CtaKind,
   parseBeforeShow,
   parseCountdownLook,
   parseCtaForm,
+  parseEntryForm,
   parseEvergreenPlan,
   parseOffAir,
   parseRecording,
@@ -110,12 +112,8 @@ export async function updateRoomAction(formData: FormData) {
   const ctx = await roomsAction("rooms.write", back);
   const result = await attempt(async () => {
     await brandRoom(ctx.api, roomId, ctx.brand.id);
-    const [streams, pubs, zone] = await Promise.all([ctx.api.listStreams(ctx.brand.id), roomPublications(ctx.resolved.id, ctx.brand.id), roomsZone(ctx.resolved.id)]);
-    const parsed = parseRoomForm(
-      formData,
-      { streamIds: streams.map((s) => s.id), paidPublicationIds: pubs.paid.map((p) => p.id), freePublicationIds: pubs.free.map((p) => p.id) },
-      localToIso(zone),
-    );
+    const streams = await ctx.api.listStreams(ctx.brand.id);
+    const parsed = parseRoomForm(formData, { streamIds: streams.map((s) => s.id) });
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
     const room = await ctx.api.updateRoom(roomId, parsed.values);
     return { room };
@@ -124,15 +122,82 @@ export async function updateRoomAction(formData: FormData) {
   const { room } = result.value;
   await audit(ctx, "rooms.room.updated", "room", room.id, {
     slug: room.slug,
-    gate: room.gate,
-    gateStyle: room.gateStyle ?? null,
     streamId: room.streamId,
     videoSource: room.videoSource ?? null,
     videoWidth: room.videoWidth ?? null,
-    accessPublicationIds: room.accessPublicationIds,
-    signupPublicationIds: room.signupPublicationIds,
   });
   redirect(withMessage(back, "notice", "Room saved."));
+}
+
+/** The Entry tab: who gets in, the layout, the entry page and the sign-up card. */
+export async function saveEntryAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/entry`;
+  const ctx = await roomsAction("rooms.write", back);
+  const heroFile = formFile(formData, "heroFile");
+  const photoFile = formFile(formData, "hostPhotoFile");
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const pubs = await roomPublications(ctx.resolved.id, ctx.brand.id);
+    const heroKind = text(formData, "heroKind", 10);
+    const uploaded: string[] = [];
+    // A stored hero only carries over while its kind stays the same (a picture is not a video).
+    let heroUrl = room.entry?.hero?.kind === heroKind ? (room.entry.hero.url ?? null) : null;
+    let hostPhotoUrl = text(formData, "hostPhotoRemove") === "on" ? null : (room.entry?.hostPhotoUrl ?? null);
+    try {
+      if (heroFile && (heroKind === "image" || heroKind === "video")) {
+        const up = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: heroFile, want: heroKind === "video" ? "video" : "image" });
+        uploaded.push(up.name);
+        heroUrl = up.url;
+      }
+      if (photoFile) {
+        const up = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: photoFile, want: "image" });
+        uploaded.push(up.name);
+        hostPhotoUrl = up.url;
+      }
+      const parsed = parseEntryForm(formData, { paidPublicationIds: pubs.paid.map((p) => p.id), freePublicationIds: pubs.free.map((p) => p.id) }, { heroUrl, hostPhotoUrl }, room);
+      if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+      const updated = await ctx.api.updateRoom(roomId, parsed.values);
+      return { room: updated, values: parsed.values };
+    } catch (error) {
+      if (uploaded.length) await discardRoomFiles(ctx.resolved.id, ctx.brand.id, uploaded);
+      throw error;
+    }
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  const { values } = result.value;
+  // Settings only: no contact details, no free text people typed.
+  await audit(ctx, "rooms.entry.updated", "room", roomId, {
+    gate: values.gate,
+    layout: values.entry.style === "quick" ? "quick" : values.gateStyle === "OVERLAY" ? "overlay" : "page",
+    landingPage: Boolean(values.entry.landingUrl),
+    heroKind: values.entry.hero?.kind ?? null,
+    accessPublicationIds: values.accessPublicationIds,
+    signupPublicationIds: values.signupPublicationIds,
+    uploaded: Boolean(heroFile || photoFile),
+  });
+  redirect(withMessage(back, "notice", "Entry saved."));
+}
+
+/** The Links tab: the room's short link /s/<code>. Blank removes it. */
+export async function saveShortCodeAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/links`;
+  const ctx = await roomsAction("rooms.write", back);
+  const code = text(formData, "shortCode", 40);
+  if (code && !SHORT_CODE.test(code)) redirect(withMessage(back, "error", "Short link: 2 to 24 letters, numbers or dashes."));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    try {
+      return await ctx.api.updateRoom(roomId, { shortCode: code || null });
+    } catch (error) {
+      if (error instanceof RoomsApiError && error.status === 409) throw new RoomsApiError(409, "form", "Another room already uses that short link. Pick another.");
+      throw error;
+    }
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.shortlink.updated", "room", roomId, { shortCode: code || null });
+  redirect(withMessage(back, "notice", code ? "Short link saved." : "Short link removed."));
 }
 
 /** Upload an MP4 recording for Evergreen to PubCommand's file storage and use it as the room's recording. */

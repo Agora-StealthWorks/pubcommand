@@ -11,11 +11,14 @@ export default async function RoomLayout({ children, params }: { children: React
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) notFound();
   const tabs = [
     [`/rooms/${roomId}`, "Settings", true],
+    [`/rooms/${roomId}/entry`, "Entry", true],
     [`/rooms/${roomId}/live`, "Live controls", access.can.live],
     [`/rooms/${roomId}/ctas`, "Calls-to-action", true],
     [`/rooms/${roomId}/chat`, "Chat", true],
     [`/rooms/${roomId}/theme`, "Branding", true],
+    [`/rooms/${roomId}/links`, "Links", true],
     [`/rooms/${roomId}/stats`, "Stats", access.can.manage],
+    [`/rooms/${roomId}/signups`, "Sign-ups", access.can.manage],
   ] as const;
   const shown = tabs.filter(([, , show]) => show);
   const group = shown.map(([href]) => ({ href }));

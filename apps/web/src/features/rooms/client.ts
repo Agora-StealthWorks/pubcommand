@@ -5,7 +5,7 @@
  * the PubCommand user. Rooms stores no names of brands or publications: only their ids.
  */
 
-import type { CtaStyle } from "../../../../../modules/rooms/rooms";
+import type { CtaStyle, EntrySettings } from "../../../../../modules/rooms/rooms";
 
 export type RoomsConfig = { baseUrl: string; publicUrl: string; token: string };
 
@@ -89,6 +89,35 @@ export type RemoteCta = {
 /** A CTA's look (see CtaStyle in modules/rooms/rooms.ts); only the parts its kind uses. */
 export type RemoteCtaStyle = CtaStyle;
 
+export type RemoteRegistration = {
+  id: string;
+  memberId: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  phone: string | null;
+  smsConsentAt: string | null;
+  answer: string | null;
+  source: string | null;
+  sessionStartsAt: string | null;
+  timeZone: string | null;
+  joinedAt: string | null;
+  watchedSeconds: number | null;
+  joinLink: string;
+};
+
+export type RegistrationInput = {
+  firstName: string;
+  lastName?: string;
+  email: string;
+  phone?: string;
+  smsConsent?: boolean;
+  answer?: string;
+  session?: string;
+  timeZone?: string;
+  source?: string;
+  ip?: string;
+};
+
 export type EvergreenPlan = {
   type: "JIT" | "WEEKLY" | "ONCE";
   everyMinutes?: number;
@@ -122,7 +151,7 @@ export type RemoteRoom = {
   transitionAt: string | null;
   status: "LIVE" | "OFFLINE";
   sidebar: "CHAT" | "QA";
-  gate: "OPEN" | "SIGNUP" | "MEMBERS";
+  gate: "OPEN" | "WATCH" | "SIGNUP" | "MEMBERS";
   accessPublicationIds: string[];
   signupPublicationIds: string[];
   startsAt: string | null;
@@ -158,6 +187,10 @@ export type RemoteRoom = {
   embedUrl?: string | null;
   videoWidth?: number;
   gateStyle?: "PAGE" | "OVERLAY";
+  /** The entry page and sign-up card (see EntrySettings in modules/rooms/rooms.ts). */
+  entry?: EntrySettings | null;
+  /** The short link /s/<shortCode> (2–24 letters, numbers or dashes; unique). */
+  shortCode?: string | null;
   gateHeadline?: string;
   gateText?: string;
   gateButton?: string;
@@ -278,6 +311,14 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     /** Every room (all brands), for the nightly Calendar resync. */
     allRooms: async () => (await call<{ rooms: RemoteRoom[] }>("GET", "/rooms")).rooms,
     /** The next evergreen sessions, ISO times. */
+    /** Sign-ups, newest first. Contact details: staff screens only, never audit metadata. */
+    registrations: async (roomId: string, opts: { limit?: number; cursor?: string | null } = {}) => {
+      const q = new URLSearchParams({ limit: String(Math.max(1, Math.min(200, Math.trunc(opts.limit ?? 50)))) });
+      if (opts.cursor) q.set("cursor", opts.cursor);
+      return call<{ registrations: RemoteRegistration[]; nextCursor: string | null }>("GET", `/rooms/${seg(roomId)}/registrations?${q.toString()}`);
+    },
+    /** Sign someone up from a landing page elsewhere (SIGNUP or WATCH rooms); returns their personal join link. */
+    register: async (roomId: string, body: RegistrationInput) => call<{ joinLink: string; sessionStartsAt: string | null }>("POST", `/rooms/${seg(roomId)}/registrations`, body),
     sessions: async (roomId: string, count = 5) => (await call<{ sessions: string[] }>("GET", `/rooms/${seg(roomId)}/sessions?count=${Math.max(1, Math.min(10, Math.trunc(count)))}`)).sessions,
     getRoom: async (id: string) => (await call<{ room: RemoteRoom }>("GET", `/rooms/${seg(id)}`)).room,
     createRoom: async (body: Record<string, unknown>) => (await call<{ room: RemoteRoom }>("POST", "/rooms", body)).room,

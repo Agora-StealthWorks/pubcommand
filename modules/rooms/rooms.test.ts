@@ -14,7 +14,7 @@ import {
   sniffRoomFile,
   ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
-  ctaOnAir, roomModeNow, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
+  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
   return {
@@ -92,19 +92,14 @@ describe("theme form", () => {
 
 describe("room form", () => {
   const base = { title: "2027 Outlook", slug: "", sidebar: "QA", gate: "MEMBERS" };
-  it("slugs the title and keeps only the gate's own publication list (the start time is saved in Before the show)", () => {
-    const parsed = parseRoomForm(form({ ...base, streamId: "s2", accessPublicationIds: ["p-paid"], signupPublicationIds: ["p-free"], startsAt: "2027-01-05T14:00" }), allowed, toIso);
-    expect(parsed).toMatchObject({
-      ok: true,
-      values: { slug: "2027-outlook", streamId: "s2", accessPublicationIds: ["p-paid"], signupPublicationIds: [], questionsEnabled: false },
-    });
-    expect(parsed.ok && "startsAt" in parsed.values).toBe(false);
+  it("slugs the title; the start time (Before the show) and who gets in (Entry) are saved elsewhere", () => {
+    const parsed = parseRoomForm(form({ ...base, streamId: "s2", accessPublicationIds: ["p-paid"], startsAt: "2027-01-05T14:00" }), allowed);
+    expect(parsed).toMatchObject({ ok: true, values: { slug: "2027-outlook", streamId: "s2", questionsEnabled: false } });
+    expect(parsed.ok && ("startsAt" in parsed.values || "gate" in parsed.values || "accessPublicationIds" in parsed.values)).toBe(false);
   });
-  it("refuses another brand's stream and publications of the wrong kind", () => {
-    expect(parseRoomForm(form({ ...base, streamId: "other" }), allowed, toIso)).toMatchObject({ ok: false });
-    expect(parseRoomForm(form({ ...base, accessPublicationIds: ["p-free"] }), allowed, toIso)).toMatchObject({ ok: false });
-    expect(parseRoomForm(form({ ...base, gate: "SIGNUP", signupPublicationIds: ["p-paid"] }), allowed, toIso)).toMatchObject({ ok: false });
-    expect(parseRoomForm(form({ ...base, sidebar: "BOTH" }), allowed, toIso)).toMatchObject({ ok: false });
+  it("refuses another brand's stream and an unknown sidebar", () => {
+    expect(parseRoomForm(form({ ...base, streamId: "other" }), allowed)).toMatchObject({ ok: false });
+    expect(parseRoomForm(form({ ...base, sidebar: "BOTH" }), allowed)).toMatchObject({ ok: false });
   });
   it("slugify keeps only safe characters", () => {
     expect(slugify("  Hello, World! Ünïcode  ")).toBe("hello-world-unicode");
@@ -162,25 +157,25 @@ describe("helpers", () => {
 describe("room video, evergreen and entry screen", () => {
   const base = { title: "Briefing", slug: "briefing", sidebar: "CHAT", gate: "OPEN" };
   it("keeps the defaults when the new fields are left alone", () => {
-    expect(parseRoomForm(form(base), allowed, toIso)).toMatchObject({
+    expect(parseRoomForm(form(base), allowed)).toMatchObject({
       ok: true,
-      values: { videoSource: "IVS", embedUrl: null, videoWidth: 960, gateStyle: "PAGE", gateHeadline: "" },
+      values: { videoSource: "IVS", embedUrl: null, videoWidth: 960 },
     });
   });
   it("takes a YouTube, Vimeo or Wistia link only, and needs one for EMBED", () => {
-    const ok = parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", videoWidth: "1280" }), allowed, toIso);
+    const ok = parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", videoWidth: "1280" }), allowed);
     expect(ok).toMatchObject({ ok: true, values: { videoSource: "EMBED", embedUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", videoWidth: 1280 } });
-    expect(parseRoomForm(form({ ...base, videoSource: "EMBED" }), allowed, toIso).ok).toBe(false);
-    expect(parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://evil.example.com/v" }), allowed, toIso).ok).toBe(false);
-    expect(parseRoomForm(form({ ...base, videoSource: "FILE" }), allowed, toIso).ok).toBe(false);
-    for (const w of ["479", "1921", "800.5"]) expect(parseRoomForm(form({ ...base, videoWidth: w }), allowed, toIso).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, videoSource: "EMBED" }), allowed).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://evil.example.com/v" }), allowed).ok).toBe(false);
+    expect(parseRoomForm(form({ ...base, videoSource: "FILE" }), allowed).ok).toBe(false);
+    for (const w of ["479", "1921", "800.5"]) expect(parseRoomForm(form({ ...base, videoWidth: w }), allowed).ok).toBe(false);
   });
-  it("entry screen style and wording", () => {
-    expect(parseRoomForm(form({ ...base, gateStyle: "OVERLAY", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" }), allowed, toIso)).toMatchObject({
+  it("entry card wording is saved on the Entry tab", () => {
+    expect(parseEntryForm(form({ gate: "SIGNUP", layout: "overlay", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" }), { paidPublicationIds: [], freePublicationIds: [] }, { heroUrl: null, hostPhotoUrl: null })).toMatchObject({
       ok: true,
       values: { gateStyle: "OVERLAY", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" },
     });
-    expect(parseRoomForm(form({ ...base, gateStyle: "MODAL" }), allowed, toIso).ok).toBe(false);
+    expect(parseEntryForm(form({ gate: "SIGNUP", layout: "modal" }), { paidPublicationIds: [], freePublicationIds: [] }, { heroUrl: null, hostPhotoUrl: null }).ok).toBe(false);
   });
   it("embed hosts and durations", () => {
     expect(embedProvider("https://youtu.be/abcd1234")).toBe("youtube");
@@ -502,5 +497,98 @@ describe("off-air picture, countdown lead and resources", () => {
     expect(sidebarLabel("EVERGREEN", "CHAT")).toBe("Pre-loaded chat");
     expect(sidebarLabel("LIVE_CHAT", "CHAT")).toBe("Chat");
     expect(sidebarLabel("EVERGREEN", "QA")).toBe("Q&A box");
+  });
+});
+
+describe("entry", () => {
+  const pubs = { paidPublicationIds: ["p-paid"], freePublicationIds: ["p-free"] };
+  const none = { heroUrl: null, hostPhotoUrl: null };
+  const base = { gate: "SIGNUP", layout: "page", heroKind: "offair", field_firstName: "required", field_lastName: "off", field_phone: "off", field_question: "off", afterKind: "thanks", straightInMinutes: "15" };
+  it("maps the layout cards to gateStyle and entry.style, and keeps only the gate's own list", () => {
+    const quick = parseEntryForm(form({ ...base, layout: "quick", signupPublicationIds: ["p-free"], accessPublicationIds: ["p-paid"], showWhen: "on", learn: "One\n\nTwo" }), pubs, none);
+    expect(quick).toMatchObject({
+      ok: true,
+      values: { gate: "SIGNUP", gateStyle: "PAGE", signupPublicationIds: ["p-free"], accessPublicationIds: [], entry: { style: "quick", learn: ["One", "Two"], showWhen: true, showHost: false } },
+    });
+    expect(parseEntryForm(form({ ...base, layout: "overlay" }), pubs, none)).toMatchObject({ ok: true, values: { gateStyle: "OVERLAY", entry: { style: "page" } } });
+    expect(entryLayoutOf("OVERLAY", { style: "quick" })).toBe("overlay");
+    expect(entryLayoutOf("PAGE", { style: "quick" })).toBe("quick");
+    expect(entryLayoutOf(undefined, null)).toBe("page");
+  });
+  it("takes Watch first and refuses the wrong publications", () => {
+    expect(parseEntryForm(form({ ...base, gate: "WATCH" }), pubs, none)).toMatchObject({ ok: true, values: { gate: "WATCH", signupPublicationIds: [] } });
+    expect(parseEntryForm(form({ ...base, signupPublicationIds: ["p-paid"] }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, gate: "MEMBERS", accessPublicationIds: ["p-free"] }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, gate: "EVERYONE" }), pubs, none).ok).toBe(false);
+  });
+  it("checks links, lines, colors, the question and the hero upload", () => {
+    expect(parseEntryForm(form({ ...base, landingUrl: "http://x.example" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, landingUrl: "https://x.example/p" }), pubs, none)).toMatchObject({ ok: true, values: { entry: { landingUrl: "https://x.example/p" } } });
+    expect(parseEntryForm(form({ ...base, learn: "a\nb\nc\nd\ne\nf" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, cardColorOwn: "on", cardColor: "blue" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, cardColorOwn: "on", cardColor: "1d4ed8" }), pubs, none)).toMatchObject({ ok: true, values: { entry: { cardColor: "#1d4ed8" } } });
+    const themed = parseEntryForm(form({ ...base, cardColor: "#123456" }), pubs, none);
+    expect(themed.ok && "cardColor" in themed.values.entry).toBe(false);
+    expect(parseEntryForm(form({ ...base, field_question: "optional" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, field_phone: "maybe" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, heroKind: "image" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, heroKind: "image" }), pubs, { heroUrl: "https://cdn.example/a.png", hostPhotoUrl: null })).toMatchObject({
+      ok: true,
+      values: { entry: { hero: { kind: "image", url: "https://cdn.example/a.png" } } },
+    });
+    expect(parseEntryForm(form({ ...base, afterKind: "url" }), pubs, none).ok).toBe(false);
+    expect(parseEntryForm(form({ ...base, afterKind: "url", afterUrl: "https://x.example/thanks", straightInMinutes: "" }), pubs, none)).toMatchObject({
+      ok: true,
+      values: { entry: { after: { kind: "url", url: "https://x.example/thanks", straightInMinutes: 15 } } },
+    });
+    expect(parseEntryForm(form({ ...base, straightInMinutes: "999" }), pubs, none).ok).toBe(false);
+  });
+  it("never sends null inside entry (Webinar Rooms refuses it) and keeps to its length limits", () => {
+    const parsed = parseEntryForm(form({ ...base, smsConsent: "x".repeat(450), finePrint: "y".repeat(350) }), pubs, none);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(JSON.stringify(parsed.values.entry)).not.toContain("null");
+    expect(parsed.values.entry.hero).toEqual({ kind: "offair" });
+    expect(parsed.values.entry.smsConsent?.length).toBe(400);
+    expect(parsed.values.entry.finePrint?.length).toBe(300);
+    expect(entryApiBody({ landingUrl: null, after: { kind: "thanks", url: null } })).toEqual({ after: { kind: "thanks" } });
+  });
+  it("Open and Watch first change only the gate and fine print, keeping the stored sign-up page", () => {
+    const stored = {
+      gateStyle: "OVERLAY" as const,
+      gateHeadline: "Save your seat",
+      signupPublicationIds: ["p-free"],
+      accessPublicationIds: [],
+      entry: { style: "quick" as const, eyebrow: "Free", fields: { question: "required" as const }, questionLabel: "" },
+    };
+    // Hidden parts that would fail on their own (a required question with no wording) don't block it.
+    const parsed = parseEntryForm(form({ ...base, gate: "WATCH", field_question: "required", finePrint: "By joining you agree." }), pubs, none, stored);
+    expect(parsed).toMatchObject({
+      ok: true,
+      values: { gate: "WATCH", gateStyle: "OVERLAY", gateHeadline: "Save your seat", signupPublicationIds: ["p-free"], entry: { style: "quick", eyebrow: "Free", finePrint: "By joining you agree." } },
+    });
+  });
+  it("asks for first name unless the room is Live only", () => {
+    expect(entryFieldDefault("firstName", "LIVE_CHAT")).toBe("required");
+    expect(entryFieldDefault("firstName", "LIVE_ONLY")).toBe("off");
+    expect(entryFieldDefault("phone", "EVERGREEN")).toBe("off");
+  });
+});
+
+describe("room links", () => {
+  it("builds the room, one-click join and short links with raw merge tags", () => {
+    const l = roomLinks("https://watch.example.org/", { slug: "outlook", shortCode: "ol" }, { platform: "mailchimp", source: "news letter", session: "next" });
+    expect(l.room).toBe("https://watch.example.org/r/outlook?session=next&utm_source=news%20letter");
+    expect(l.join).toBe("https://watch.example.org/j/outlook?name=*|FNAME|*&email=*|EMAIL|*&session=next&utm_source=news%20letter");
+    expect(l.short).toBe("https://watch.example.org/s/ol");
+    const plain = roomLinks("https://watch.example.org", { slug: "outlook" });
+    expect(plain.room).toBe("https://watch.example.org/r/outlook");
+    expect(plain.join).toBe("https://watch.example.org/j/outlook?name={{first_name}}&email={{email}}");
+    expect(plain.short).toBeNull();
+    expect(roomLinks("https://w.example", { slug: "o" }, { session: "2027-01-05T14:00:00.000Z" }).room).toBe("https://w.example/r/o?session=2027-01-05T14%3A00%3A00.000Z");
+  });
+  it("short codes are 2 to 24 letters, numbers or dashes", () => {
+    for (const ok of ["ol", "outlook-2027", "A1"]) expect(SHORT_CODE.test(ok)).toBe(true);
+    for (const bad of ["o", "has space", "a".repeat(25), "x_y"]) expect(SHORT_CODE.test(bad)).toBe(false);
   });
 });

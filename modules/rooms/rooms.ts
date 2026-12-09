@@ -42,12 +42,20 @@ export function sidebarLabel(mode: RoomMode, sidebar: Sidebar): string {
   return mode === "EVERGREEN" && sidebar === "CHAT" ? "Pre-loaded chat" : SIDEBAR_LABELS[sidebar];
 }
 
-export const GATES = ["OPEN", "SIGNUP", "MEMBERS"] as const;
+export const GATES = ["OPEN", "WATCH", "SIGNUP", "MEMBERS"] as const;
 export type Gate = (typeof GATES)[number];
 export const GATE_LABELS: Record<Gate, string> = {
-  OPEN: "Open: anyone with the link",
-  SIGNUP: "Free sign-up (name and email)",
-  MEMBERS: "Paid members only",
+  OPEN: "Open",
+  WATCH: "Watch first",
+  SIGNUP: "Free sign-up",
+  MEMBERS: "Members only",
+};
+/** The Entry tab's "Who gets in" cards. */
+export const GATE_HELP: Record<Gate, string> = {
+  OPEN: "Anyone with the link. Guests type a name to chat.",
+  WATCH: "Anyone watches. A \"Join the conversation\" box in the chat asks for name and email (just email in Live only rooms).",
+  SIGNUP: "A free sign-up page first (name and email).",
+  MEMBERS: "Paying members of the brand's publications only.",
 };
 
 export const CTA_KINDS = ["BUTTON", "BANNER", "POPUP", "PINNED", "HIGHLIGHT"] as const;
@@ -434,16 +442,9 @@ export type RoomFormValues = {
   hostName: string;
   streamId: string | null;
   sidebar: Sidebar;
-  gate: Gate;
-  accessPublicationIds: string[];
-  signupPublicationIds: string[];
   videoSource: VideoSource;
   embedUrl: string | null;
   videoWidth: number;
-  gateStyle: GateStyle;
-  gateHeadline: string;
-  gateText: string;
-  gateButton: string;
   questionsEnabled: boolean;
   offlineMessage: string;
 };
@@ -508,11 +509,7 @@ export function formatDuration(seconds: number | null | undefined): string {
  * only use its brand's streams; publications are linked by id). `toIso` turns the date-time field
  * (the organization's time zone) into an ISO time.
  */
-export function parseRoomForm(
-  form: FormLike,
-  allowed: { streamIds: readonly string[]; paidPublicationIds: readonly string[]; freePublicationIds: readonly string[] },
-  _toIso: (local: string) => string | null,
-): Parsed<RoomFormValues> {
+export function parseRoomForm(form: FormLike, allowed: { streamIds: readonly string[] }): Parsed<RoomFormValues> {
   const title = str(form, "title", 200);
   if (!title) return { ok: false, error: "Give the room a title." };
   const slug = slugify(str(form, "slug", 80) || title);
@@ -520,13 +517,7 @@ export function parseRoomForm(
   const streamId = str(form, "streamId", 64) || null;
   if (streamId && !allowed.streamIds.includes(streamId)) return { ok: false, error: "Pick one of this brand's streams." };
   const sidebar = str(form, "sidebar") as Sidebar;
-  const gate = str(form, "gate") as Gate;
   if (!SIDEBARS.includes(sidebar)) return { ok: false, error: "Pick Chat or Q&A box." };
-  if (!GATES.includes(gate)) return { ok: false, error: "Pick who may enter." };
-  const access = strings(form, "accessPublicationIds");
-  const signup = strings(form, "signupPublicationIds");
-  if (access.some((id) => !allowed.paidPublicationIds.includes(id))) return { ok: false, error: "Members-only publications must be this brand's paid publications." };
-  if (signup.some((id) => !allowed.freePublicationIds.includes(id))) return { ok: false, error: "Sign-up publications must be this brand's free publications." };
   const videoSource = (str(form, "videoSource") || "IVS") as VideoSource;
   if (!VIDEO_SOURCES.includes(videoSource)) return { ok: false, error: "Pick where the video comes from." };
   const embedUrl = str(form, "embedUrl", 500);
@@ -536,8 +527,6 @@ export function parseRoomForm(
   const videoWidth = widthRaw ? Number(widthRaw) : VIDEO_WIDTH.fallback;
   if (!Number.isInteger(videoWidth) || videoWidth < VIDEO_WIDTH.min || videoWidth > VIDEO_WIDTH.max)
     return { ok: false, error: `Video size: a whole number of pixels from ${VIDEO_WIDTH.min} to ${VIDEO_WIDTH.max}.` };
-  const gateStyle = (str(form, "gateStyle") || "PAGE") as GateStyle;
-  if (!GATE_STYLES.includes(gateStyle)) return { ok: false, error: "Pick how the entry screen looks." };
   return {
     ok: true,
     values: {
@@ -547,20 +536,241 @@ export function parseRoomForm(
       hostName: str(form, "hostName", 120),
       streamId,
       sidebar,
+      videoSource,
+      embedUrl: embedUrl || null,
+      videoWidth,
+      questionsEnabled: form.get("questionsEnabled") === "on" || form.get("questionsEnabled") === "yes",
+      offlineMessage: str(form, "offlineMessage", 500) || "The broadcast has not started yet.",
+    },
+  };
+}
+
+// Entry: who gets in, the entry page and the sign-up card ----------------------------------------
+
+/** The three layout cards → gateStyle + entry.style. */
+export const ENTRY_LAYOUTS = ["page", "overlay", "quick"] as const;
+export type EntryLayout = (typeof ENTRY_LAYOUTS)[number];
+export const ENTRY_LAYOUT_LABELS: Record<EntryLayout, [string, string]> = {
+  page: ["Event page", "A full page about the event, with the sign-up card."],
+  overlay: ["Pop-up over the room", "The room blurred, with the sign-up card over it."],
+  quick: ["Quick entry", "Just the card."],
+};
+export function entryLayoutOf(gateStyle: GateStyle | undefined, entry: EntrySettings | null | undefined): EntryLayout {
+  if (gateStyle === "OVERLAY") return "overlay";
+  return entry?.style === "quick" ? "quick" : "page";
+}
+
+export const ENTRY_FIELD_KEYS = ["firstName", "lastName", "phone", "question"] as const;
+export type EntryFieldKey = (typeof ENTRY_FIELD_KEYS)[number];
+export const ENTRY_FIELD_LABELS: Record<EntryFieldKey, string> = { firstName: "First name", lastName: "Last name", phone: "Phone", question: "A question for them" };
+export const ENTRY_FIELD_STATES = ["required", "optional", "off"] as const;
+export type EntryFieldState = (typeof ENTRY_FIELD_STATES)[number];
+export const HERO_KINDS = ["offair", "image", "video", "none"] as const;
+export type HeroKind = (typeof HERO_KINDS)[number];
+export const HERO_LABELS: Record<HeroKind, string> = { offair: "The room's off-air picture", image: "A picture", video: "A video", none: "Nothing" };
+export const AFTER_KINDS = ["thanks", "room", "url"] as const;
+export type AfterKind = (typeof AFTER_KINDS)[number];
+export const AFTER_LABELS: Record<AfterKind, string> = { thanks: "A thank-you screen", room: "Straight into the room", url: "Another page" };
+
+/** The room's `entry` settings (every part optional in Webinar Rooms). */
+export type EntrySettings = {
+  style?: "page" | "quick";
+  landingUrl?: string | null;
+  eyebrow?: string;
+  hero?: { kind: HeroKind; url?: string | null };
+  learn?: string[];
+  showWhen?: boolean;
+  showHost?: boolean;
+  hostTitle?: string;
+  hostPhotoUrl?: string | null;
+  showCount?: boolean;
+  cardColor?: string | null;
+  fields?: Partial<Record<EntryFieldKey, EntryFieldState>>;
+  questionLabel?: string;
+  smsConsent?: string;
+  finePrint?: string;
+  memberTab?: boolean;
+  after?: { kind: AfterKind; url?: string | null; straightInMinutes?: number; calendarButtons?: boolean; headline?: string };
+};
+
+/** First name is asked for unless the room is Live only (where the join box takes just an email). */
+export function entryFieldDefault(key: EntryFieldKey, mode: RoomMode): EntryFieldState {
+  if (key === "firstName") return mode === "LIVE_ONLY" ? "off" : "required";
+  return "off";
+}
+
+export type EntryValues = {
+  gate: Gate;
+  accessPublicationIds: string[];
+  signupPublicationIds: string[];
+  gateStyle: GateStyle;
+  gateHeadline: string;
+  gateText: string;
+  gateButton: string;
+  entry: EntrySettings;
+};
+
+/** Webinar Rooms takes `entry` whole and refuses null inside it: leave empty parts out. */
+export function entryApiBody(entry: EntrySettings): EntrySettings {
+  const clean = (o: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(o)
+        .filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => [k, v && typeof v === "object" && !Array.isArray(v) ? clean(v as Record<string, unknown>) : v]),
+    );
+  return clean(entry as Record<string, unknown>) as EntrySettings;
+}
+
+/** The stored room the Entry tab saves over (for Open and Watch first, which change only the gate and fine print). */
+export type StoredEntry = {
+  gateStyle?: GateStyle;
+  gateHeadline?: string;
+  gateText?: string;
+  gateButton?: string;
+  accessPublicationIds: string[];
+  signupPublicationIds: string[];
+  entry?: EntrySettings | null;
+};
+
+/**
+ * The Entry tab form. `uploads` = the hero file and host photo already stored or just uploaded
+ * (the action handles files). Open and Watch first rooms need no sign-up: only the gate and the
+ * fine print are read, and the stored sign-up page (publication ticks included) is kept as it
+ * was, so switching back restores it.
+ */
+export function parseEntryForm(
+  form: FormLike,
+  allowed: { paidPublicationIds: readonly string[]; freePublicationIds: readonly string[] },
+  uploads: { heroUrl: string | null; hostPhotoUrl: string | null },
+  stored?: StoredEntry,
+): Parsed<EntryValues> {
+  const gate = str(form, "gate") as Gate;
+  if (!GATES.includes(gate)) return { ok: false, error: "Pick who gets in." };
+  if ((gate === "OPEN" || gate === "WATCH") && stored) {
+    return {
+      ok: true,
+      values: {
+        gate,
+        accessPublicationIds: stored.accessPublicationIds,
+        signupPublicationIds: stored.signupPublicationIds,
+        gateStyle: stored.gateStyle ?? "PAGE",
+        gateHeadline: stored.gateHeadline ?? "",
+        gateText: stored.gateText ?? "",
+        gateButton: stored.gateButton ?? "",
+        entry: entryApiBody({ ...(stored.entry ?? {}), finePrint: str(form, "finePrint", 300) }),
+      },
+    };
+  }
+  const access = strings(form, "accessPublicationIds");
+  const signup = strings(form, "signupPublicationIds");
+  if (access.some((id) => !allowed.paidPublicationIds.includes(id))) return { ok: false, error: "Members-only publications must be this brand's paid publications." };
+  if (signup.some((id) => !allowed.freePublicationIds.includes(id))) return { ok: false, error: "Sign-up publications must be this brand's free publications." };
+  const layout = (str(form, "layout") || "page") as EntryLayout;
+  if (!ENTRY_LAYOUTS.includes(layout)) return { ok: false, error: "Pick a layout." };
+  const landingUrl = str(form, "landingUrl", 2000);
+  if (!HTTPS(landingUrl)) return { ok: false, error: "Landing page elsewhere: use an https:// link." };
+  const heroKind = (str(form, "heroKind") || "offair") as HeroKind;
+  if (!HERO_KINDS.includes(heroKind)) return { ok: false, error: "Pick what sits at the top of the page." };
+  if ((heroKind === "image" || heroKind === "video") && !uploads.heroUrl) return { ok: false, error: `Upload the ${heroKind === "image" ? "picture" : "video"} for the top of the page, or pick another option.` };
+  for (const u of [uploads.heroUrl, uploads.hostPhotoUrl]) if (u && !/^https:\/\/\S+$/i.test(u)) return { ok: false, error: "Uploaded files must be https:// addresses." };
+  const learn = str(form, "learn", 2000)
+    .split(/\n+/)
+    .map((l) => l.trim().slice(0, 160))
+    .filter(Boolean);
+  if (learn.length > 5) return { ok: false, error: "What you'll learn: up to 5 lines." };
+  // Unticked = the room theme's card color.
+  const cardRaw = str(form, "cardColorOwn") === "on" ? str(form, "cardColor", 20) : "";
+  const cardColor = cardRaw ? normalizeColor(cardRaw) : null;
+  if (cardRaw && !cardColor) return { ok: false, error: "Card color: use a hex code like #1D4ED8." };
+  const fields: Partial<Record<EntryFieldKey, EntryFieldState>> = {};
+  for (const key of ENTRY_FIELD_KEYS) {
+    const v = (str(form, `field_${key}`) || "off") as EntryFieldState;
+    if (!ENTRY_FIELD_STATES.includes(v)) return { ok: false, error: `Pick how to ask for ${ENTRY_FIELD_LABELS[key].toLowerCase()}.` };
+    fields[key] = v;
+  }
+  const questionLabel = str(form, "questionLabel", 160);
+  if (fields.question !== "off" && !questionLabel) return { ok: false, error: "Write the question you want to ask, or turn it off." };
+  const afterKind = (str(form, "afterKind") || "thanks") as AfterKind;
+  if (!AFTER_KINDS.includes(afterKind)) return { ok: false, error: "Pick what happens after they sign up." };
+  const afterUrl = str(form, "afterUrl", 2000);
+  if (afterKind === "url" && (!afterUrl || !HTTPS(afterUrl))) return { ok: false, error: "After they sign up: give the page's https:// link." };
+  const straight = wholeIn(form, "straightInMinutes", 0, 240, 15, "Straight in");
+  if (!straight.ok) return straight;
+  const on = (key: string) => str(form, key) === "on";
+  return {
+    ok: true,
+    values: {
       gate,
       // Only the list that matches the gate is kept, so a room never carries a stale list.
       accessPublicationIds: gate === "MEMBERS" ? access : [],
       signupPublicationIds: gate === "SIGNUP" ? signup : [],
-      videoSource,
-      embedUrl: embedUrl || null,
-      videoWidth,
-      gateStyle,
+      gateStyle: layout === "overlay" ? "OVERLAY" : "PAGE",
       gateHeadline: str(form, "gateHeadline", 120),
       gateText: str(form, "gateText", 600),
       gateButton: str(form, "gateButton", 40),
-      questionsEnabled: form.get("questionsEnabled") === "on" || form.get("questionsEnabled") === "yes",
-      offlineMessage: str(form, "offlineMessage", 500) || "The broadcast has not started yet.",
+      entry: entryApiBody({
+        style: layout === "quick" ? "quick" : "page",
+        landingUrl: landingUrl || null,
+        eyebrow: str(form, "eyebrow", 80),
+        hero: { kind: heroKind, url: heroKind === "image" || heroKind === "video" ? uploads.heroUrl : null },
+        learn,
+        showWhen: on("showWhen"),
+        showHost: on("showHost"),
+        hostTitle: str(form, "hostTitle", 120),
+        hostPhotoUrl: uploads.hostPhotoUrl,
+        showCount: on("showCount"),
+        cardColor,
+        fields,
+        questionLabel,
+        smsConsent: str(form, "smsConsent", 400),
+        finePrint: str(form, "finePrint", 300),
+        memberTab: on("memberTab"),
+        after: {
+          kind: afterKind,
+          url: afterKind === "url" ? afterUrl : null,
+          straightInMinutes: straight.values,
+          calendarButtons: on("calendarButtons"),
+          headline: str(form, "afterHeadline", 120),
+        },
+      }),
     },
+  };
+}
+
+// Links -----------------------------------------------------------------------------------------
+
+export const SHORT_CODE = /^[A-Za-z0-9-]{2,24}$/;
+export const MERGE_PLATFORMS = ["other", "mailchimp", "klaviyo", "iterable"] as const;
+export type MergePlatform = (typeof MERGE_PLATFORMS)[number];
+export const MERGE_TAGS: Record<MergePlatform, { label: string; name: string; email: string }> = {
+  other: { label: "Other", name: "{{first_name}}", email: "{{email}}" },
+  mailchimp: { label: "Mailchimp", name: "*|FNAME|*", email: "*|EMAIL|*" },
+  klaviyo: { label: "Klaviyo", name: "{{ first_name }}", email: "{{ email }}" },
+  iterable: { label: "Iterable", name: "{{firstName}}", email: "{{email}}" },
+};
+
+/**
+ * The links people paste into emails. Merge tags are left as typed (their braces and pipes must
+ * reach the email platform unencoded); everything else is encoded.
+ */
+export function roomLinks(
+  base: string,
+  room: { slug: string; shortCode?: string | null },
+  opts: { session?: string; platform?: MergePlatform; source?: string } = {},
+): { room: string; join: string; short: string | null } {
+  const origin = base.replace(/\/+$/, "");
+  const slug = encodeURIComponent(room.slug);
+  const q = (pairs: [string, string, boolean?][]) => {
+    const parts = pairs.filter(([, v]) => v !== "").map(([k, v, raw]) => `${k}=${raw ? v : encodeURIComponent(v)}`);
+    return parts.length ? `?${parts.join("&")}` : "";
+  };
+  const session = opts.session ?? "";
+  const source = (opts.source ?? "").trim().slice(0, 80);
+  const tags = MERGE_TAGS[opts.platform ?? "other"];
+  return {
+    room: `${origin}/r/${slug}${q([["session", session], ["utm_source", source]])}`,
+    join: `${origin}/j/${slug}${q([["name", tags.name, true], ["email", tags.email, true], ["session", session], ["utm_source", source]])}`,
+    short: room.shortCode ? `${origin}/s/${encodeURIComponent(room.shortCode)}` : null,
   };
 }
 

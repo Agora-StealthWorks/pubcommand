@@ -21,6 +21,9 @@ export const manifest = defineModule({
     { path: "/rooms/:id/live", title: "Live controls" },
     { path: "/rooms/:id/theme", title: "Room branding" },
     { path: "/rooms/:id/ctas", title: "Calls-to-action" },
+    { path: "/rooms/:id/entry", title: "Room entry" },
+    { path: "/rooms/:id/links", title: "Room links" },
+    { path: "/rooms/:id/signups", title: "Room sign-ups" },
   ],
   permissions: [
     { key: "rooms.read", description: "See rooms, streams and attendance reports" },
