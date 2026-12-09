@@ -18,6 +18,8 @@ export function richContentCss(scope = ".rte-content"): string {
     `${s} img.rte-w-75{width:75%}`,
     `${s} img.rte-w-100{width:100%}`,
     `@media (max-width:480px){${s} img.rte-img-left,${s} img.rte-img-right{float:none;display:block;margin:.75rem auto;width:100%}}`,
+    // The same rule inside a narrow container (the Mini-Blog's Phone preview).
+    `@container (max-width:480px){${s} img.rte-img-left,${s} img.rte-img-right{float:none;display:block;margin:.75rem auto;width:100%}}`,
     `${s} .rte-embed{position:relative;width:100%;aspect-ratio:16/9;margin:1rem 0;clear:both}`,
     `${s} .rte-embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px}`,
     `${s} mark{padding:0 .15em;border-radius:2px}`,

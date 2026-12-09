@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptAdChoice, adChoiceOptions, parseAdChoice, resolveAd, resolvedAdLinks } from "./ads";
-import { DEFAULT_AD_STYLE, adTextParagraphs, customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
+import { DEFAULT_AD_STYLE, adTextParagraphs, adTextToHtml, htmlText, customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
 
 const IMG = "11111111-2222-4333-8444-555555555555";
 const CODES = [{ id: "taboola", name: "Taboola", network: "taboola" as const, code: "<div></div>" }];
@@ -9,10 +9,14 @@ describe("custom ads", () => {
   it("parses a space ad and drops unsafe links and image ids", () => {
     expect(parseCustomAd({ type: "space", headline: "  Just 15   days ", imageId: IMG, text: "Read\r\nthis", link: "javascript:alert(1)", button: " Watch " })).toEqual({
       type: "space",
+      eyebrow: "",
+      buttonWidth: "auto",
+      buttonSize: "normal",
       headline: "Just 15 days",
       subhead: "",
       imageId: IMG,
       text: "Read\nthis",
+      html: "",
       link: null,
       button: "Watch",
       layout: "top",
@@ -54,7 +58,21 @@ describe("custom ads", () => {
     expect(runs("See [the video](https://evil.test/x) now")).toEqual([["See |||", "the video|||a", " now|||"]]);
     expect(runs("<b>hi</b>")).toEqual([["<b>hi</b>|||"]]);
     expect(adTextParagraphs("  \n\n ")).toEqual([]);
-    expect(customAdLinks({ type: "space", headline: "", subhead: "", imageId: null, text: "Find **[the one protein]** now", link: "https://x.test", button: null, layout: "top", ...DEFAULT_AD_STYLE })[0]?.label).toBe("Find the one protein now");
+    expect(customAdLinks({ type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "", subhead: "", imageId: null, text: "Find **[the one protein]** now", html: "", link: "https://x.test", button: null, layout: "top", ...DEFAULT_AD_STYLE })[0]?.label).toBe("Find the one protein now");
+  });
+
+  it("keeps the editor's HTML, turns old markup into editor HTML and tracks every link in it", () => {
+    const ad = parseCustomAd({ type: "space", headline: "", text: "old", html: '<p>Hi <a href="https://other.test/v">video</a> and <a href="https://x.test">here</a></p>', link: "https://x.test" });
+    expect(ad).toMatchObject({ text: "", html: '<p>Hi <a href="https://other.test/v">video</a> and <a href="https://x.test">here</a></p>' });
+    expect(customAdLinks(ad).map((link) => [link.url, link.label])).toEqual([
+      ["https://x.test", "Hi video and here"],
+      ["https://other.test/v", "video"],
+    ]);
+    expect(hasContent(parseCustomAd({ type: "space", html: "<p> </p>" }))).toBe(false);
+    expect(parseCustomAd({ type: "space", text: "keep", html: "<p></p>" })).toMatchObject({ text: "keep", html: "" });
+    expect(adTextToHtml("Find **[the one]** <now>\nok\n\n*Two*", 'https://x.test/?a=1&b="2"')).toBe('<p>Find <a href="https://x.test/?a=1&amp;b=&quot;2&quot;"><strong>the one</strong></a> &lt;now&gt;<br>ok</p><p><em>Two</em></p>');
+    expect(adTextToHtml("a [b]", null)).toBe("<p>a b</p>");
+    expect(htmlText("<p>A &amp; B</p><p>C</p>")).toBe("A & B C");
   });
 
   it("keeps up to four non-empty stack items", () => {
@@ -68,7 +86,7 @@ describe("custom ads", () => {
     expect(hasContent({ type: "text", text: "", link: null })).toBe(false);
     expect(hasContent({ type: "stack", header: "x", items: [], ...DEFAULT_AD_STYLE })).toBe(false);
     expect(customAdImages({ type: "stack", header: "", items: [{ headline: "a", imageId: IMG, text: "", link: null }], ...DEFAULT_AD_STYLE })).toEqual([IMG]);
-    expect(customAdSummary({ type: "space", headline: "Big news", subhead: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE })).toBe("Space ad · Big news");
+    expect(customAdSummary({ type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "Big news", subhead: "", imageId: null, text: "", html: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE })).toBe("Space ad · Big news");
   });
 
   it("parses the library: valid, unique entries only", () => {
@@ -82,7 +100,7 @@ describe("custom ads", () => {
 });
 
 describe("slot choices with the library", () => {
-  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", headline: "H", subhead: "", imageId: null, text: "", link: "https://x.test/nav", button: null, layout: "top", ...DEFAULT_AD_STYLE } }];
+  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "H", subhead: "", imageId: null, text: "", html: "", link: "https://x.test/nav", button: null, layout: "top", ...DEFAULT_AD_STYLE } }];
 
   it("accepts library and custom choices", () => {
     expect(acceptAdChoice("lib:nav", CODES, library)).toBe("lib:nav");

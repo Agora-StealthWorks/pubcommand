@@ -1,5 +1,6 @@
 "use server";
 
+import { cleanCustomAd } from "./ad-html";
 import { assertAgentMay } from "@/lib/auth";
 import { Prisma, appendOrgAudit, loadBrandLook, syncBrandLook, tenantDb } from "@pubcommand/db";
 import { after } from "next/server";
@@ -48,7 +49,7 @@ const SLOT_FIELD: Record<AdSlot, string> = { top: "topAd", content: "contentAd",
 /** The custom ad JSON under a form key, parsed but not yet checked (null when it is not one). */
 function parseCustomField(formData: FormData, key: string): CustomAd | null {
   try {
-    return parseCustomAd(JSON.parse(String(formData.get(key) ?? "null").slice(0, 20_000)));
+    return cleanCustomAd(parseCustomAd(JSON.parse(String(formData.get(key) ?? "null").slice(0, 20_000))));
   } catch {
     return null;
   }

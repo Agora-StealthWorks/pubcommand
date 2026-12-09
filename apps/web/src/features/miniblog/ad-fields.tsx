@@ -1,6 +1,8 @@
 "use client";
 
+import { SitePreview } from "./site-preview";
 import { Button, Input, Textarea } from "@pubcommand/ui";
+import { RichTextEditor } from "@/components/rich-text-editor";
 import { HexColorField } from "@/components/hex-color-input";
 import { useEffect, useRef, useState } from "react";
 import { networkLabel, parseAdChoice, type AdCode } from "../../../../../modules/miniblog/ads";
@@ -10,6 +12,10 @@ import {
   MAX_STACK_ITEMS,
   customAdSummary,
   emptyCustomAd,
+  MAX_AD_HTML,
+  type ButtonWidth,
+  adTextToHtml,
+  spaceText,
   hasContent,
   parseCustomAd,
   BORDER_WIDTHS,
@@ -100,6 +106,8 @@ function SpaceItemFields({
   disabled,
   idPrefix,
   subhead,
+  richText,
+  eyebrow,
 }: {
   item: SpaceItem;
   onChange: (item: SpaceItem) => void;
@@ -107,11 +115,16 @@ function SpaceItemFields({
   imageSrc: (id: string) => string;
   disabled?: boolean;
   idPrefix: string;
+  /** A field before the headline (the space ad's small label). */
+  eyebrow?: React.ReactNode;
   /** Extra fields after the headline (the space ad's subheadline). */
   subhead?: React.ReactNode;
+  /** Replaces the plain "Short text" box (the space ad's rich-text editor). */
+  richText?: React.ReactNode;
 }) {
   return (
     <div className="space-y-3">
+      {eyebrow}
       <Field label="Headline" htmlFor={`${idPrefix}-h`}>
         <Input id={`${idPrefix}-h`} value={item.headline} onChange={(event) => onChange({ ...item, headline: event.target.value })} maxLength={200} disabled={disabled} placeholder="There are just 15 trading days left to move your money" />
       </Field>
@@ -119,9 +132,11 @@ function SpaceItemFields({
       <Field label="Image" htmlFor={`${idPrefix}-img`}>
         <ImagePicker siteId={siteId} imageId={item.imageId} imageSrc={imageSrc} onChange={(imageId) => onChange({ ...item, imageId })} disabled={disabled} />
       </Field>
-      <Field label="Short text" htmlFor={`${idPrefix}-t`} hint="Two to four sentences. Leave a blank line for a new paragraph. Use **bold**, *italic*, or [brackets] to link words to the Link below.">
-        <Textarea id={`${idPrefix}-t`} value={item.text} onChange={(event) => onChange({ ...item, text: event.target.value })} maxLength={600} className="min-h-20" disabled={disabled} />
-      </Field>
+      {richText ?? (
+        <Field label="Short text" htmlFor={`${idPrefix}-t`} hint="Two to four sentences. Leave a blank line for a new paragraph. Use **bold**, *italic*, or [brackets] to link words to the Link below.">
+          <Textarea id={`${idPrefix}-t`} value={item.text} onChange={(event) => onChange({ ...item, text: event.target.value })} maxLength={600} className="min-h-20" disabled={disabled} />
+        </Field>
+      )}
       <Field label="Link" htmlFor={`${idPrefix}-l`} hint="Where the headline, image, button and [bracketed] words go. Clicks count as ad clicks.">
         <Input id={`${idPrefix}-l`} type="url" value={item.link ?? ""} onChange={(event) => onChange({ ...item, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
       </Field>
@@ -242,7 +257,7 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
       onChange(first ? { ...empty, ...first, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
     } else {
       const colors = ad.type === "space" ? adStyle(ad) : DEFAULT_AD_STYLE;
-      const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
+      const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: ad.type === "space" ? spaceText(ad) : first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
       onChange({ type: "stack", header: "Further reading", items: [item], ...colors });
     }
   };
@@ -293,6 +308,33 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
             imageSrc={imageSrc}
             disabled={disabled}
             idPrefix={idPrefix}
+            richText={
+              <Field label="Text" htmlFor={`${idPrefix}-rt`} hint="Bold, italic, colors, alignment, lists and links. Clicks on its links count as ad clicks.">
+                <RichTextEditor
+                  key={`${idPrefix}-rt`}
+                  id={`${idPrefix}-rt`}
+                  defaultValue={ad.html || adTextToHtml(ad.text, ad.link)}
+                  onChange={(html) => onChange({ ...ad, html, text: "" })}
+                  features={{ images: false, embeds: false, headings: false, quotes: false, dividers: false, source: false }}
+                  minHeight={120}
+                  placeholder="Two to four sentences."
+                  disabled={disabled}
+                />
+                {ad.html.length > MAX_AD_HTML ? <p className="mt-1 text-xs font-semibold text-[#b42318]">This text is too long ({ad.html.length.toLocaleString()} of {MAX_AD_HTML.toLocaleString()} characters with its formatting). Shorten it, or the end is cut off when you save.</p> : null}
+              </Field>
+            }
+            eyebrow={
+              <div className="space-y-1">
+                <Field label="Small label above the headline (optional)" htmlFor={`${idPrefix}-eb`} hint="A small grey label in capitals, like SPONSORED.">
+                  <Input id={`${idPrefix}-eb`} value={ad.eyebrow} onChange={(event) => onChange({ ...ad, eyebrow: event.target.value })} maxLength={40} disabled={disabled} placeholder="Sponsored" />
+                </Field>
+                {!ad.eyebrow ? (
+                  <button type="button" className="text-xs font-semibold text-accent" onClick={() => onChange({ ...ad, eyebrow: "Sponsored" })} disabled={disabled}>
+                    + Add “Sponsored”
+                  </button>
+                ) : null}
+              </div>
+            }
             subhead={
               <Field label="Subheadline (optional)" htmlFor={`${idPrefix}-sub`} hint="A short italic line under the headline.">
                 <Input id={`${idPrefix}-sub`} value={ad.subhead} onChange={(event) => onChange({ ...ad, subhead: event.target.value })} maxLength={200} disabled={disabled} placeholder="(It's so easy)" />
@@ -313,6 +355,31 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
             <Field label="Button text" htmlFor={`${idPrefix}-btn`}>
               <Input id={`${idPrefix}-btn`} value={ad.button} onChange={(event) => onChange({ ...ad, button: event.target.value })} maxLength={60} disabled={disabled} placeholder="Watch the briefing" />
             </Field>
+          ) : null}
+          {ad.button !== null ? (
+            <Choice<ButtonWidth>
+              label="Button width"
+              value={ad.buttonWidth}
+              onChange={(buttonWidth) => onChange({ ...ad, buttonWidth })}
+              disabled={disabled}
+              options={[
+                { value: "auto", label: "Normal" },
+                { value: "wide", label: "Wide" },
+                { value: "full", label: "Full width" },
+              ]}
+            />
+          ) : null}
+          {ad.button !== null ? (
+            <Choice<"normal" | "large">
+              label="Button size"
+              value={ad.buttonSize}
+              onChange={(buttonSize) => onChange({ ...ad, buttonSize })}
+              disabled={disabled}
+              options={[
+                { value: "normal", label: "Normal" },
+                { value: "large", label: "Large" },
+              ]}
+            />
           ) : null}
           {ad.button !== null ? (
             <OptionalColor label="Button color" value={ad.buttonColor} fallback="#2f6f55" onChange={(buttonColor) => onChange({ ...ad, buttonColor })} disabled={disabled} />
@@ -390,6 +457,7 @@ export function AdSlotFields({
   disabled,
   position,
   onPosition,
+  swaps,
 }: {
   slot: AdSlot;
   field: string;
@@ -405,6 +473,8 @@ export function AdSlotFields({
   disabled?: boolean;
   position?: BottomPosition;
   onPosition?: (position: BottomPosition) => void;
+  /** "Swap with" buttons: trade this slot's whole ad with another slot's. */
+  swaps?: readonly { label: string; onSwap: () => void }[];
 }) {
   const start = parseAdChoice(initial.choice);
   const removed = (start.kind === "code" && !codes.some((code) => code.id === start.id)) || (start.kind === "lib" && !library.some((ad) => ad.id === start.id));
@@ -433,7 +503,19 @@ export function AdSlotFields({
   return (
     <fieldset className="space-y-3 rounded-lg border border-line p-3">
       <legend className="px-1 text-sm font-semibold">{label}</legend>
-      <p className="text-xs text-muted">{hint}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted">{hint}</p>
+        {swaps?.length ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-semibold text-muted">Swap with</span>
+            {swaps.map((swap) => (
+              <button key={swap.label} type="button" onClick={swap.onSwap} disabled={disabled} className="inline-flex min-h-8 items-center rounded-md border border-line bg-white px-2 font-semibold hover:bg-canvas disabled:opacity-50">
+                {swap.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <input type="hidden" name={field} value={choice} />
       <input type="hidden" name={`${field}Text`} value={custom.type === "text" ? custom.text : ""} />
       <input type="hidden" name={`${field}Link`} value={custom.type === "text" ? (custom.link ?? "") : ""} />
@@ -568,12 +650,11 @@ export function LibraryAdForm({
         {item ? <p className="text-xs text-muted">Saving changes this ad on every post that uses it.</p> : null}
       </div>
       <div className="min-w-0">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Preview</p>
-        <div className="overflow-hidden rounded-lg border border-line">
+        <SitePreview label="Preview">
           <LookRoot look={look}>
             <div className="mb-wrap">{hasContent(ad) ? <CustomAdView ad={ad} links={{ href: () => "#", imageSrc }} /> : <p className="text-xs text-muted">Fill in the ad to see it.</p>}</div>
           </LookRoot>
-        </div>
+        </SitePreview>
       </div>
     </form>
   );

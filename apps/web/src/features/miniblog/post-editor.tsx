@@ -1,5 +1,6 @@
 "use client";
 
+import { SitePreview } from "./site-preview";
 import { Input, Textarea } from "@pubcommand/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
@@ -137,6 +138,17 @@ export function PostEditorForm({
   const [content, setContent] = useState<SlotState>(slots.content);
   const [bottom, setBottom] = useState<SlotState>(slots.bottom);
   const [position, setPosition] = useState<BottomPosition>(bottomPosition);
+  // "Swap with": each slot starts from `seeds`; swapping trades two slots' current ads and remounts them.
+  const [seeds, setSeeds] = useState({ top: slots.top, content: slots.content, bottom: slots.bottom, round: 0 });
+  const current: Record<AdSlot, SlotState> = { top, content, bottom };
+  const swap = (a: AdSlot, b: AdSlot) => {
+    setSeeds((seed) => ({ ...seed, [a]: current[b], [b]: current[a], round: seed.round + 1 }));
+    setDirty(true);
+  };
+  const swapsFor = (slot: AdSlot) =>
+    (["top", "content", "bottom"] as const)
+      .filter((other) => other !== slot)
+      .map((other) => ({ label: other === "top" ? "Top ad" : other === "content" ? "Content ad" : "Bottom ad", onSwap: () => swap(slot, other) }));
   // A slot reports its state on mount too: only a real difference from what loaded is a change.
   const slotChange = useCallback(
     (key: AdSlot, set: (state: SlotState) => void) => (state: SlotState) => {
@@ -228,9 +240,9 @@ export function PostEditorForm({
           </Section>
 
           <Section title="Ads" description="Three ad slots per post.">
-            <AdSlotFields slot="top" field="topAd" label="Top ad" hint="Shows above the post." initial={slots.top} onChange={onTop} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
-            <AdSlotFields slot="content" field="contentAd" label="Content ad" hint="Shows inside the post where you click “+ Content ad” in the body's toolbar." initial={slots.content} onChange={onContent} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
-            <AdSlotFields slot="bottom" field="bottomAd" label="Bottom ad" hint="Shows at the end of the post, above or below “Action to take”." initial={slots.bottom} onChange={onBottom} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} position={position} onPosition={onPosition} />
+            <AdSlotFields key={`top-${seeds.round}`} swaps={swapsFor("top")} slot="top" field="topAd" label="Top ad" hint="Shows above the post." initial={seeds.top} onChange={onTop} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
+            <AdSlotFields key={`content-${seeds.round}`} swaps={swapsFor("content")} slot="content" field="contentAd" label="Content ad" hint="Shows inside the post where you click “+ Content ad” in the body's toolbar." initial={seeds.content} onChange={onContent} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} />
+            <AdSlotFields key={`bottom-${seeds.round}`} swaps={swapsFor("bottom")} slot="bottom" field="bottomAd" label="Bottom ad" hint="Shows at the end of the post, above or below “Action to take”." initial={seeds.bottom} onChange={onBottom} codes={adCodes} library={library} siteId={siteId} imageSrc={imageSrc} adsTabHref={adsTabHref} disabled={!canWrite} position={position} onPosition={onPosition} />
             {shortcodeMissing ? <p className="text-xs font-semibold text-[#b54708]">A content ad is picked but the body has no {CONTENT_AD_SHORTCODE}. Click “+ Content ad” in the toolbar where it should go.</p> : null}
             {shortcodeUnused ? <p className="text-xs text-muted">The body has {CONTENT_AD_SHORTCODE} but no content ad is picked, so nothing shows there.</p> : null}
           </Section>
@@ -258,8 +270,7 @@ export function PostEditorForm({
       </form>
 
       <aside className="min-w-0 xl:sticky xl:top-4 xl:self-start" aria-label="Live preview">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Live preview</p>
-        <div className="max-h-[80vh] overflow-auto rounded-xl border border-line shadow-sm">
+        <SitePreview label="Live preview" maxHeight="80vh">
           <LookRoot look={look}>
             <BlogHeader look={look} logoSrc={logoSrc} name={siteName} href={null} />
             <div className="mb-wrap">
@@ -281,8 +292,8 @@ export function PostEditorForm({
               </div>
             </div>
           </LookRoot>
-        </div>
-        <p className="mt-2 text-xs text-muted">Links do not count clicks here. Ad zones run in a safe preview frame; some networks only fill ads on the live page.</p>
+        </SitePreview>
+        <p className="mt-2 text-xs text-muted">Shown at the page's real width, scaled to fit. Links do not count clicks here. Ad zones run in a safe preview frame; some networks only fill ads on the live page.</p>
       </aside>
     </div>
   );

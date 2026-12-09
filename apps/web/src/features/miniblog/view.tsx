@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cleanCustomAd } from "./ad-html";
 import { RichContentStyles } from "@/components/rich-text-editor/content-css";
 import { parseAdCodes, resolveAd, splitAtContentAd, stripContentAd, type ResolvedAd } from "../../../../../modules/miniblog/ads";
 import { parseAdLibrary, parseBottomPosition, type AdSlot } from "../../../../../modules/miniblog/custom-ads";
@@ -120,7 +121,7 @@ export function SubscribeCard({ site, base }: { site: SiteRow; branding?: Brandi
 
 function AdZone({ ad, links, label, postKey }: { ad: ResolvedAd; links: AdLinks; label: string; postKey?: string }) {
   if (!ad) return null;
-  if (ad.kind === "custom") return <CustomAdView ad={ad.ad} links={links} />;
+  if (ad.kind === "custom") return <CustomAdView ad={cleanCustomAd(ad.ad)} links={links} />;
   return <AdCodeSlot key={`${label}:${ad.code.id}:${postKey ?? ""}`} html={ad.code.code} label={`${label}:${ad.code.id}`} />;
 }
 
