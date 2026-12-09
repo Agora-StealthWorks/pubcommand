@@ -8,9 +8,10 @@ export const manifest = defineModule({
   id: "rooms",
   slug: "rooms",
   name: "Live Rooms",
-  description: "Webinar rooms for each brand: rooms, streams, branding, sign-up gates, calls-to-action, live controls and private questions.",
+  description: "Webinar rooms for each brand: rooms, themes, streams, branding, sign-up gates, calls-to-action, live controls and private questions.",
   nav: [
     { label: "Rooms", href: "/rooms", permission: "rooms.read" },
+    { label: "Themes", href: "/rooms/themes", permission: "rooms.read" },
     { label: "Streams", href: "/rooms/streams", permission: "rooms.read" },
     { label: "Chat rules", href: "/rooms/chat-rules", permission: "rooms.read" },
     { label: "User badges", href: "/rooms/badges", permission: "rooms.read" },
@@ -20,6 +21,8 @@ export const manifest = defineModule({
   routes: [
     { path: "/rooms", title: "Live Rooms" },
     { path: "/rooms/new", title: "New room" },
+    { path: "/rooms/themes", title: "Room themes" },
+    { path: "/rooms/themes/:id", title: "Edit theme" },
     { path: "/rooms/streams", title: "Streams" },
     { path: "/rooms/chat-rules", title: "Chat rules" },
     { path: "/rooms/badges", title: "User badges" },

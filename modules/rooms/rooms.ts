@@ -256,40 +256,120 @@ export type QuestionStatus = (typeof QUESTION_STATUSES)[number];
 
 // Theme ---------------------------------------------------------------------------------------
 
-export type ThemeFieldKind = "image" | "size" | "color" | "font" | "text";
-export type ThemeField = { key: string; label: string; kind: ThemeFieldKind; help?: string; fallback: string; min?: number; max?: number };
+export type ThemeFieldKind = "image" | "size" | "color" | "font" | "text" | "percent" | "toggle";
+/** The editor's sections (Top bar is a separate, brand-wide form). */
+export type ThemeGroup = "logo" | "colours" | "background" | "fonts" | "disclosure";
+export type ThemeField = {
+  key: string;
+  label: string;
+  kind: ThemeFieldKind;
+  group: ThemeGroup;
+  help?: string;
+  fallback: string;
+  min?: number;
+  max?: number;
+  /** Colours folded away under "Advanced colours". */
+  advanced?: boolean;
+  /** An image that may also be a typed https link (not only an upload). */
+  link?: boolean;
+};
 
 /** Logo height in the room's header, in pixels (Webinar Rooms accepts 24–160, default 56). */
 export const LOGO_HEIGHT = { min: 24, max: 160, fallback: 56 } as const;
 
+/** How much of the page colour covers the background picture, in percent (Webinar Rooms: 0–95, default 70). */
+export const BACKGROUND_OVERLAY = { min: 0, max: 95, fallback: 70 } as const;
+
 /** Every editable part of a room's look, with the Webinar Rooms default. */
 export const THEME_FIELDS: readonly ThemeField[] = [
-  { key: "logoUrl", label: "Logo for dark backgrounds", kind: "image", fallback: "" },
-  { key: "logoLightUrl", label: "Logo for light backgrounds", kind: "image", fallback: "" },
-  { key: "iconUrl", label: "Square icon", kind: "image", help: "Browser tab icon and small mark.", fallback: "" },
+  { key: "logoUrl", label: "Logo for dark backgrounds", kind: "image", group: "logo", fallback: "" },
+  { key: "logoLightUrl", label: "Logo for light backgrounds", kind: "image", group: "logo", fallback: "" },
+  { key: "iconUrl", label: "Square icon", kind: "image", group: "logo", help: "Browser tab icon and small mark.", fallback: "" },
   {
     key: "logoHeight",
     label: "Logo size",
     kind: "size",
+    group: "logo",
     help: `How tall the logo is in the room's header, in pixels (${LOGO_HEIGHT.min} to ${LOGO_HEIGHT.max}).`,
     fallback: String(LOGO_HEIGHT.fallback),
     min: LOGO_HEIGHT.min,
     max: LOGO_HEIGHT.max,
   },
-  { key: "colorPrimary", label: "Main background", kind: "color", fallback: "#10213a" },
-  { key: "colorPanel", label: "Cards and sidebars", kind: "color", fallback: "#18304f" },
-  { key: "colorDeep", label: "Page behind the stage", kind: "color", fallback: "#0b1729" },
-  { key: "colorAccent", label: "Buttons and labels", kind: "color", fallback: "#c49a4e" },
-  { key: "colorAccentOnLight", label: "Accent on light sections", kind: "color", fallback: "#8a6a2e" },
-  { key: "colorSurface", label: "Light sections", kind: "color", fallback: "#f3ede1" },
-  { key: "colorText", label: "Text on dark", kind: "color", fallback: "#f3ede1" },
-  { key: "colorTextMuted", label: "Muted text on dark", kind: "color", fallback: "#c9d1dc" },
-  { key: "colorInk", label: "Text on light", kind: "color", fallback: "#10213a" },
-  { key: "colorLive", label: "LIVE badge", kind: "color", fallback: "#b3261e" },
-  { key: "fontDisplay", label: "Display font (headlines)", kind: "font", help: "A Google Fonts family name.", fallback: "Oswald" },
-  { key: "fontEditorial", label: "Editorial font (titles)", kind: "font", fallback: "Bodoni Moda" },
-  { key: "fontBody", label: "Body font", kind: "font", fallback: "Inter" },
-  { key: "disclosure", label: "Disclosure", kind: "text", help: "Compliance text in every room's footer.", fallback: "" },
+  { key: "colorPrimary", label: "Main background", kind: "color", group: "colours", fallback: "#10213a" },
+  { key: "colorAccent", label: "Buttons and labels", kind: "color", group: "colours", fallback: "#c49a4e" },
+  { key: "colorText", label: "Text on dark", kind: "color", group: "colours", fallback: "#f3ede1" },
+  { key: "colorSurface", label: "Light sections", kind: "color", group: "colours", fallback: "#f3ede1" },
+  { key: "colorPanel", label: "Cards and sidebars", kind: "color", group: "colours", advanced: true, fallback: "#18304f" },
+  { key: "colorDeep", label: "Page behind the stage", kind: "color", group: "colours", advanced: true, fallback: "#0b1729" },
+  { key: "colorAccentOnLight", label: "Accent on light sections", kind: "color", group: "colours", advanced: true, fallback: "#8a6a2e" },
+  { key: "colorTextMuted", label: "Muted text on dark", kind: "color", group: "colours", advanced: true, fallback: "#c9d1dc" },
+  { key: "colorInk", label: "Text on light", kind: "color", group: "colours", advanced: true, fallback: "#10213a" },
+  { key: "colorLive", label: "LIVE badge", kind: "color", group: "colours", advanced: true, fallback: "#b3261e" },
+  {
+    key: "backgroundImageUrl",
+    label: "Background picture",
+    kind: "image",
+    group: "background",
+    link: true,
+    help: "A picture behind the whole page. Paste an https:// link or upload one.",
+    fallback: "",
+  },
+  {
+    key: "backgroundOverlay",
+    label: "Colour over the picture",
+    kind: "percent",
+    group: "background",
+    help: "How much of the page colour covers the picture so text stays readable: 0 shows the picture as it is, 95 almost hides it.",
+    fallback: String(BACKGROUND_OVERLAY.fallback),
+    min: BACKGROUND_OVERLAY.min,
+    max: BACKGROUND_OVERLAY.max,
+  },
+  { key: "backgroundFixed", label: "Keep the picture still while the page scrolls", kind: "toggle", group: "background", fallback: "true" },
+  { key: "fontDisplay", label: "Display font (headlines)", kind: "font", group: "fonts", help: "A Google Fonts family name.", fallback: "Oswald" },
+  { key: "fontEditorial", label: "Editorial font (titles)", kind: "font", group: "fonts", fallback: "Bodoni Moda" },
+  { key: "fontBody", label: "Body font", kind: "font", group: "fonts", fallback: "Inter" },
+  { key: "disclosure", label: "Disclosure", kind: "text", group: "disclosure", help: "Compliance text in every room's footer.", fallback: "" },
+];
+
+/** One-click colour sets for the editor's Colours section. Each sets every colour field. */
+export const THEME_PRESETS: readonly { id: string; label: string; colors: Readonly<Record<string, string>> }[] = [
+  {
+    id: "navy-gold",
+    label: "Navy and gold",
+    colors: Object.fromEntries(THEME_FIELDS.filter((f) => f.kind === "color").map((f) => [f.key, f.fallback])),
+  },
+  {
+    id: "light",
+    label: "Light",
+    colors: {
+      colorPrimary: "#ffffff",
+      colorAccent: "#1d4ed8",
+      colorText: "#111827",
+      colorSurface: "#f8fafc",
+      colorPanel: "#f3f4f6",
+      colorDeep: "#e5e7eb",
+      colorAccentOnLight: "#1d4ed8",
+      colorTextMuted: "#4b5563",
+      colorInk: "#111827",
+      colorLive: "#dc2626",
+    },
+  },
+  {
+    id: "dark",
+    label: "Dark",
+    colors: {
+      colorPrimary: "#121212",
+      colorAccent: "#3b82f6",
+      colorText: "#f4f4f5",
+      colorSurface: "#f4f4f5",
+      colorPanel: "#1e1e1e",
+      colorDeep: "#0a0a0a",
+      colorAccentOnLight: "#1d4ed8",
+      colorTextMuted: "#a1a1aa",
+      colorInk: "#18181b",
+      colorLive: "#ef4444",
+    },
+  },
 ];
 
 export type ThemeValues = Record<string, string>;
@@ -424,6 +504,13 @@ export function parseThemeForm(form: FormLike): Parsed<ThemeValues & { name: str
       const [min, max] = [field.min ?? 0, field.max ?? Number.MAX_SAFE_INTEGER];
       if (!/^\d+$/.test(raw) || n < min || n > max) return { ok: false, error: `${field.label}: use a whole number from ${min} to ${max}.` };
       values[field.key] = String(n);
+    } else if (field.kind === "percent") {
+      const n = Number(raw);
+      const [min, max] = [field.min ?? 0, field.max ?? 100];
+      if (!/^\d+$/.test(raw) || n < min || n > max) return { ok: false, error: `${field.label}: use a whole number from ${min} to ${max}.` };
+      values[field.key] = String(n);
+    } else if (field.kind === "toggle") {
+      values[field.key] = raw === "on" || raw === "true" ? "true" : "false";
     } else if (field.kind === "image") {
       if (!IMAGE(raw)) return { ok: false, error: `${field.label}: use an https:// link.` };
       values[field.key] = raw;
@@ -432,15 +519,82 @@ export function parseThemeForm(form: FormLike): Parsed<ThemeValues & { name: str
   return { ok: true, values };
 }
 
-/** Image fields go to the API as null when empty; sizes go as whole numbers. */
-export function themeApiBody(values: ThemeValues): Record<string, string | number | null> {
-  const out: Record<string, string | number | null> = {};
+/** Image fields go to the API as null when empty (that clears them); sizes and percents as whole numbers; toggles as true/false. */
+export function themeApiBody(values: ThemeValues): Record<string, string | number | boolean | null> {
+  const out: Record<string, string | number | boolean | null> = {};
   for (const [key, value] of Object.entries(values)) {
     const field = THEME_FIELDS.find((f) => f.key === key);
-    if (field?.kind === "size") out[key] = Number(value);
+    if (field?.kind === "size" || field?.kind === "percent") out[key] = Number(value);
+    else if (field?.kind === "toggle") out[key] = value === "true";
     else out[key] = field?.kind === "image" && value === "" ? null : value;
   }
   return out;
+}
+
+/** The longest disclosure the live preview sends (the preview link must stay short). */
+const PREVIEW_DISCLOSURE_MAX = 1500;
+
+/**
+ * The editor's unsaved fields → the live preview's changes (Webinar Rooms /preview/theme?t=).
+ * The preview drops ALL changes when any one is invalid, so only valid values are sent: a half-typed
+ * colour or font is left out (the saved value shows) instead of blanking the preview. Images: a ticked
+ * "Remove" or an emptied link sends null, a valid typed link is sent, an upload shows after saving.
+ * A toggle is read only when the form says it holds one (`<key>Shown`): an unticked box sends nothing.
+ */
+export function themePreviewBody(form: FormLike): Record<string, string | number | boolean | null> {
+  const out: Record<string, string | number | boolean | null> = {};
+  const name = str(form, "name", 120);
+  if (name) out.name = name;
+  for (const field of THEME_FIELDS) {
+    const rawValue = form.get(field.key);
+    if (field.kind === "image") {
+      if (str(form, `${field.key}Remove`) === "on") out[field.key] = null;
+      else if (typeof rawValue === "string") {
+        const v = rawValue.trim();
+        if (v === "") out[field.key] = null;
+        else if (IMAGE(v)) out[field.key] = v;
+      }
+      continue;
+    }
+    if (field.kind === "toggle") {
+      if (typeof form.get(`${field.key}Shown`) === "string") out[field.key] = rawValue === "on" || rawValue === "true";
+      continue;
+    }
+    if (typeof rawValue !== "string") continue;
+    const raw = rawValue.trim();
+    if (field.kind === "color") {
+      const color = normalizeColor(raw);
+      if (color) out[field.key] = color;
+    } else if (field.kind === "font") {
+      const font = cleanFont(raw);
+      if (font) out[field.key] = font;
+    } else if (field.kind === "size" || field.kind === "percent") {
+      const n = Number(raw);
+      if (/^\d+$/.test(raw) && n >= (field.min ?? 0) && n <= (field.max ?? Number.MAX_SAFE_INTEGER)) out[field.key] = n;
+    } else if (field.kind === "text") out[field.key] = raw.slice(0, PREVIEW_DISCLOSURE_MAX);
+  }
+  return out;
+}
+
+/** UTF-8 text → base64url (no padding), in the browser and on the server. */
+export function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The live preview link: a sample room in a saved theme, with unsaved changes laid over it. */
+export function themePreviewUrl(roomsOrigin: string, themeId: string, changes: Record<string, unknown>): string {
+  const base = `${roomsOrigin.replace(/\/+$/, "")}/preview/theme?id=${encodeURIComponent(themeId)}`;
+  return Object.keys(changes).length ? `${base}&t=${toBase64Url(JSON.stringify(changes))}` : base;
+}
+
+/** How many rooms use each theme (theme id → count). */
+export function themeUsage(rooms: readonly { themeId?: string | null }[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const r of rooms) if (r.themeId) counts.set(r.themeId, (counts.get(r.themeId) ?? 0) + 1);
+  return counts;
 }
 
 // Rooms ----------------------------------------------------------------------------------------

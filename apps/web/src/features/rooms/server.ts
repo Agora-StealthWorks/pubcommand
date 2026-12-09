@@ -203,9 +203,21 @@ export function themeCopyBody(theme: RemoteTheme, brandId: string): Record<strin
   const values: ThemeValues = { name: theme.name };
   for (const field of THEME_FIELDS) {
     const v = (theme as unknown as Record<string, unknown>)[field.key];
-    if (typeof v === "string" || typeof v === "number") values[field.key] = String(v);
+    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") values[field.key] = String(v);
   }
   return { ...themeApiBody(values), ownerRef: brandId };
+}
+
+/** A theme this brand owns (ownerRef = brand id), or a "not found" error. */
+export async function ownedTheme(api: RoomsClient, themeId: string, brandId: string): Promise<RemoteTheme> {
+  const theme = await api.getTheme(themeId);
+  if (theme.ownerRef !== brandId) throw new RoomsApiError(404, "not_found", "That theme is not in this brand.");
+  return theme;
+}
+
+/** The brand-wide top bar and chat rules as create-body parts, so a new theme matches the brand's others. */
+export function sharedParts(shared: ReturnType<typeof brandShared>): Record<string, unknown> {
+  return { ...(shared.topBar ? { topBar: shared.topBar } : {}), ...(shared.chatRules ? { chatRules: shared.chatRules } : {}) };
 }
 
 /**

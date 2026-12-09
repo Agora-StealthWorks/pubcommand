@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   THEME_FIELDS,
+  THEME_PRESETS,
+  themePreviewBody,
+  themePreviewUrl,
+  themeUsage,
+  toBase64Url,
   embedProvider,
   fillJoinHours,
   formatDuration,
@@ -89,6 +94,76 @@ describe("theme form", () => {
     const theme = themeFromBranding({ brand: { primaryColor: "#1f2a44" }, logos: { dark: "https://x.example/logo.svg" } });
     expect(theme.logoHeight).toBe("56");
     expect(themeApiBody(theme).logoHeight).toBe(56);
+  });
+});
+
+describe("theme background picture", () => {
+  const full = Object.fromEntries(THEME_FIELDS.map((f) => [f.key, f.fallback]));
+  it("defaults to no picture, 70% colour over it, kept still", () => {
+    const body = themeApiBody(themeFromBranding({ brand: null }));
+    expect(body).toMatchObject({ backgroundImageUrl: null, backgroundOverlay: 70, backgroundFixed: true });
+  });
+  it("takes an https link, an overlay from 0 to 95 and the still switch", () => {
+    const parsed = parseThemeForm(form({ ...full, name: "x", backgroundImageUrl: "https://cdn.example.com/bg.jpg", backgroundOverlay: "40", backgroundFixed: "" }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(themeApiBody(parsed.values)).toMatchObject({ backgroundImageUrl: "https://cdn.example.com/bg.jpg", backgroundOverlay: 40, backgroundFixed: false });
+    const on = parseThemeForm(form({ ...full, name: "x", backgroundFixed: "on" }));
+    expect(on.ok && themeApiBody(on.values).backgroundFixed).toBe(true);
+  });
+  it("an empty picture is sent as null (that clears it)", () => {
+    const parsed = parseThemeForm(form({ ...full, name: "x", backgroundImageUrl: "" }));
+    expect(parsed.ok && themeApiBody(parsed.values).backgroundImageUrl).toBe(null);
+  });
+  it("refuses http links and overlays out of range", () => {
+    expect(parseThemeForm(form({ ...full, name: "x", backgroundImageUrl: "http://x.com/a.jpg" })).ok).toBe(false);
+    for (const bad of ["96", "-1", "50.5", "", "lots"]) expect(parseThemeForm(form({ ...full, name: "x", backgroundOverlay: bad })).ok).toBe(false);
+    expect(parseThemeForm(form({ ...full, name: "x", backgroundOverlay: "0" })).ok).toBe(true);
+    expect(parseThemeForm(form({ ...full, name: "x", backgroundOverlay: "95" })).ok).toBe(true);
+  });
+});
+
+describe("theme presets", () => {
+  it("each preset sets every colour field to a valid colour", () => {
+    const colours = THEME_FIELDS.filter((f) => f.kind === "color").map((f) => f.key).sort();
+    expect(THEME_PRESETS.map((p) => p.label)).toEqual(["Navy and gold", "Light", "Dark"]);
+    for (const preset of THEME_PRESETS) {
+      expect(Object.keys(preset.colors).sort()).toEqual(colours);
+      for (const v of Object.values(preset.colors)) expect(normalizeColor(v)).toBe(v);
+    }
+  });
+  it("every editor section has fields and only colours are advanced", () => {
+    for (const group of ["logo", "colours", "background", "fonts", "disclosure"]) expect(THEME_FIELDS.some((f) => f.group === group)).toBe(true);
+    expect(THEME_FIELDS.filter((f) => f.advanced).every((f) => f.kind === "color")).toBe(true);
+  });
+});
+
+describe("theme live preview", () => {
+  it("sends only valid unsaved values, so one half-typed field never blanks the preview", () => {
+    const body = themePreviewBody(
+      form({ name: "Gold", colorPrimary: "#ABC", colorAccent: "#12", fontBody: "Inter<", logoHeight: "300", backgroundOverlay: "55", backgroundFixedShown: "1", disclosure: "Hi" }),
+    );
+    expect(body).toEqual({ name: "Gold", colorPrimary: "#aabbcc", backgroundOverlay: 55, backgroundFixed: false, disclosure: "Hi" });
+  });
+  it("removed or emptied images become null; uploads not yet saved are left out", () => {
+    expect(themePreviewBody(form({ logoUrlRemove: "on", backgroundImageUrl: "" }))).toMatchObject({ logoUrl: null, backgroundImageUrl: null });
+    expect(themePreviewBody(form({ backgroundImageUrl: "https://x.example/bg.png" })).backgroundImageUrl).toBe("https://x.example/bg.png");
+    expect("backgroundImageUrl" in themePreviewBody(form({ backgroundImageUrl: "http://x" }))).toBe(false);
+    expect("logoUrl" in themePreviewBody(form({}))).toBe(false);
+  });
+  it("builds the preview link with base64url JSON", () => {
+    expect(toBase64Url("é?>")).not.toMatch(/[+/=]/);
+    const url = themePreviewUrl("https://watch.example.org/", "th1", { colorPrimary: "#000000" });
+    const t = new URL(url).searchParams.get("t")!;
+    expect(url.startsWith("https://watch.example.org/preview/theme?id=th1&t=")).toBe(true);
+    expect(JSON.parse(Buffer.from(t, "base64url").toString("utf8"))).toEqual({ colorPrimary: "#000000" });
+    expect(themePreviewUrl("https://w.example", "th1", {})).toBe("https://w.example/preview/theme?id=th1");
+  });
+  it("counts the rooms using each theme", () => {
+    const usage = themeUsage([{ themeId: "a" }, { themeId: "a" }, { themeId: "b" }, { themeId: null }]);
+    expect(usage.get("a")).toBe(2);
+    expect(usage.get("b")).toBe(1);
+    expect(usage.get("c")).toBeUndefined();
   });
 });
 
