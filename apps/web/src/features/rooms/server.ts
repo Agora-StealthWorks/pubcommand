@@ -182,7 +182,7 @@ export async function unlessOlder<T>(step: Promise<T>): Promise<T | null> {
 
 /** The brand's own themes (ownerRef = brand id), newest change first. */
 export async function brandThemes(api: RoomsClient, brandId: string): Promise<RemoteTheme[]> {
-  const themes = (await api.listThemes()).filter((t) => t.ownerRef === brandId);
+  const themes = (await api.listThemes(brandId)).filter((t) => t.ownerRef === brandId);
   return themes.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 

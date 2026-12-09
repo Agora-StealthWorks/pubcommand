@@ -204,7 +204,7 @@ function BotTicks({ bots, picked }: { bots: RemoteBot[] | null; picked: string[]
   );
 }
 
-/** Chat tab → Event chats: a chat per event (Live + chat and Evergreen rooms), and the list of past ones. */
+/** Chat tab → Event chats: a chat per event (Live + chat rooms only), and the list of past ones. */
 function EventChatsSection({
   room,
   community,

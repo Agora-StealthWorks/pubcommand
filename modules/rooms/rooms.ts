@@ -1823,8 +1823,8 @@ export function chatRulesAudit(rules: Partial<ChatRules>): Record<string, string
 
 // Event chats -------------------------------------------------------------------------------------
 
-/** Live + chat and Evergreen rooms can give each event its own chat (the modes with a chat beside the video). */
-export const MODE_HAS_EVENT_CHATS: Record<RoomMode, boolean> = MODE_HAS_SIDEBAR;
+/** Only Live + chat rooms give each event its own chat: an Evergreen recording has no single live event. */
+export const MODE_HAS_EVENT_CHATS: Record<RoomMode, boolean> = Object.fromEntries(ROOM_MODES.map((mode) => [mode, mode === "LIVE_CHAT"])) as Record<RoomMode, boolean>;
 
 export const EVENT_CHAT_AFTER = ["close", "keep", "keepThenRemove", "remove"] as const;
 export type EventChatAfter = (typeof EVENT_CHAT_AFTER)[number];

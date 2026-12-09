@@ -1509,7 +1509,7 @@ export async function saveRoomChatRulesAction(formData: FormData) {
 
 // Event chats ----------------------------------------------------------------------------------
 
-/** Chat tab → Event chats (Live + chat and Evergreen rooms). */
+/** Chat tab → Event chats (Live + chat rooms only). */
 export async function saveEventChatsAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
   const back = `/rooms/${roomId}/chat#event-chats`;
@@ -1518,7 +1518,7 @@ export async function saveEventChatsAction(formData: FormData) {
     const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
     const now = roomModeNow(room);
     if (!MODE_HAS_EVENT_CHATS[now.switchingTo ?? now.mode])
-      throw new RoomsApiError(400, "form", "Event chats are for Live + chat and Evergreen rooms.");
+      throw new RoomsApiError(400, "form", "Event chats are for Live + chat rooms only.");
     const community = (await ctx.api.listRooms(ctx.brand.id)).filter((r) => r.mode === "COMMUNITY" && r.id !== roomId).map((r) => r.id);
     const parsed = parseEventChats(formData, community);
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);

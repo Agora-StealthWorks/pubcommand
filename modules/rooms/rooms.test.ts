@@ -812,7 +812,7 @@ describe("event chats", () => {
     expect(parseEventChats(form({ ecAfter: "later" }), []).ok).toBe(false);
   });
   it("only Live + chat and Evergreen rooms; buttons follow the status", () => {
-    expect(ROOM_MODES.filter((m) => MODE_HAS_EVENT_CHATS[m])).toEqual(["LIVE_CHAT", "EVERGREEN"]);
+    expect(ROOM_MODES.filter((m) => MODE_HAS_EVENT_CHATS[m])).toEqual(["LIVE_CHAT"]);
     expect(eventChatButtons("live", true)).toEqual(["keep", "close", "remove"]);
     expect(eventChatButtons("closed", false)).toEqual(["reopen", "remove"]);
     expect(eventChatButtons("kept", true)).toEqual(["close", "remove"]);

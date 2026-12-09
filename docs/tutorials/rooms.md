@@ -192,7 +192,7 @@ Folders keep a room's offers tidy, for example one folder per webinar or per off
 
 ## A chat for each event
 
-In Live + chat and Evergreen rooms, the **Chat** tab has **Event chats**. Tick **A new chat for each event**, choose the **Chat name**, and pick what happens **After the event**: close it, keep it in a Community room, keep it for a while and then remove it, or remove it. Press **Save event chats**. Past event chats are listed under **This room's event chats** with **Keep in Community**, **Close**, **Reopen** and **Remove**.
+In Live + chat rooms, the **Chat** tab has **Event chats**. Tick **A new chat for each event**, choose the **Chat name**, and pick what happens **After the event**: close it, keep it in a Community room, keep it for a while and then remove it, or remove it. Press **Save event chats**. Past event chats are listed under **This room's event chats** with **Keep in Community**, **Close**, **Reopen** and **Remove**.
 
 ## Bots and locked channels
 
