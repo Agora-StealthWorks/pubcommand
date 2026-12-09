@@ -122,6 +122,7 @@ Tips:
 - On a computer, the settings column scrolls on its own, so the chart stays in view while you work.
 - Save charts into **Projects**. Use **Bulk** to make many at once and **Templates** for your house styles.
 - ChartBuilder shows only for finance brands.
+- Every color box takes a typed hex code as well as the color picker (the design colors also take `rgba(…)` for see-through colors): type `#1D4ED8`, `1d4ed8` or the short `#14d`. A code that isn't a color turns the box red and shows a message; nothing changes until you fix it.
 - An AI assistant connected to PubCommand (see **AI Agents MCP**) can make and edit charts for you. Ask it, for example, "Make a 1-year chart of NVDA in our house style".
 
 ## Common questions

@@ -1,5 +1,6 @@
 "use client";
 
+import { HexColorField } from "@/components/hex-color-input";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
@@ -123,9 +124,8 @@ function Color({ id, title, value, onChange, optional, unsetLabel = "Automatic" 
       <label htmlFor={id} className="text-sm font-medium text-ink">
         {title}
       </label>
-      <div className="mt-1 flex items-center gap-2">
-        <input id={id} type="color" value={value ?? "#ffffff"} onChange={(event) => onChange(event.target.value)} className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-line bg-white p-1" style={value ? undefined : { opacity: 0.35 }} />
-        <span className="min-w-0 truncate font-mono text-xs text-muted">{value ?? unsetLabel}</span>
+      <div className="mt-1 flex items-start gap-2">
+        <HexColorField id={id} size="sm" label={title} value={value} emptyLabel={unsetLabel} onChange={(hex) => onChange(hex)} />
         {optional && value ? (
           <button type="button" className={`${small} shrink-0 whitespace-nowrap`} onClick={() => onChange(null)} aria-label={`Clear ${title}`}>
             Clear

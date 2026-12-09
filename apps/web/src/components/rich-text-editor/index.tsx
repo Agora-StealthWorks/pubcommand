@@ -7,6 +7,7 @@ import { Color, TextStyle } from "@tiptap/extension-text-style";
 import { EditorContent, Node, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { HexColorField } from "../hex-color-input";
 import { richContentCss } from "./content-css";
 import { embedSrc } from "./embed";
 
@@ -130,6 +131,7 @@ export function RichTextEditor({
   const lastEmitted = useRef(html);
   const [panel, setPanel] = useState<Panel>(null);
   const [panelValue, setPanelValue] = useState("");
+  const [customColor, setCustomColor] = useState<string | null>(null);
   const [newTab, setNewTab] = useState(true);
   const [source, setSource] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -425,17 +427,22 @@ export function RichTextEditor({
                     }}
                   />
                 ))}
-                <label className="flex items-center gap-1 text-xs text-muted">
+                <span className="flex items-center gap-1 text-xs text-muted">
                   Custom
-                  <input
-                    type="color"
-                    className="h-8 w-10 cursor-pointer rounded border border-line bg-white p-0.5"
-                    onChange={(event) => {
-                      if (panel === "color") editor?.chain().focus().setColor(event.target.value).run();
-                      else editor?.chain().focus().setHighlight({ color: event.target.value }).run();
+                  <HexColorField
+                    key={panel}
+                    size="sm"
+                    label={panel === "color" ? "Custom colour" : "Custom highlight"}
+                    value={customColor}
+                    onChange={(hex, source) => {
+                      setCustomColor(hex);
+                      // Typing keeps focus in the code box; a swatch pick returns to the text.
+                      const chain = source === "pick" ? editor?.chain().focus() : editor?.chain();
+                      if (panel === "color") chain?.setColor(hex).run();
+                      else chain?.setHighlight({ color: hex }).run();
                     }}
                   />
-                </label>
+                </span>
                 <button
                   type="button"
                   className={btn(false)}

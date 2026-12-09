@@ -1,6 +1,7 @@
 import { rawPrisma, withOrgContext } from "@pubcommand/db";
 import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import Link from "next/link";
+import { HexColorInput } from "@/components/hex-color-input";
 import { Denied, Flash, PageHeader } from "@/components/ui";
 import { loadPlatformTemplate } from "@/features/copy-tools/send";
 import { loadStageRows } from "@/features/promo-projects/data";
@@ -213,7 +214,7 @@ export default async function CalendarSettingsPage({ params, searchParams }: { p
                           <input type="number" name={`order_${i}`} defaultValue={i + 1} min={1} max={99} aria-label="Order" className="pc-control w-16" />
                         </td>
                         <td className="px-3 py-2">
-                          <input type="color" name={`color_${i}`} defaultValue={s?.color ?? "#7f77dd"} aria-label="Color" className="h-9 w-10 cursor-pointer rounded border border-line" />
+                          <HexColorInput size="sm" name={`color_${i}`} defaultValue={s?.color ?? "#7f77dd"} label="Color" />
                         </td>
                         <td className="px-3 py-2">
                           <Input name={`name_${i}`} defaultValue={s?.name ?? ""} placeholder={s ? undefined : "+ Add a stage"} aria-label="Stage name" maxLength={60} />

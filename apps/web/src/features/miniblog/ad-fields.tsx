@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Input, Textarea } from "@pubcommand/ui";
+import { HexColorField } from "@/components/hex-color-input";
 import { useEffect, useRef, useState } from "react";
 import { networkLabel, parseAdChoice, type AdCode } from "../../../../../modules/miniblog/ads";
 import {
@@ -138,7 +139,7 @@ function OptionalColor({ label, value, fallback, onChange, disabled }: { label: 
         <input type="checkbox" checked={value !== null} onChange={(event) => onChange(event.target.checked ? fallback : null)} disabled={disabled} />
         {label}
       </label>
-      {value !== null ? <input type="color" value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled} aria-label={`${label} color`} className="h-8 w-10 cursor-pointer rounded border border-line bg-white p-0.5" /> : null}
+      {value !== null ? <HexColorField size="sm" value={value} onChange={(hex) => onChange(hex)} disabled={disabled} label={`${label} color`} /> : null}
     </div>
   );
 }

@@ -67,6 +67,7 @@ If some sign-ups did not get through, the tab says so. Fix the publication's set
 - A delegate can edit one funnel without edit rights to all funnels.
 - **Duplicate** copies a funnel as a starting point.
 - **Stats** shows visits and opt-ins after launch.
+- Every color box takes a typed hex code as well as the color picker: type `#1D4ED8`, `1d4ed8` or the short `#14d`. A code that isn't a color turns the box red and shows a message; nothing changes until you fix it. This includes the **Design** colours, the **Button colour** on the Links tab and **Custom** text and highlight colours in the text editor.
 
 ## Troubleshooting
 

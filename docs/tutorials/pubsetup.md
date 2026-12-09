@@ -145,6 +145,7 @@ restore it, it takes the name and code it has in Publications now, in case they 
 - Only admins can open Publication Setup.
 - AI agents connected to your organization can add and update publications for you.
 - Bulk-add with the **Import** tab.
+- Every color box takes a typed hex code as well as the color picker: type `#1D4ED8`, `1d4ed8` or the short `#14d`. A code that isn't a color turns the box red and shows a message; nothing changes until you fix it.
 
 ## Troubleshooting
 

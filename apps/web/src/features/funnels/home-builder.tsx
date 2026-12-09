@@ -4,6 +4,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { HexColorField } from "@/components/hex-color-input";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
@@ -116,8 +117,8 @@ function ColorOrNone({ id, label, value, onChange, noneLabel }: { id: string; la
       <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
       </label>
-      <div className="mt-1 flex items-center gap-2">
-        <input id={id} type="color" value={value ?? "#ffffff"} onChange={(event) => onChange(event.target.value)} className="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-line bg-white p-1" style={value ? undefined : { opacity: 0.4 }} />
+      <div className="mt-1 flex items-start gap-2">
+        <HexColorField id={id} size="sm" label={label} value={value} emptyLabel={noneLabel} onChange={(hex) => onChange(hex)} />
         {value ? (
           <button type="button" className={small} onClick={() => onChange(null)}>
             {noneLabel}
