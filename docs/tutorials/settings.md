@@ -39,6 +39,12 @@ summary: Invite teammates, decide what each person can do, and turn apps on or o
 
 A person's own app access always wins over their role and groups.
 
+## Give someone a Live Rooms chat role
+
+1. Open **Settings → Users** and click the person.
+2. Under **Live Rooms chat role**, pick **Moderator**, **Host**, **Admin**, **Guest expert** or **None**.
+3. Press **Save chat role**. They can now sign in to your live rooms' chat as staff. Someone tied to one brand gets the role in that brand's rooms only.
+
 ## Let people sign themselves up (optional)
 
 **Settings → Users** also has a **Registration page**. When you click **Open registration page**, anyone with the link can create an account and join as **User** (read-only), up to your seat limit. Change their role afterwards. It's **Closed** until you open it.

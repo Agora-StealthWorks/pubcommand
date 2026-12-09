@@ -1449,3 +1449,473 @@ export function fillJoinHours(rows: readonly { hour: string; joins: number }[], 
     return { hour: new Date(t).toISOString(), joins: byHour.get(t) ?? 0 };
   });
 }
+
+// Top bar -----------------------------------------------------------------------------------------
+
+/** Links in the room's header: the brand's (on its theme), or a room's own. */
+export const TOP_BAR_MAX_LINKS = 8;
+export const TOP_BAR_MAX_CHILDREN = 8;
+export const TOP_BAR_SHOW = ["all", "signedIn", "members"] as const;
+export type TopBarShow = (typeof TOP_BAR_SHOW)[number];
+export const TOP_BAR_SHOW_LABELS: Record<TopBarShow, string> = { all: "Everyone", signedIn: "Signed-in viewers", members: "Paid members only" };
+export type TopBarChild = { label: string; url: string; newTab: boolean };
+export type TopBarLink = TopBarChild & { show: TopBarShow; children: TopBarChild[] };
+export type TopBar = { links: TopBarLink[]; button: { label: string; url: string } | null; profileMenu: boolean };
+
+/** A room's header links: the brand's, its own, or none. */
+export const TOP_BAR_MODES = ["brand", "own", "none"] as const;
+export type TopBarMode = (typeof TOP_BAR_MODES)[number];
+export const TOP_BAR_MODE_LABELS: Record<TopBarMode, [string, string]> = {
+  brand: ["The brand's top bar", "The links set on Branding → Top bar, shared by the brand's rooms."],
+  own: ["This room's own links", "Different links for this room only."],
+  none: ["No links", "Just the logo (and the viewer's profile menu)."],
+};
+/** Webinar Rooms stores the mode in capitals. */
+export const TOP_BAR_MODE_API: Record<TopBarMode, "BRAND" | "OWN" | "NONE"> = { brand: "BRAND", own: "OWN", none: "NONE" };
+
+export function topBarModeOf(value: unknown): TopBarMode {
+  const v = typeof value === "string" ? value.toLowerCase() : "";
+  return (TOP_BAR_MODES as readonly string[]).includes(v) ? (v as TopBarMode) : "brand";
+}
+
+/** An https:// link or a path on the rooms site (/r/other-room). */
+export const NAV_URL = (v: string) => /^https:\/\/[^\s]+$/i.test(v) || /^\/[\w./?=&%#-]*$/.test(v);
+
+function rec(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/** A stored top bar (any shape) → a full one, for the editor. */
+export function topBarOf(stored: unknown): TopBar {
+  const s = rec(stored);
+  const child = (c: unknown): TopBarChild | null => {
+    const o = rec(c);
+    return typeof o.label === "string" && typeof o.url === "string" ? { label: o.label, url: o.url, newTab: o.newTab === true } : null;
+  };
+  const links = (Array.isArray(s.links) ? s.links : []).flatMap((l): TopBarLink[] => {
+    const base = child(l);
+    if (!base) return [];
+    const o = rec(l);
+    const show = (TOP_BAR_SHOW as readonly unknown[]).includes(o.show) ? (o.show as TopBarShow) : "all";
+    const children = (Array.isArray(o.children) ? o.children : []).map(child).filter((c): c is TopBarChild => c !== null);
+    return [{ ...base, show, children }];
+  });
+  const b = rec(s.button);
+  const button = typeof b.label === "string" && typeof b.url === "string" && b.label ? { label: b.label, url: b.url } : null;
+  return { links, button, profileMenu: s.profileMenu !== false };
+}
+
+/**
+ * The top bar editor → a top bar. Rows are numbered: link i is tbLabel.i, tbUrl.i, tbNewTab.i,
+ * tbShow.i, tbRemove.i; its menu item j is tbLabel.i.j, tbUrl.i.j, tbNewTab.i.j, tbRemove.i.j.
+ * Blank rows are dropped (a blank link drops its menu too). tbMove "i:up" or "i.j:down" moves one
+ * row. The button is tbButtonLabel + tbButtonUrl; tbProfileMenu "on" shows the profile menu.
+ */
+export function parseTopBar(form: FormLike): Parsed<TopBar> {
+  const ROWS = 16;
+  const row = (key: string) => ({
+    label: str(form, `tbLabel.${key}`, 41),
+    url: str(form, `tbUrl.${key}`, 2001),
+    newTab: str(form, `tbNewTab.${key}`) === "on",
+    remove: str(form, `tbRemove.${key}`) === "on",
+  });
+  const check = (r: { label: string; url: string }, max: number, what: string): string | null => {
+    if (!r.label) return `${what}: give it a label.`;
+    if (r.label.length > max) return `"${r.label.slice(0, max)}…": labels can be up to ${max} characters.`;
+    if (!r.url) return `"${r.label}": add its link.`;
+    if (r.url.length > 2000 || !NAV_URL(r.url)) return `"${r.label}": the link must start with https:// or be a path like /r/other-room.`;
+    return null;
+  };
+  const links: (TopBarLink & { at: number; kids: number[] })[] = [];
+  for (let i = 0; i < ROWS; i++) {
+    const r = row(String(i));
+    if (r.remove || (!r.label && !r.url)) continue;
+    const bad = check(r, 40, `Link ${links.length + 1}`);
+    if (bad) return { ok: false, error: bad };
+    const showRaw = str(form, `tbShow.${i}`);
+    const show = (TOP_BAR_SHOW as readonly string[]).includes(showRaw) ? (showRaw as TopBarShow) : "all";
+    const children: TopBarChild[] = [];
+    const kids: number[] = [];
+    for (let j = 0; j < ROWS; j++) {
+      const c = row(`${i}.${j}`);
+      if (c.remove || (!c.label && !c.url)) continue;
+      const badChild = check(c, 40, `"${r.label}" menu item ${children.length + 1}`);
+      if (badChild) return { ok: false, error: badChild };
+      children.push({ label: c.label, url: c.url, newTab: c.newTab });
+      kids.push(j);
+    }
+    if (children.length > TOP_BAR_MAX_CHILDREN) return { ok: false, error: `"${r.label}": up to ${TOP_BAR_MAX_CHILDREN} menu items.` };
+    links.push({ label: r.label, url: r.url, newTab: r.newTab, show, children, at: i, kids });
+  }
+  if (links.length > TOP_BAR_MAX_LINKS) return { ok: false, error: `Up to ${TOP_BAR_MAX_LINKS} links.` };
+  const swap = <T>(list: T[], at: number, dir: string) => {
+    const to = dir === "up" ? at - 1 : at + 1;
+    if (at >= 0 && to >= 0 && to < list.length) [list[at], list[to]] = [list[to]!, list[at]!];
+  };
+  const move = /^(\d{1,2})(?:\.(\d{1,2}))?:(up|down)$/.exec(str(form, "tbMove", 12));
+  if (move) {
+    const li = links.findIndex((l) => l.at === Number(move[1]));
+    if (move[2] === undefined) swap(links, li, move[3]!);
+    else if (li >= 0) {
+      const link = links[li]!;
+      const ci = link.kids.indexOf(Number(move[2]));
+      swap(link.children, ci, move[3]!);
+    }
+  }
+  const buttonLabel = str(form, "tbButtonLabel", 31);
+  const buttonUrl = str(form, "tbButtonUrl", 2001);
+  let button: TopBar["button"] = null;
+  if (buttonLabel || buttonUrl) {
+    const bad = check({ label: buttonLabel, url: buttonUrl }, 30, "Button");
+    if (bad) return { ok: false, error: bad };
+    button = { label: buttonLabel, url: buttonUrl };
+  }
+  return {
+    ok: true,
+    values: {
+      links: links.map(({ label, url, newTab, show, children }) => ({ label, url, newTab, show, children })),
+      button,
+      profileMenu: str(form, "tbProfileMenu") === "on",
+    },
+  };
+}
+
+/** A top bar for the admin API: empty parts are left out, never null. A room's own bar leaves out profileMenu (the brand's applies). */
+export function topBarApiBody(bar: TopBar, opts: { profileMenu?: boolean } = {}): Record<string, unknown> {
+  const item = (c: TopBarChild) => ({ label: c.label, url: c.url, ...(c.newTab ? { newTab: true } : {}) });
+  const out: Record<string, unknown> = {};
+  if (bar.links.length)
+    out.links = bar.links.map((l) => ({ ...item(l), show: l.show, ...(l.children.length ? { children: l.children.map(item) } : {}) }));
+  if (bar.button) out.button = { label: bar.button.label, url: bar.button.url };
+  if (opts.profileMenu !== false) out.profileMenu = bar.profileMenu;
+  return out;
+}
+
+// Chat rules --------------------------------------------------------------------------------------
+
+/**
+ * Moderation and viewer profile rules. The brand's are on its theme; a room can override any part
+ * (missing parts follow the brand). blockedWords missing = Webinar Rooms' standard starter list.
+ */
+export type ChatRules = {
+  blockedWords?: string[];
+  wordAction: "hold" | "block" | "star";
+  links: "allow" | "list" | "staff";
+  linkDomains: string[];
+  slowSeconds: number;
+  newViewerWaitSeconds: number;
+  caps: "lower" | "allow";
+  duplicates: "block" | "allow";
+  holdAll: boolean;
+  reports: boolean;
+  reportThreshold: number;
+  displayNames: boolean;
+  photos: boolean;
+  photoReview: "after" | "before";
+  replies: boolean;
+};
+
+export const CHAT_RULE_CHOICES = {
+  wordAction: { hold: "Hold the message for a moderator", block: "Block it (the sender is told)", star: "Post it with the words starred out" },
+  links: { allow: "Anyone may post links", list: "Only links to the sites listed below", staff: "Only staff may post links" },
+  caps: { lower: "Turn ALL-CAPS messages into normal case", allow: "Leave capitals as typed" },
+  duplicates: { block: "Block the same message sent twice in a row", allow: "Allow repeats" },
+  photoReview: { after: "Show new photos at once (moderators can remove them)", before: "A moderator approves each new photo first" },
+} as const;
+
+export const CHAT_RULE_CHOICE_TITLES: Record<keyof typeof CHAT_RULE_CHOICES, string> = {
+  wordAction: "Blocked words",
+  links: "Links",
+  caps: "Capitals",
+  duplicates: "Repeated messages",
+  photoReview: "New profile photos",
+};
+
+export const CHAT_RULE_LIMITS = {
+  slowSeconds: { min: 0, max: 300, label: "Slow mode" },
+  newViewerWaitSeconds: { min: 0, max: 3600, label: "New viewers wait" },
+  reportThreshold: { min: 2, max: 20, label: "Reports before a message is held" },
+} as const;
+
+export const CHAT_RULE_SWITCHES = {
+  holdAll: "Hold every viewer message for a moderator",
+  reports: "Viewers can report messages",
+  displayNames: "Viewers can pick a display name",
+  photos: "Viewers can add a profile photo",
+  replies: "Viewers can reply to a message",
+} as const;
+
+const CHAT_RULE_DEFAULTS = {
+  wordAction: "hold",
+  links: "list",
+  slowSeconds: 0,
+  newViewerWaitSeconds: 0,
+  caps: "lower",
+  duplicates: "block",
+  holdAll: false,
+  reports: true,
+  reportThreshold: 3,
+  displayNames: true,
+  photos: true,
+  photoReview: "after",
+  replies: true,
+} as const satisfies Omit<ChatRules, "blockedWords" | "linkDomains">;
+
+type ChoiceKey = keyof typeof CHAT_RULE_CHOICES;
+type NumberKey = keyof typeof CHAT_RULE_LIMITS;
+type SwitchKey = keyof typeof CHAT_RULE_SWITCHES;
+const CHOICE_KEYS = Object.keys(CHAT_RULE_CHOICES) as ChoiceKey[];
+const NUMBER_KEYS = Object.keys(CHAT_RULE_LIMITS) as NumberKey[];
+const SWITCH_KEYS = Object.keys(CHAT_RULE_SWITCHES) as SwitchKey[];
+
+const WORD_MAX = 40;
+const WORDS_MAX = 500;
+const DOMAINS_MAX = 100;
+const DOMAIN = /^(\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+/** "https://www.Example.com/path" → "www.example.com"; null when it is not a domain. */
+export function cleanDomain(input: string): string | null {
+  const host = input.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/?#:].*$/, "");
+  return host.length >= 3 && host.length <= 120 && DOMAIN.test(host) ? host : null;
+}
+
+function wordList(raw: string): Parsed<string[]> {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const w of raw.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean)) {
+    if (w.length > WORD_MAX) return { ok: false, error: `"${w.slice(0, 20)}…": blocked words can be up to ${WORD_MAX} characters.` };
+    if (seen.has(w.toLowerCase())) continue;
+    seen.add(w.toLowerCase());
+    out.push(w);
+  }
+  if (out.length > WORDS_MAX) return { ok: false, error: `Up to ${WORDS_MAX} blocked words.` };
+  return { ok: true, values: out };
+}
+
+function domainList(raw: string): Parsed<string[]> {
+  const out: string[] = [];
+  for (const d of raw.split(/[\s,]+/).filter(Boolean)) {
+    const clean = cleanDomain(d);
+    if (!clean) return { ok: false, error: `"${d.slice(0, 60)}" is not a website address. Use one like example.com.` };
+    if (!out.includes(clean)) out.push(clean);
+  }
+  if (out.length > DOMAINS_MAX) return { ok: false, error: `Up to ${DOMAINS_MAX} websites.` };
+  return { ok: true, values: out };
+}
+
+/** Stored rules (any shape) → only the valid parts. A room's overrides are read with this. */
+export function chatRulesPartOf(stored: unknown): Partial<ChatRules> {
+  const s = rec(stored);
+  const out: Partial<ChatRules> = {};
+  const set = <K extends keyof ChatRules>(k: K, v: ChatRules[K]) => {
+    out[k] = v;
+  };
+  if (Array.isArray(s.blockedWords)) set("blockedWords", s.blockedWords.filter((w): w is string => typeof w === "string"));
+  if (Array.isArray(s.linkDomains)) set("linkDomains", s.linkDomains.filter((w): w is string => typeof w === "string"));
+  for (const k of CHOICE_KEYS) if (typeof s[k] === "string" && Object.hasOwn(CHAT_RULE_CHOICES[k], s[k] as string)) set(k, s[k] as never);
+  for (const k of NUMBER_KEYS) if (Number.isInteger(s[k]) && (s[k] as number) >= CHAT_RULE_LIMITS[k].min && (s[k] as number) <= CHAT_RULE_LIMITS[k].max) set(k, s[k] as number);
+  for (const k of SWITCH_KEYS) if (typeof s[k] === "boolean") set(k, s[k] as boolean);
+  return out;
+}
+
+/** The brand's stored rules → every rule, missing ones at their defaults. Links default to the site's own domain. */
+export function chatRulesOf(stored: unknown, siteDomain: string | null = null): ChatRules {
+  const own = cleanDomain(siteDomain ?? "");
+  return { ...CHAT_RULE_DEFAULTS, linkDomains: own ? [own] : [], ...chatRulesPartOf(stored) };
+}
+
+/**
+ * The chat rules form → rules. Field names: crWordsMode ("standard", "own", or "brand" for a room),
+ * crWords, crWordAction, crLinks, crDomainsMode ("own" or "brand", rooms only), crDomains, crSlow,
+ * crNewWait, crCaps, crDuplicates, crHoldAll, crReports, crThreshold, crDisplayNames, crPhotos,
+ * crPhotoReview, crReplies. Yes/no rules are "on" or "off".
+ *
+ * Brand (partial false): every rule is returned, a missing one at its default (link sites: the
+ * site's own domain). Room (partial true): "" or missing = use the brand's setting, left out.
+ */
+export function parseChatRules(form: FormLike, opts: { partial: true }): Parsed<Partial<ChatRules>>;
+export function parseChatRules(form: FormLike, opts?: { partial?: false; siteDomain?: string | null }): Parsed<ChatRules>;
+export function parseChatRules(form: FormLike, opts: { partial?: boolean; siteDomain?: string | null } = {}): Parsed<Partial<ChatRules>> {
+  const partial = opts.partial === true;
+  const out: Partial<ChatRules> = {};
+  const set = <K extends keyof ChatRules>(k: K, v: ChatRules[K]) => {
+    out[k] = v;
+  };
+  const field: Record<ChoiceKey | NumberKey | SwitchKey, string> = {
+    wordAction: "crWordAction",
+    links: "crLinks",
+    caps: "crCaps",
+    duplicates: "crDuplicates",
+    photoReview: "crPhotoReview",
+    slowSeconds: "crSlow",
+    newViewerWaitSeconds: "crNewWait",
+    reportThreshold: "crThreshold",
+    holdAll: "crHoldAll",
+    reports: "crReports",
+    displayNames: "crDisplayNames",
+    photos: "crPhotos",
+    replies: "crReplies",
+  };
+
+  const wordsMode = str(form, "crWordsMode");
+  if (wordsMode === "own") {
+    const words = wordList(str(form, "crWords", 40_000));
+    if (!words.ok) return words;
+    set("blockedWords", words.values);
+  }
+
+  for (const k of CHOICE_KEYS) {
+    const raw = str(form, field[k]);
+    if (raw === "" || raw === "brand") {
+      if (!partial) set(k, CHAT_RULE_DEFAULTS[k] as never);
+      continue;
+    }
+    if (!Object.hasOwn(CHAT_RULE_CHOICES[k], raw)) return { ok: false, error: `${CHAT_RULE_CHOICE_TITLES[k]}: pick one of the choices.` };
+    set(k, raw as never);
+  }
+
+  const domainsMode = partial ? str(form, "crDomainsMode") : "own";
+  if (domainsMode === "own") {
+    const raw = form.get("crDomains");
+    if (typeof raw === "string") {
+      const domains = domainList(raw.slice(0, 20_000));
+      if (!domains.ok) return domains;
+      set("linkDomains", domains.values);
+    } else if (!partial) {
+      const own = cleanDomain(opts.siteDomain ?? "");
+      set("linkDomains", own ? [own] : []);
+    }
+  }
+
+  for (const k of NUMBER_KEYS) {
+    const raw = str(form, field[k], 10);
+    const { min, max, label } = CHAT_RULE_LIMITS[k];
+    if (raw === "") {
+      if (!partial) set(k, CHAT_RULE_DEFAULTS[k]);
+      continue;
+    }
+    const n = Number(raw);
+    if (!/^\d+$/.test(raw) || n < min || n > max) return { ok: false, error: `${label}: a whole number from ${min} to ${max}.` };
+    set(k, n);
+  }
+
+  for (const k of SWITCH_KEYS) {
+    const raw = str(form, field[k]);
+    if (raw === "on" || raw === "yes") set(k, true);
+    else if (raw === "off" || raw === "no") set(k, false);
+    else if (raw === "" || raw === "brand") {
+      if (!partial) set(k, CHAT_RULE_DEFAULTS[k]);
+    } else return { ok: false, error: `Pick on or off for "${CHAT_RULE_SWITCHES[k]}".` };
+  }
+  return { ok: true, values: out };
+}
+
+/** What an audit row keeps about chat rules: the settings, with lists as counts (never the words). */
+export function chatRulesAudit(rules: Partial<ChatRules>): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(rules)) {
+    if (k === "blockedWords" || k === "linkDomains") out[`${k}Count`] = Array.isArray(v) ? v.length : 0;
+    else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out[k] = v;
+  }
+  if (!("blockedWords" in rules)) out.blockedWords = "standard";
+  return out;
+}
+
+// Event chats -------------------------------------------------------------------------------------
+
+/** Live + chat and Evergreen rooms can give each event its own chat (the modes with a chat beside the video). */
+export const MODE_HAS_EVENT_CHATS: Record<RoomMode, boolean> = MODE_HAS_SIDEBAR;
+
+export const EVENT_CHAT_AFTER = ["close", "keep", "keepThenRemove", "remove"] as const;
+export type EventChatAfter = (typeof EVENT_CHAT_AFTER)[number];
+export const EVENT_CHAT_AFTER_LABELS: Record<EventChatAfter, [string, string]> = {
+  close: ["Close it", "Viewers can still read it, but no one can post."],
+  keep: ["Keep it in a Community room", "It moves to a Community room's channel list with its whole history."],
+  keepThenRemove: ["Keep it for a while, then remove it", "It moves to a Community room and drops off after some days."],
+  remove: ["Remove it", "It disappears when the event ends."],
+};
+export const EVENT_CHAT_NAME = "{date} · {title}";
+
+export type EventChats = {
+  perEvent: boolean;
+  name: string;
+  after: EventChatAfter;
+  communityRoomId: string | null;
+  removeAfterDays: number;
+  closeOnEnd: boolean;
+  signedUpOnly: boolean;
+};
+
+export function eventChatsOf(stored: unknown): EventChats {
+  const s = rec(stored);
+  const days = Number(s.removeAfterDays);
+  return {
+    perEvent: s.perEvent === true,
+    name: typeof s.name === "string" && s.name.trim() ? s.name : EVENT_CHAT_NAME,
+    after: (EVENT_CHAT_AFTER as readonly unknown[]).includes(s.after) ? (s.after as EventChatAfter) : "close",
+    communityRoomId: typeof s.communityRoomId === "string" && s.communityRoomId ? s.communityRoomId : null,
+    removeAfterDays: Number.isInteger(days) && days >= 1 && days <= 365 ? days : 7,
+    closeOnEnd: s.closeOnEnd !== false,
+    signedUpOnly: s.signedUpOnly === true,
+  };
+}
+
+/**
+ * The event chats form: ecPerEvent, ecName, ecAfter, ecCommunity (one of the brand's Community
+ * rooms), ecRemoveDays (1–365), ecCloseOnEnd, ecSignedUpOnly. Keeping a chat needs a Community room.
+ */
+export function parseEventChats(form: FormLike, communityRoomIds: readonly string[]): Parsed<EventChats> {
+  const on = (key: string) => str(form, key) === "on";
+  const name = str(form, "ecName", 81) || EVENT_CHAT_NAME;
+  if (name.length > 80) return { ok: false, error: "Chat name: up to 80 characters." };
+  const after = (str(form, "ecAfter") || "close") as EventChatAfter;
+  if (!EVENT_CHAT_AFTER.includes(after)) return { ok: false, error: "Pick what happens to the chat after the event." };
+  const communityRoomId = str(form, "ecCommunity", 64) || null;
+  if (communityRoomId && !communityRoomIds.includes(communityRoomId)) return { ok: false, error: "Pick one of this brand's Community rooms." };
+  if ((after === "keep" || after === "keepThenRemove") && !communityRoomId) return { ok: false, error: "Pick the Community room that keeps the chats." };
+  const daysRaw = str(form, "ecRemoveDays", 6);
+  const removeAfterDays = daysRaw === "" ? 7 : Number(daysRaw);
+  if (!/^\d*$/.test(daysRaw) || !Number.isInteger(removeAfterDays) || removeAfterDays < 1 || removeAfterDays > 365) return { ok: false, error: "Remove after: a whole number of days from 1 to 365." };
+  return {
+    ok: true,
+    values: { perEvent: on("ecPerEvent"), name, after, communityRoomId, removeAfterDays, closeOnEnd: on("ecCloseOnEnd"), signedUpOnly: on("ecSignedUpOnly") },
+  };
+}
+
+/** Event chat settings for the admin API: no Community room is left out (never null). */
+export function eventChatsApiBody(e: EventChats): Record<string, unknown> {
+  const { communityRoomId, ...rest } = e;
+  return communityRoomId ? { ...rest, communityRoomId } : rest;
+}
+
+export type EventChatStatus = "live" | "open" | "closed" | "kept" | "removed";
+export const EVENT_CHAT_STATUS_LABELS: Record<EventChatStatus, string> = { live: "Live now", open: "Open", closed: "Closed", kept: "Kept in Community", removed: "Removed" };
+export const EVENT_CHAT_ACTIONS = ["keep", "close", "reopen", "remove"] as const;
+export type EventChatAction = (typeof EVENT_CHAT_ACTIONS)[number];
+export const EVENT_CHAT_ACTION_LABELS: Record<EventChatAction, string> = { keep: "Keep in Community", close: "Close", reopen: "Reopen", remove: "Remove" };
+
+/** The buttons an event chat shows for its status. Keeping needs a Community room in the room's settings. */
+export function eventChatButtons(status: EventChatStatus, canKeep: boolean): EventChatAction[] {
+  const out: EventChatAction[] = [];
+  if (canKeep && status !== "kept" && status !== "removed") out.push("keep");
+  if (status === "live" || status === "open" || status === "kept") out.push("close");
+  if (status === "closed" || status === "removed") out.push("reopen");
+  if (status !== "removed") out.push("remove");
+  return out;
+}
+
+// Bots --------------------------------------------------------------------------------------------
+
+/** A bot's name as viewers see it on its posts: 2–40 characters. */
+export function parseBotForm(form: FormLike): Parsed<{ name: string }> {
+  const name = str(form, "name", 41);
+  if (name.length < 2 || name.length > 40) return { ok: false, error: "Give the bot a name of 2 to 40 characters." };
+  return { ok: true, values: { name } };
+}
+
+/** Channel bot ticks (botIds), only this brand's bots. */
+export function parseChannelBots(form: FormLike, brandBotIds: readonly string[]): Parsed<string[]> {
+  const picked = strings(form, "botIds");
+  if (picked.some((id) => !brandBotIds.includes(id))) return { ok: false, error: "Pick this brand's bots only." };
+  return { ok: true, values: picked };
+}

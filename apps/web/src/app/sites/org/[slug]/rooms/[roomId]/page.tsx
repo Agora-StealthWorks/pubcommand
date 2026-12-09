@@ -5,9 +5,12 @@ import type { ReactNode } from "react";
 import type { RemoteRoom } from "@/features/rooms/client";
 import { Denied, Flash } from "@/components/ui";
 import {
+  saveRoomTopBarAction,
   updateRoomAction,
   uploadRecordingAction,
 } from "@/features/rooms/actions";
+import { FormSwitches } from "@/features/rooms/form-switches";
+import { TopBarFields } from "@/features/rooms/top-bar-form";
 import { roomsPage } from "@/features/rooms/guard";
 import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
 import { ResourcesForm } from "@/features/rooms/resources-form";
@@ -37,6 +40,10 @@ import {
   roomModeNow,
   roomUrl,
   sidebarLabel,
+  TOP_BAR_MODE_LABELS,
+  TOP_BAR_MODES,
+  topBarModeOf,
+  topBarOf,
   type RoomMode,
 } from "../../../../../../../../../modules/rooms/rooms";
 
@@ -276,6 +283,8 @@ export default async function RoomSettingsPage({
           <Button type="submit">Save room</Button>
         )}
       </form>
+
+      <RoomTopBarForm room={room} disabled={disabled} />
 
       {liveNow ? (
         <ScheduleForm
@@ -587,6 +596,49 @@ function UploadRecording({ roomId }: { roomId: string }) {
       <Button type="submit" variant="secondary">
         Upload recording
       </Button>
+    </form>
+  );
+}
+
+/** Settings → Top bar: the brand's header links (Branding → Top bar), this room's own, or none. */
+function RoomTopBarForm({ room, disabled }: { room: RemoteRoom; disabled: boolean }) {
+  const mode = topBarModeOf(room.topBarMode);
+  return (
+    <form
+      id="top-bar"
+      action={saveRoomTopBarAction}
+      className="max-w-3xl scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5"
+    >
+      <input type="hidden" name="roomId" value={room.id} />
+      <FormSwitches />
+      <div>
+        <h3 className="text-base font-semibold">Top bar</h3>
+        <p className="text-xs text-muted">
+          The links in this room&apos;s header, beside the logo. The brand&apos;s links are set on{" "}
+          <Link href={`/rooms/${room.id}/theme#top-bar`} className="text-accent hover:underline">
+            Branding → Top bar
+          </Link>
+          .
+        </p>
+      </div>
+      <fieldset disabled={disabled} className="min-w-0 space-y-4">
+        <div className="grid gap-2 sm:grid-cols-3">
+          {TOP_BAR_MODES.map((m) => (
+            <label
+              key={m}
+              className="flex min-h-20 cursor-pointer flex-col justify-center rounded-lg border border-line px-3 py-2 has-[:checked]:border-accent has-[:checked]:bg-[#eef2ff] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/40"
+            >
+              <input type="radio" name="topBarMode" value={m} defaultChecked={mode === m} className="sr-only" />
+              <span className="text-sm font-semibold">{TOP_BAR_MODE_LABELS[m][0]}</span>
+              <span className="text-xs text-muted">{TOP_BAR_MODE_LABELS[m][1]}</span>
+            </label>
+          ))}
+        </div>
+        <fieldset data-when="topBarMode=own" className="min-w-0">
+          <TopBarFields bar={topBarOf(room.topBar)} idPrefix="room-tb" profileMenu={false} />
+        </fieldset>
+      </fieldset>
+      {disabled ? null : <Button type="submit">Save top bar</Button>}
     </form>
   );
 }

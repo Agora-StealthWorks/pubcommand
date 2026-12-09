@@ -33,6 +33,19 @@ import {
   themeApiBody,
   SLUG,
   type RoomMode,
+  EVENT_CHAT_ACTIONS,
+  MODE_HAS_EVENT_CHATS,
+  TOP_BAR_MODE_API,
+  chatRulesAudit,
+  eventChatsApiBody,
+  parseBotForm,
+  parseChannelBots,
+  parseChatRules,
+  parseEventChats,
+  parseTopBar,
+  topBarApiBody,
+  topBarModeOf,
+  type EventChatAction,
 } from "../../../../../modules/rooms/rooms";
 import { RoomsApiError } from "./client";
 import { roomsAction, withMessage } from "./guard";
@@ -50,6 +63,11 @@ import {
   roomPublications,
   roomsZone,
   uploadRoomFile,
+  brandShared,
+  brandThemes,
+  roomsSiteDomain,
+  saveBrandShared,
+  unlessOlder,
 } from "./server";
 
 /**
@@ -127,13 +145,17 @@ export async function createRoomAction(formData: FormData) {
       ctx.brand.id,
       ctx.origin,
     );
-    const theme = await ctx.api.createTheme(
-      themeApiBody({
+    // The brand's top bar and chat rules (kept on every theme of the brand) come along.
+    const shared = brandShared(await brandThemes(ctx.api, ctx.brand.id));
+    const theme = await ctx.api.createTheme({
+      ...themeApiBody({
         ...look,
         name: `${title} look`.slice(0, 120),
         ownerRef: ctx.brand.id,
       }),
-    );
+      ...(shared.topBar ? { topBar: shared.topBar } : {}),
+      ...(shared.chatRules ? { chatRules: shared.chatRules } : {}),
+    });
     const room = await ctx.api.createRoom({
       brandRef: ctx.brand.id,
       themeId: theme.id,
@@ -680,7 +702,12 @@ export async function saveThemeAction(formData: FormData) {
       return { themeId: theme.id, uploaded };
     }
     // A theme no brand owns may be shared with other brands' rooms: give this room its own copy.
-    const copy = await ctx.api.createTheme(body);
+    const shared = brandShared(await brandThemes(ctx.api, ctx.brand.id));
+    const copy = await ctx.api.createTheme({
+      ...body,
+      ...(shared.topBar ? { topBar: shared.topBar } : {}),
+      ...(shared.chatRules ? { chatRules: shared.chatRules } : {}),
+    });
     await ctx.api.updateRoom(room.id, { themeId: copy.id });
     return { themeId: copy.id, uploaded };
   });
@@ -1215,6 +1242,15 @@ export async function saveChannelAction(formData: FormData) {
     await brandRoom(ctx.api, roomId, ctx.brand.id);
     const parsed = parseChannelForm(formData);
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    // Bot ticks are sent only when the form showed them (Webinar Rooms with bots), and only this brand's bots.
+    let botIds: string[] | undefined;
+    if (text(formData, "botsShown") === "yes") {
+      const bots = (await unlessOlder(ctx.api.listBots(ctx.brand.id))) ?? [];
+      const picked = parseChannelBots(formData, bots.map((b) => b.id));
+      if (!picked.ok) throw new RoomsApiError(400, "form", picked.error);
+      botIds = picked.values;
+    }
+    const values = botIds ? { ...parsed.values, botIds } : parsed.values;
     if (channelId) {
       // Channel ids are checked against this room's channels: Webinar Rooms' channel routes are not room-scoped.
       if (!(await ctx.api.listChannels(roomId)).some((c) => c.id === channelId))
@@ -1224,12 +1260,12 @@ export async function saveChannelAction(formData: FormData) {
           "That channel is not in this room.",
         );
       return {
-        channel: await ctx.api.updateChannel(channelId, parsed.values),
+        channel: await ctx.api.updateChannel(channelId, values),
         created: false,
       };
     }
     return {
-      channel: await ctx.api.createChannel(roomId, parsed.values),
+      channel: await ctx.api.createChannel(roomId, values),
       created: true,
     };
   });
@@ -1240,7 +1276,7 @@ export async function saveChannelAction(formData: FormData) {
     created ? "rooms.channel.created" : "rooms.channel.updated",
     "room_channel",
     channel.id,
-    { roomId, staffOnly: channel.staffOnly },
+    { roomId, staffOnly: channel.staffOnly, botCount: channel.botIds?.length ?? null },
   );
   redirect(
     withMessage(
@@ -1385,4 +1421,188 @@ export async function saveScriptAction(formData: FormData) {
       `Chat script saved: ${result.value.count} message${result.value.count === 1 ? "" : "s"}.`,
     ),
   );
+}
+
+// Top bar --------------------------------------------------------------------------------------
+
+/** Branding → Top bar: the brand's header links, saved on every theme of the brand. */
+export async function saveBrandTopBarAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/theme#top-bar`;
+  const ctx = await roomsAction("rooms.write", back);
+  const parsed = parseTopBar(formData);
+  if (!parsed.ok) redirect(withMessage(back, "error", parsed.error));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    return saveBrandShared(ctx.api, ctx.brand.id, { topBar: topBarApiBody(parsed.values) });
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.top_bar.updated", "room_theme", ctx.brand.id, {
+    scope: "brand",
+    links: parsed.values.links.length,
+    menuItems: parsed.values.links.reduce((n, l) => n + l.children.length, 0),
+    button: Boolean(parsed.values.button),
+    profileMenu: parsed.values.profileMenu,
+    themes: result.value,
+    moved: Boolean(text(formData, "tbMove")),
+  });
+  redirect(withMessage(back, "notice", text(formData, "tbMove") ? "Link moved." : `Top bar saved for ${ctx.brand.name}'s rooms.`));
+}
+
+/** Room Settings → Top bar: the brand's links, the room's own, or none. */
+export async function saveRoomTopBarAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}#top-bar`;
+  const ctx = await roomsAction("rooms.write", back);
+  const mode = topBarModeOf(text(formData, "topBarMode"));
+  // The room's own links are read only when it uses them; otherwise they stay saved for later.
+  const parsed = mode === "own" ? parseTopBar(formData) : null;
+  if (parsed && !parsed.ok) redirect(withMessage(back, "error", parsed.error));
+  const own = parsed?.ok ? parsed.values : null;
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    await ctx.api.updateRoom(roomId, { topBarMode: TOP_BAR_MODE_API[mode], ...(own ? { topBar: topBarApiBody(own, { profileMenu: false }) } : {}) });
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.top_bar.updated", "room", roomId, {
+    scope: "room",
+    mode,
+    links: own?.links.length ?? null,
+    button: own ? Boolean(own.button) : null,
+    moved: Boolean(text(formData, "tbMove")),
+  });
+  redirect(withMessage(back, "notice", text(formData, "tbMove") ? "Link moved." : "Top bar saved."));
+}
+
+// Chat rules -----------------------------------------------------------------------------------
+
+/** Live Rooms → Chat rules: the brand's moderation and viewer profile rules, on every theme of the brand. */
+export async function saveBrandChatRulesAction(formData: FormData) {
+  const back = "/rooms/chat-rules";
+  const ctx = await roomsAction("rooms.write", back);
+  const parsed = parseChatRules(formData, { siteDomain: roomsSiteDomain(ctx.api) });
+  if (!parsed.ok) redirect(withMessage(back, "error", parsed.error));
+  const result = await attempt(() => saveBrandShared(ctx.api, ctx.brand.id, { chatRules: parsed.values }));
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  if (result.value === 0) redirect(withMessage(back, "error", "Add a room first: chat rules are saved with the brand's rooms."));
+  await audit(ctx, "rooms.chat_rules.updated", "room_theme", ctx.brand.id, { scope: "brand", themes: result.value, ...chatRulesAudit(parsed.values) });
+  redirect(withMessage(back, "notice", `Chat rules saved for ${ctx.brand.name}'s rooms.`));
+}
+
+/** Chat tab → Chat rules for this room only: the parts set here override the brand's. */
+export async function saveRoomChatRulesAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/chat#chat-rules`;
+  const ctx = await roomsAction("rooms.write", back);
+  const parsed = parseChatRules(formData, { partial: true });
+  if (!parsed.ok) redirect(withMessage(back, "error", parsed.error));
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    await ctx.api.updateRoom(roomId, { chatRules: parsed.values });
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  const overrides = Object.keys(parsed.values).length;
+  const { blockedWords: _standard, ...settings } = chatRulesAudit(parsed.values);
+  await audit(ctx, "rooms.chat_rules.updated", "room", roomId, { scope: "room", overrides, ...settings });
+  redirect(withMessage(back, "notice", overrides ? `This room's chat rules saved (${overrides} changed from the brand's).` : "This room now follows the brand's chat rules."));
+}
+
+// Event chats ----------------------------------------------------------------------------------
+
+/** Chat tab → Event chats (Live + chat and Evergreen rooms). */
+export async function saveEventChatsAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const back = `/rooms/${roomId}/chat#event-chats`;
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const now = roomModeNow(room);
+    if (!MODE_HAS_EVENT_CHATS[now.switchingTo ?? now.mode])
+      throw new RoomsApiError(400, "form", "Event chats are for Live + chat and Evergreen rooms.");
+    const community = (await ctx.api.listRooms(ctx.brand.id)).filter((r) => r.mode === "COMMUNITY" && r.id !== roomId).map((r) => r.id);
+    const parsed = parseEventChats(formData, community);
+    if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
+    await ctx.api.updateRoom(roomId, { eventChats: eventChatsApiBody(parsed.values) });
+    return parsed.values;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  const e = result.value;
+  await audit(ctx, "rooms.event_chats.updated", "room", roomId, {
+    perEvent: e.perEvent,
+    after: e.after,
+    communityRoomId: e.communityRoomId,
+    removeAfterDays: e.removeAfterDays,
+    closeOnEnd: e.closeOnEnd,
+    signedUpOnly: e.signedUpOnly,
+  });
+  redirect(withMessage(back, "notice", e.perEvent ? "Event chats saved: each event gets its own chat." : "Event chats saved (off: the room keeps one chat)."));
+}
+
+const EVENT_ACTION_DONE: Record<EventChatAction, string> = { keep: "kept", close: "closed", reopen: "reopened", remove: "removed" };
+
+/** Keep, close, reopen or remove one event chat of the room. */
+export async function eventChatAction(formData: FormData) {
+  const roomId = text(formData, "roomId", 64);
+  const channelId = text(formData, "channelId", 64);
+  const action = text(formData, "eventAction") as EventChatAction;
+  const back = `/rooms/${roomId}/chat#event-chats`;
+  if (!EVENT_CHAT_ACTIONS.includes(action)) redirect(withMessage(back, "error", "Pick what to do with the chat."));
+  if (action === "remove") await assertAgentMay("delete", "rooms");
+  const ctx = await roomsAction("rooms.write", back);
+  const result = await attempt(async () => {
+    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    // Channel routes are not room-scoped: the chat must be one of this room's event chats.
+    const chat = (await ctx.api.listEventChats(roomId)).find((c) => c.id === channelId);
+    if (!chat) throw new RoomsApiError(400, "form", "That event chat is not in this room.");
+    await ctx.api.updateChannel(channelId, { eventAction: action });
+    return chat;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, `rooms.event_chat.${EVENT_ACTION_DONE[action]}`, "room_channel", channelId, { roomId, from: result.value.status });
+  redirect(withMessage(back, "notice", `"${result.value.name}" ${EVENT_ACTION_DONE[action]}.`));
+}
+
+// Bots -----------------------------------------------------------------------------------------
+
+/** What the Bots page shows after "Add bot": the key once (never in a link, log or audit row). */
+export type BotState = { ok: true; name: string; key: string } | { ok: false; error: string } | null;
+
+export async function createBotAction(_previous: BotState, formData: FormData): Promise<BotState> {
+  const ctx = await roomsAction("rooms.manage", "/rooms/bots");
+  const parsed = parseBotForm(formData);
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  const picture = formFile(formData, "avatarFile");
+  const uploaded: string[] = [];
+  const result = await attempt(async () => {
+    let avatarUrl: string | undefined;
+    if (picture) {
+      const upload = await uploadRoomFile({ organizationId: ctx.resolved.id, brandId: ctx.brand.id, origin: ctx.origin, file: picture, want: "image" });
+      uploaded.push(upload.name);
+      avatarUrl = upload.url;
+    }
+    return ctx.api.createBot({ brandRef: ctx.brand.id, name: parsed.values.name, ...(avatarUrl ? { avatarUrl } : {}) });
+  });
+  if (!result.ok) {
+    await discardRoomFiles(ctx.resolved.id, ctx.brand.id, uploaded);
+    return { ok: false, error: result.error };
+  }
+  const { bot, key } = result.value;
+  await audit(ctx, "rooms.bot.created", "room_bot", bot.id, { picture: Boolean(bot.avatarUrl) });
+  return { ok: true, name: bot.name, key };
+}
+
+export async function deleteBotAction(formData: FormData) {
+  await assertAgentMay("delete", "rooms");
+  const botId = text(formData, "botId", 64);
+  const back = "/rooms/bots";
+  const ctx = await roomsAction("rooms.manage", back);
+  const result = await attempt(async () => {
+    const bot = (await ctx.api.listBots(ctx.brand.id)).find((b) => b.id === botId);
+    if (!bot) throw new RoomsApiError(404, "not_found", "That bot is not in this brand.");
+    await ctx.api.deleteBot(botId);
+    return bot;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.bot.deleted", "room_bot", botId, {});
+  redirect(withMessage(back, "notice", `Bot "${result.value.name}" deleted. Its key no longer works.`));
 }

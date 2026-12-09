@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { readS3Config, storagePrefix } from "@pubcommand/core";
 import { tenantDb } from "@pubcommand/db";
 import { safeZone, utcToZonedLocal, zonedLocalToUtc } from "../../../../../modules/miniblog/time";
-import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, sniffRoomFile, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
+import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, THEME_FIELDS, sniffRoomFile, themeApiBody, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
 import { s3Delete, s3Put } from "@/lib/s3";
 import { sitePublications } from "@/features/websites/data";
 import { calendarStartIso } from "./calendar-sync";
-import { RoomsApiError, type RemoteCta, type RemoteCtaFolder, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
+import { RoomsApiError, type RemoteCta, type RemoteCtaFolder, type RemoteRoom, type RemoteStream, type RemoteTheme, type RoomsClient } from "./client";
 
 /**
  * Server helpers for Rooms. Webinar Rooms holds the rooms; PubCommand makes sure a person only
@@ -168,4 +168,71 @@ export async function discardRoomFiles(organizationId: string, brandId: string, 
 export function formFile(formData: FormData, key: string): File | null {
   const value = formData.get(key);
   return value instanceof File && value.size > 0 ? value : null;
+}
+
+/** The value, or null when Webinar Rooms answers 404 (a build from before that feature). */
+export async function unlessOlder<T>(step: Promise<T>): Promise<T | null> {
+  try {
+    return await step;
+  } catch (error) {
+    if (error instanceof RoomsApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** The brand's own themes (ownerRef = brand id), newest change first. */
+export async function brandThemes(api: RoomsClient, brandId: string): Promise<RemoteTheme[]> {
+  const themes = (await api.listThemes()).filter((t) => t.ownerRef === brandId);
+  return themes.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+/**
+ * The brand-wide parts of the room theme: the top bar and the chat rules. Every room has its own
+ * theme (colors and logos can differ per room), so these are written to every theme of the brand,
+ * and read from the newest theme that has them.
+ */
+export function brandShared(themes: readonly RemoteTheme[]): { topBar: RemoteTheme["topBar"] | null; chatRules: RemoteTheme["chatRules"] | null } {
+  return {
+    topBar: themes.find((t) => t.topBar && typeof t.topBar === "object")?.topBar ?? null,
+    chatRules: themes.find((t) => t.chatRules && typeof t.chatRules === "object")?.chatRules ?? null,
+  };
+}
+
+/** A theme's look as a create body (to copy a theme no brand owns into this brand). */
+export function themeCopyBody(theme: RemoteTheme, brandId: string): Record<string, unknown> {
+  const values: ThemeValues = { name: theme.name };
+  for (const field of THEME_FIELDS) {
+    const v = (theme as unknown as Record<string, unknown>)[field.key];
+    if (typeof v === "string" || typeof v === "number") values[field.key] = String(v);
+  }
+  return { ...themeApiBody(values), ownerRef: brandId };
+}
+
+/**
+ * Save a brand-wide theme part (topBar or chatRules) on every theme of the brand. A room in the
+ * brand whose theme no brand owns gets its own copy first, so a shared theme is never changed.
+ * Returns how many themes were updated.
+ */
+export async function saveBrandShared(api: RoomsClient, brandId: string, patch: { topBar?: Record<string, unknown>; chatRules?: Record<string, unknown> }): Promise<number> {
+  const [themes, rooms] = await Promise.all([brandThemes(api, brandId), api.listRooms(brandId)]);
+  const owned = new Set(themes.map((t) => t.id));
+  for (const room of rooms) {
+    if (owned.has(room.themeId)) continue;
+    const theme = await api.getTheme(room.themeId);
+    if (theme.ownerRef && theme.ownerRef !== brandId) continue;
+    const copy = await api.createTheme({ ...themeCopyBody(theme, brandId), ...patch });
+    await api.updateRoom(room.id, { themeId: copy.id });
+    owned.add(copy.id);
+  }
+  await Promise.all(themes.map((t) => api.updateTheme(t.id, patch)));
+  return owned.size;
+}
+
+/** The address of the rooms site, for the chat rules' default list of allowed link sites. */
+export function roomsSiteDomain(api: RoomsClient): string | null {
+  try {
+    return new URL(api.config.publicUrl).hostname;
+  } catch {
+    return null;
+  }
 }

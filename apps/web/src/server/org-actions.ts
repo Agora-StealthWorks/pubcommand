@@ -43,6 +43,7 @@ import { onOrgBrandCreated, onOrgBrandDeleted, onOrgBrandRenamed, orgBrandRecord
 import { currentRequest } from "@/lib/request";
 import { roleAccessSections } from "@/lib/role-access";
 import { orgAudit, orgMutation } from "./org-mutation";
+import { chatroomRoleLabel, isChatroomRole } from "@/features/live-rooms-sso/roles";
 import { saveOrgBranding } from "@/features/org-branding/server";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 
@@ -361,6 +362,24 @@ export async function changeMemberRole(formData: FormData) {
   await db.membership.updateMany({ where: { id: member.id }, data: { roleId: role.id } });
   await audit(ctx, "member.role.changed", "user", userId, { from: member.role.slug, to: role.slug });
   redirect(`${href}?notice=${encodeURIComponent(`Role changed to ${role.name}.`)}`);
+}
+
+/** A member's Live Rooms chat role in this organization (staff sign-in to Live Rooms). */
+export async function changeMemberChatroomRole(formData: FormData) {
+  const ctx = await orgMutation("settings.users.manage");
+  const userId = String(formData.get("userId") ?? "");
+  const value = String(formData.get("chatroomRole") ?? "");
+  const href = memberHref(userId);
+  if (!isChatroomRole(value)) redirect(`${href}?error=${encodeURIComponent("Choose a chat role.")}`);
+  if (userId === ctx.effectiveUserId) redirect(`${href}?error=${encodeURIComponent("You cannot change your own chat role.")}`);
+  const db = tenantDb(ctx.resolved.id);
+  const member = await db.membership.findFirst({ where: { userId, status: { in: ["ACTIVE", "INVITED"] } } });
+  if (!member) redirect(`${href}?error=Unknown member.`);
+  if (await db.aiAgent.count({ where: { userId } })) redirect(`${href}?error=${encodeURIComponent("AI agents cannot have a Live Rooms chat role.")}`);
+  if (member.chatroomRole === value) redirect(href);
+  await db.membership.updateMany({ where: { id: member.id }, data: { chatroomRole: value } });
+  await audit(ctx, "member.chatroom_role.changed", "membership", member.id, { userId, from: member.chatroomRole, to: value });
+  redirect(`${href}?notice=${encodeURIComponent(`Live Rooms chat role set to ${chatroomRoleLabel(value)}.`)}`);
 }
 
 export async function setMemberPasswordAction(formData: FormData) {

@@ -7,6 +7,7 @@ import { Denied, Flash } from "@/components/ui";
 import { readSession, readStaff } from "@/lib/auth";
 import {
   addUserOrganization,
+  changeOrganizationMemberChatroomRole,
   changeOrganizationMemberRole,
   deleteUser,
   removeOrganizationMember,
@@ -63,6 +64,7 @@ export default async function UserDetailPage({
     roleName: membership.role.name,
     status: membership.status,
     roles: rolesFor.get(membership.organizationId) ?? [{ id: membership.roleId, name: membership.role.name }],
+    chatroomRole: membership.chatroomRole,
   }));
   const placements: UserPlacement[] = organizations
     .filter((organization) => !activeOrgIds.has(organization.id))
@@ -114,6 +116,7 @@ export default async function UserDetailPage({
           setAccess: setUserAccess,
           changeRole: changeOrganizationMemberRole,
           removeMember: removeOrganizationMember,
+          changeChatroomRole: changeOrganizationMemberChatroomRole,
           addOrganization: addUserOrganization,
           saveStaff: saveUserStaff,
         }}

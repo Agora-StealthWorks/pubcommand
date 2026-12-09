@@ -3,6 +3,7 @@ import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { Avatar, avatarSrc } from "./avatar";
 import { BulkInviteForm } from "./bulk-invite-form";
+import { chatroomRoleLabel } from "@/features/live-rooms-sso/roles";
 import { MemberRow } from "./member-row";
 import { TableScroll } from "./table-scroll";
 
@@ -266,6 +267,8 @@ export type UserMembership = {
   roleName: string;
   status: "ACTIVE" | "INVITED" | "DISABLED";
   roles: { id: string; name: string }[];
+  /** Live Rooms chat role in this organization (none, moderator, host, admin, guest_expert). */
+  chatroomRole: string;
 };
 
 export type UserPlacement = {
@@ -310,6 +313,7 @@ export function UserDetail({
     setAccess?: FormAction;
     changeRole?: FormAction;
     removeMember?: FormAction;
+    changeChatroomRole?: FormAction;
     addOrganization?: FormAction;
     saveStaff?: FormAction;
   };
@@ -398,7 +402,7 @@ export function UserDetail({
             <MemberRow
               key={membership.id}
               title={membership.organizationName}
-              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"}`}
+              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"} · Live Rooms chat: ${chatroomRoleLabel(membership.chatroomRole)}`}
               organizationId={membership.organizationId}
               membershipId={membership.id}
               roleId={membership.roleId}
@@ -406,7 +410,8 @@ export function UserDetail({
               roleLabel={`Role at ${membership.organizationName}`}
               next={`/users/${user.id}`}
               editable={canEdit && membership.status !== "DISABLED"}
-              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember }}
+              chatroomRole={membership.chatroomRole}
+              actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember, changeChatroomRole: actions?.changeChatroomRole }}
             />
           ))}
         </ul>

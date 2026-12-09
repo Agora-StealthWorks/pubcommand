@@ -12,6 +12,8 @@ import {
   percent,
   shareOf,
   sniffRoomFile,
+  parseTopBar, topBarApiBody, topBarOf, topBarModeOf, TOP_BAR_MODE_API, parseChatRules, chatRulesOf, chatRulesPartOf, chatRulesAudit, cleanDomain,
+  eventChatsOf, parseEventChats, eventChatsApiBody, eventChatButtons, MODE_HAS_EVENT_CHATS, ROOM_MODES, parseBotForm, parseChannelBots,
   ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
   ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
@@ -605,5 +607,226 @@ describe("mode video", () => {
   });
   it("Evergreen says links and the stream are for Live modes", () => {
     expect(MODE_PLAYS.EVERGREEN).toMatch(/only in Live modes/);
+  });
+});
+
+describe("top bar", () => {
+  it("reads links, menus, the button and the profile menu; drops blank and removed rows", () => {
+    const parsed = parseTopBar(
+      form({
+        "tbLabel.0": "Home",
+        "tbUrl.0": "https://example.com",
+        "tbShow.0": "all",
+        "tbLabel.0.0": "About",
+        "tbUrl.0.0": "/r/about",
+        "tbNewTab.0.0": "on",
+        "tbLabel.0.1": "",
+        "tbUrl.0.1": "",
+        "tbLabel.1": "Gone",
+        "tbUrl.1": "https://x.com",
+        "tbRemove.1": "on",
+        "tbLabel.2": "Members",
+        "tbUrl.2": "https://example.com/m",
+        "tbShow.2": "members",
+        "tbNewTab.2": "on",
+        "tbLabel.3": "",
+        "tbUrl.3": "",
+        tbButtonLabel: "Join",
+        tbButtonUrl: "https://example.com/join",
+        tbProfileMenu: "on",
+      }),
+    );
+    expect(parsed).toEqual({
+      ok: true,
+      values: {
+        links: [
+          { label: "Home", url: "https://example.com", newTab: false, show: "all", children: [{ label: "About", url: "/r/about", newTab: true }] },
+          { label: "Members", url: "https://example.com/m", newTab: true, show: "members", children: [] },
+        ],
+        button: { label: "Join", url: "https://example.com/join" },
+        profileMenu: true,
+      },
+    });
+    if (parsed.ok) {
+      expect(topBarApiBody(parsed.values)).toEqual({
+        links: [
+          { label: "Home", url: "https://example.com", show: "all", children: [{ label: "About", url: "/r/about", newTab: true }] },
+          { label: "Members", url: "https://example.com/m", newTab: true, show: "members" },
+        ],
+        button: { label: "Join", url: "https://example.com/join" },
+        profileMenu: true,
+      });
+      expect(topBarApiBody(parsed.values, { profileMenu: false })).not.toHaveProperty("profileMenu");
+      expect(topBarOf(topBarApiBody(parsed.values))).toEqual(parsed.values);
+    }
+  });
+  it("an empty bar leaves out its parts", () => {
+    const parsed = parseTopBar(form({}));
+    expect(parsed).toEqual({ ok: true, values: { links: [], button: null, profileMenu: false } });
+    if (parsed.ok) expect(topBarApiBody(parsed.values)).toEqual({ profileMenu: false });
+  });
+  it("moves links and menu items", () => {
+    const base = { "tbLabel.0": "A", "tbUrl.0": "/a", "tbLabel.1": "B", "tbUrl.1": "/b", "tbLabel.1.0": "B1", "tbUrl.1.0": "/b1", "tbLabel.1.2": "B2", "tbUrl.1.2": "/b2" };
+    const up = parseTopBar(form({ ...base, tbMove: "1:up" }));
+    expect(up.ok && up.values.links.map((l) => l.label)).toEqual(["B", "A"]);
+    const kid = parseTopBar(form({ ...base, tbMove: "1.2:up" }));
+    expect(kid.ok && kid.values.links[1]!.children.map((c) => c.label)).toEqual(["B2", "B1"]);
+    const edge = parseTopBar(form({ ...base, tbMove: "0:up" }));
+    expect(edge.ok && edge.values.links.map((l) => l.label)).toEqual(["A", "B"]);
+  });
+  it("refuses bad links and too many rows", () => {
+    expect(parseTopBar(form({ "tbLabel.0": "A", "tbUrl.0": "http://a.com" })).ok).toBe(false);
+    expect(parseTopBar(form({ "tbLabel.0": "A", "tbUrl.0": "javascript:alert(1)" })).ok).toBe(false);
+    expect(parseTopBar(form({ "tbLabel.0": "", "tbUrl.0": "/a" })).ok).toBe(false);
+    expect(parseTopBar(form({ "tbLabel.0": "A".repeat(41), "tbUrl.0": "/a" })).ok).toBe(false);
+    expect(parseTopBar(form({ tbButtonLabel: "Join" })).ok).toBe(false);
+    const nine = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [[`tbLabel.${i}`, `L${i}`], [`tbUrl.${i}`, `/l${i}`]]).flat());
+    expect(parseTopBar(form(nine))).toEqual({ ok: false, error: "Up to 8 links." });
+    const kids = Object.fromEntries([["tbLabel.0", "A"], ["tbUrl.0", "/a"], ...Array.from({ length: 9 }, (_, j) => [[`tbLabel.0.${j}`, `K${j}`], [`tbUrl.0.${j}`, `/k${j}`]]).flat()]);
+    expect(parseTopBar(form(kids)).ok).toBe(false);
+  });
+  it("reads stored bars and modes leniently", () => {
+    expect(topBarOf(null)).toEqual({ links: [], button: null, profileMenu: true });
+    expect(topBarOf({ links: [{ label: "A", url: "/a", show: "weird" }, { nope: 1 }] }).links).toEqual([{ label: "A", url: "/a", newTab: false, show: "all", children: [] }]);
+    expect(topBarModeOf("OWN")).toBe("own");
+    expect(topBarModeOf(undefined)).toBe("brand");
+    expect(TOP_BAR_MODE_API.none).toBe("NONE");
+  });
+});
+
+describe("chat rules", () => {
+  it("brand: missing rules take the defaults, links default to the site's own domain", () => {
+    expect(parseChatRules(form({}), { siteDomain: "https://www.example.com/x" })).toEqual({
+      ok: true,
+      values: {
+        wordAction: "hold",
+        links: "list",
+        linkDomains: ["www.example.com"],
+        slowSeconds: 0,
+        newViewerWaitSeconds: 0,
+        caps: "lower",
+        duplicates: "block",
+        holdAll: false,
+        reports: true,
+        reportThreshold: 3,
+        displayNames: true,
+        photos: true,
+        photoReview: "after",
+        replies: true,
+      },
+    });
+    expect(chatRulesOf(null, "example.com")).toMatchObject({ wordAction: "hold", linkDomains: ["example.com"], reportThreshold: 3 });
+    expect(chatRulesOf({ slowSeconds: 30, wordAction: "toString", reportThreshold: 99 }).slowSeconds).toBe(30);
+    expect(chatRulesOf({ wordAction: "toString", reportThreshold: 99 })).toMatchObject({ wordAction: "hold", reportThreshold: 3 });
+  });
+  it("brand: reads every field; standard words leave the list out", () => {
+    const parsed = parseChatRules(
+      form({
+        crWordsMode: "own",
+        crWords: "scam\nGuaranteed, guaranteed\n",
+        crWordAction: "star",
+        crLinks: "allow",
+        crDomains: "example.com\nhttps://Other.org/page",
+        crSlow: "10",
+        crNewWait: "600",
+        crCaps: "allow",
+        crDuplicates: "allow",
+        crHoldAll: "on",
+        crReports: "off",
+        crThreshold: "5",
+        crDisplayNames: "off",
+        crPhotos: "off",
+        crPhotoReview: "before",
+        crReplies: "off",
+      }),
+    );
+    expect(parsed).toEqual({
+      ok: true,
+      values: {
+        blockedWords: ["scam", "Guaranteed"],
+        wordAction: "star",
+        links: "allow",
+        linkDomains: ["example.com", "other.org"],
+        slowSeconds: 10,
+        newViewerWaitSeconds: 600,
+        caps: "allow",
+        duplicates: "allow",
+        holdAll: true,
+        reports: false,
+        reportThreshold: 5,
+        displayNames: false,
+        photos: false,
+        photoReview: "before",
+        replies: false,
+      },
+    });
+    const standard = parseChatRules(form({ crWordsMode: "standard", crWords: "x" }));
+    expect(standard.ok && "blockedWords" in standard.values).toBe(false);
+    expect(parseChatRules(form({ crDomains: "" }), { siteDomain: "example.com" })).toMatchObject({ ok: true, values: { linkDomains: [] } });
+  });
+  it("room: only the overridden rules are kept", () => {
+    expect(parseChatRules(form({ crWordsMode: "brand", crWordAction: "", crLinks: "staff", crDomainsMode: "brand", crDomains: "a.com", crSlow: "", crHoldAll: "brand", crReplies: "off" }), { partial: true })).toEqual({
+      ok: true,
+      values: { links: "staff", replies: false },
+    });
+    expect(parseChatRules(form({ crWordsMode: "own", crWords: "", crDomainsMode: "own", crDomains: "a.com" }), { partial: true })).toEqual({
+      ok: true,
+      values: { blockedWords: [], linkDomains: ["a.com"] },
+    });
+    expect(chatRulesPartOf({ links: "staff", slowSeconds: 9999, holdAll: "yes", extra: 1 })).toEqual({ links: "staff" });
+  });
+  it("refuses values out of range", () => {
+    expect(parseChatRules(form({ crSlow: "301" })).ok).toBe(false);
+    expect(parseChatRules(form({ crNewWait: "-1" })).ok).toBe(false);
+    expect(parseChatRules(form({ crThreshold: "1" })).ok).toBe(false);
+    expect(parseChatRules(form({ crThreshold: "21" })).ok).toBe(false);
+    expect(parseChatRules(form({ crWordAction: "toString" })).ok).toBe(false);
+    expect(parseChatRules(form({ crHoldAll: "maybe" })).ok).toBe(false);
+    expect(parseChatRules(form({ crDomains: "not a domain!" })).ok).toBe(false);
+    expect(parseChatRules(form({ crWordsMode: "own", crWords: "x".repeat(41) })).ok).toBe(false);
+    expect(cleanDomain("*.example.com")).toBe("*.example.com");
+    expect(cleanDomain("localhost")).toBeNull();
+  });
+  it("audit keeps settings and counts, never the words", () => {
+    const audit = chatRulesAudit({ blockedWords: ["scam", "bad"], linkDomains: ["a.com"], links: "list", holdAll: true });
+    expect(audit).toEqual({ blockedWordsCount: 2, linkDomainsCount: 1, links: "list", holdAll: true });
+    expect(JSON.stringify(audit)).not.toContain("scam");
+    expect(chatRulesAudit({})).toEqual({ blockedWords: "standard" });
+  });
+});
+
+describe("event chats", () => {
+  it("defaults, parsing and the API body", () => {
+    expect(eventChatsOf(null)).toEqual({ perEvent: false, name: "{date} · {title}", after: "close", communityRoomId: null, removeAfterDays: 7, closeOnEnd: true, signedUpOnly: false });
+    const parsed = parseEventChats(form({ ecPerEvent: "on", ecName: "", ecAfter: "keepThenRemove", ecCommunity: "c1", ecRemoveDays: "30", ecCloseOnEnd: "on" }), ["c1"]);
+    expect(parsed).toEqual({ ok: true, values: { perEvent: true, name: "{date} · {title}", after: "keepThenRemove", communityRoomId: "c1", removeAfterDays: 30, closeOnEnd: true, signedUpOnly: false } });
+    const closed = parseEventChats(form({ ecAfter: "close" }), []);
+    expect(closed.ok && eventChatsApiBody(closed.values)).not.toHaveProperty("communityRoomId");
+    if (parsed.ok) expect(eventChatsApiBody(parsed.values)).toMatchObject({ communityRoomId: "c1" });
+  });
+  it("refuses other brands' rooms, keeping without a room and bad day counts", () => {
+    expect(parseEventChats(form({ ecAfter: "keep", ecCommunity: "other" }), ["c1"]).ok).toBe(false);
+    expect(parseEventChats(form({ ecAfter: "keep" }), ["c1"]).ok).toBe(false);
+    expect(parseEventChats(form({ ecAfter: "close", ecRemoveDays: "0" }), []).ok).toBe(false);
+    expect(parseEventChats(form({ ecAfter: "close", ecRemoveDays: "366" }), []).ok).toBe(false);
+    expect(parseEventChats(form({ ecAfter: "later" }), []).ok).toBe(false);
+  });
+  it("only Live + chat and Evergreen rooms; buttons follow the status", () => {
+    expect(ROOM_MODES.filter((m) => MODE_HAS_EVENT_CHATS[m])).toEqual(["LIVE_CHAT", "EVERGREEN"]);
+    expect(eventChatButtons("live", true)).toEqual(["keep", "close", "remove"]);
+    expect(eventChatButtons("closed", false)).toEqual(["reopen", "remove"]);
+    expect(eventChatButtons("kept", true)).toEqual(["close", "remove"]);
+    expect(eventChatButtons("removed", true)).toEqual(["reopen"]);
+  });
+});
+
+describe("bots", () => {
+  it("names and channel ticks", () => {
+    expect(parseBotForm(form({ name: " Market Close " }))).toEqual({ ok: true, values: { name: "Market Close" } });
+    expect(parseBotForm(form({ name: "x" })).ok).toBe(false);
+    expect(parseBotForm(form({ name: "x".repeat(41) })).ok).toBe(false);
+    expect(parseChannelBots(form({ botIds: ["b1", "b2"] }), ["b1", "b2"])).toEqual({ ok: true, values: ["b1", "b2"] });
+    expect(parseChannelBots(form({}), ["b1"])).toEqual({ ok: true, values: [] });
+    expect(parseChannelBots(form({ botIds: "other" }), ["b1"]).ok).toBe(false);
   });
 });

@@ -2,11 +2,13 @@ import { Button, Input, Label, Textarea } from "@pubcommand/ui";
 import { HexColorInput } from "@/components/hex-color-input";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { saveThemeAction } from "@/features/rooms/actions";
+import { saveBrandTopBarAction, saveThemeAction } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
-import { apiErrorMessage, brandRoom, brandTheme } from "@/features/rooms/server";
+import { apiErrorMessage, brandRoom, brandShared, brandTheme, brandThemes } from "@/features/rooms/server";
+import { TopBarFields } from "@/features/rooms/top-bar-form";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
-import { LOGO_HEIGHT, THEME_FIELDS } from "../../../../../../../../../../modules/rooms/rooms";
+import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
+import { LOGO_HEIGHT, THEME_FIELDS, topBarModeOf, topBarOf } from "../../../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomThemePage({ params, searchParams }: { params: Promise<{ slug: string; roomId: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug, roomId } = await params;
@@ -19,11 +21,13 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
-    data = { room, ...(await brandTheme(api, room, ctx.brand.id)) };
+    const [own, themes] = await Promise.all([brandTheme(api, room, ctx.brand.id), brandThemes(api, ctx.brand.id)]);
+    data = { room, ...own, topBar: topBarOf(brandShared(themes).topBar) };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, theme, owned } = data;
+  const { room, theme, owned, topBar } = data;
+  const roomBar = topBarModeOf(room.topBarMode);
   const value = (key: string) => {
     const v = (theme as unknown as Record<string, unknown>)[key];
     return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
@@ -41,6 +45,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <UnsavedGuard />
       <section
         className="overflow-hidden rounded-xl border border-line"
         style={{ background: value("colorDeep"), color: value("colorText"), fontFamily: `"${value("fontBody")}", system-ui, sans-serif` }}
@@ -161,6 +166,21 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
       <p className="max-w-3xl text-xs text-muted">
         Reset takes the brand&apos;s colors, fonts, logos and footer text from Settings → Brands → Brand defaults (or the organization&apos;s color), so the room matches the rest of the brand. Logo size goes back to {LOGO_HEIGHT.fallback} px.
       </p>
+
+      <form id="top-bar" action={saveBrandTopBarAction} className="max-w-3xl scroll-mt-4 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5">
+        <input type="hidden" name="roomId" value={room.id} />
+        <div>
+          <h3 className="text-base font-semibold">Top bar</h3>
+          <p className="text-xs text-muted">
+            Links in the header of every {ctx.brand.name} room, beside the logo. Saving here changes all of {ctx.brand.name}&apos;s rooms.{" "}
+            {roomBar === "brand" ? "This room uses these links." : roomBar === "own" ? "This room uses its own links instead (Settings → Top bar)." : "This room shows no links (Settings → Top bar)."}
+          </p>
+        </div>
+        <fieldset disabled={disabled} className="min-w-0">
+          <TopBarFields bar={topBar} idPrefix="brand-tb" profileMenu />
+        </fieldset>
+        {disabled ? null : <Button type="submit">Save top bar</Button>}
+      </form>
     </div>
   );
 }

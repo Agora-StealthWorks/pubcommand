@@ -234,6 +234,8 @@ model Membership {
   brandId        String?          @map("brand_id") @db.Uuid
   workspaceId    String?          @map("workspace_id") @db.Uuid
   status         MembershipStatus @default(ACTIVE)
+  /// Live Rooms chat role in this organization: none | moderator | host | admin | guest_expert (staff sign-in to rooms).
+  chatroomRole   String           @default("none") @map("chatroom_role")
   createdAt      DateTime         @default(now()) @map("created_at")
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
