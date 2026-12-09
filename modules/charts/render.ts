@@ -1116,8 +1116,19 @@ function callout(
   return leader + rect + blockText(b, box.x + padX, box.y + padY, "left", ctx);
 }
 
-/** Quadratic curve (or straight line) with a head; the shaft stops at the head's base so it never pokes through. */
-export function arrowGeometry(overlay: Pick<ArrowOverlay, "x1" | "y1" | "x2" | "y2" | "bend" | "width"> & Partial<Pick<ArrowOverlay, "shape" | "head" | "headSize">>, k: number, W: number, H: number) {
+/**
+ * Quadratic curve (or straight line) with a head.
+ * arc (PubCommand): the control point sits sideways from the middle; the shaft stops at the head's base.
+ * hockey (the OxfordHub Chart Builder's arrow, kept for its templates): the control point is pulled toward the
+ * corner under the tip (flat start, steep finish), the head is width × headSize long (at most 0.9 × the arrow), and a filled
+ * head covers the last 70% of its length of shaft so the round cap never pokes through.
+ */
+export function arrowGeometry(
+  overlay: Pick<ArrowOverlay, "x1" | "y1" | "x2" | "y2" | "bend" | "width"> & Partial<Pick<ArrowOverlay, "shape" | "head" | "headSize" | "curve">>,
+  k: number,
+  W: number,
+  H: number,
+) {
   const x1 = overlay.x1 * W;
   const y1 = overlay.y1 * H;
   const x2 = overlay.x2 * W;
@@ -1125,27 +1136,48 @@ export function arrowGeometry(overlay: Pick<ArrowOverlay, "x1" | "y1" | "x2" | "
   const dx = x2 - x1;
   const dy = y2 - y1;
   const length = Math.hypot(dx, dy) || 1;
+  const hockey = overlay.curve === "hockey";
   const bend = overlay.shape === "straight" ? 0 : overlay.bend;
-  const cx = (x1 + x2) / 2 + (-dy / length) * bend * length * 0.35;
-  const cy = (y1 + y2) / 2 + (dx / length) * bend * length * 0.35;
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  let cx: number;
+  let cy: number;
+  if (hockey) {
+    const [kx, ky] = bend >= 0 ? [x2, y1] : [x1, y2];
+    cx = mx + (kx - mx) * Math.abs(bend);
+    cy = my + (ky - my) * Math.abs(bend);
+  } else {
+    cx = mx + (-dy / length) * bend * length * 0.35;
+    cy = my + (dx / length) * bend * length * 0.35;
+  }
   const width = Math.max(1, overlay.width * k);
-  const head = overlay.head === "none" ? 0 : Math.min(width * (overlay.headSize ?? 3.2), length * 0.6);
+  const size = width * (overlay.headSize ?? 3.2);
+  // The hockey head is as long as the old app drew it, but never longer than the arrow (a short, thick arrow).
+  const head = overlay.head === "none" ? 0 : Math.min(size, length * (hockey ? 0.9 : 0.6));
   const tx = x2 - cx;
   const ty = y2 - cy;
   const tl = Math.hypot(tx, ty) || 1;
   const ux = tx / tl;
   const uy = ty / tl;
   // An open head is a chevron the shaft runs into; a filled one hides the shaft's end.
-  const back = overlay.head === "open" ? 0 : head;
+  const back = overlay.head === "open" ? 0 : hockey ? (overlay.head === "filled" ? head * 0.7 : 0) : head;
   const base = { x: x2 - ux * back, y: y2 - uy * back };
-  return { x1, y1, x2, y2, cx, cy, width, head, ux, uy, base };
+  return { x1, y1, x2, y2, cx, cy, width, head, ux, uy, base, hockey };
 }
 
 function arrow(overlay: ArrowOverlay, k: number, W: number, H: number): string {
   const g = arrowGeometry(overlay, k, W, H);
-  // Pull the control point toward the base so the shaft meets the head smoothly.
-  const ctrl = { x: (g.cx + g.base.x) / 2, y: (g.cy + g.base.y) / 2 };
-  const end = { x: g.base.x + g.ux * (overlay.head === "filled" ? 1 : 0), y: g.base.y + g.uy * (overlay.head === "filled" ? 1 : 0) };
+  let ctrl: { x: number; y: number };
+  let end: { x: number; y: number };
+  if (g.hockey) {
+    // The old app: the shaft keeps the original control point and ends inside the head.
+    end = g.base;
+    ctrl = overlay.shape === "straight" ? { x: (g.x1 + end.x) / 2, y: (g.y1 + end.y) / 2 } : { x: g.cx, y: g.cy };
+  } else {
+    // Pull the control point toward the base so the shaft meets the head smoothly.
+    ctrl = { x: (g.cx + g.base.x) / 2, y: (g.cy + g.base.y) / 2 };
+    end = { x: g.base.x + g.ux * (overlay.head === "filled" ? 1 : 0), y: g.base.y + g.uy * (overlay.head === "filled" ? 1 : 0) };
+  }
   let shaft: string;
   if (overlay.taper) {
     // Hairline at the tail, full width at the head: a filled outline along the curve.

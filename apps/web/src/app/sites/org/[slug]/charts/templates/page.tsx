@@ -2,22 +2,14 @@ import { Button } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { deleteTemplateForm, resetStarterTemplateForm, restoreTemplateForm } from "@/features/charts/actions";
+import { deleteTemplateForm, resetStarterTemplateForm, restoreTemplateForm, setTemplatePredefinedForm } from "@/features/charts/actions";
 import { canEditTemplate, chartsAccess } from "@/features/charts/context";
 import { listDeletedTemplates, listTemplates } from "@/features/charts/server";
 import { getOrgContext } from "@/lib/org";
-import { renderChartSvg } from "../../../../../../../../../modules/charts/render";
-import { normalizeSpec } from "../../../../../../../../../modules/charts/spec";
+import { demoBars, templatePreviewSvg } from "@/features/charts/template-preview";
 
-function demoBars() {
-  const bars = [];
-  let value = 40;
-  for (let i = 0; i < 120; i += 1) {
-    value *= 1 + 0.004 + 0.02 * Math.sin(i / 6) * 0.5;
-    bars.push({ t: Date.UTC(2024, 0, 1) + i * 3 * 86_400_000, o: value, h: value, l: value, c: value });
-  }
-  return bars;
-}
+const BADGE: Record<string, string> = { app: "App-wide", org: "Your organization's", team: "Team" };
+const badge = "ml-1 rounded bg-canvas px-1.5 py-0.5 text-xs font-normal text-muted";
 
 export default async function ChartTemplatesPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug } = await params;
@@ -33,8 +25,9 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
       <p className="max-w-2xl text-sm text-muted">
-        Templates are shared by the whole team. Make one from the editor with “Save as template”, or change one with the pencil. Starters are locked: only ChartBuilder admins
-        (charts.write) can edit or delete them. Previews use example data.
+        Promo and Publication in the editor list the predefined templates: the app-wide ones every organization gets, and your organization&apos;s own. ChartBuilder admins
+        (charts.write) choose your organization&apos;s with “Make predefined”, and can hide an app-wide one. Anyone can save a team template from the editor with “Save as
+        template”; those are listed under Team and Mine. Previews use example data.
       </p>
       {(
         [
@@ -51,15 +44,7 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
             </h2>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {group.map((template) => {
-                const index = templates.indexOf(template);
-                const spec = normalizeSpec(
-                  { ...template.style, size: { preset: "custom", w: template.style.design.w, h: template.style.design.h }, title: "Example ({ticker})", data: { symbol: "EXMPL" } },
-                  "2026-01-01",
-                );
-                const svg = renderChartSvg({ spec, bars, meta: { ticker: "EXMPL", name: "Example", source: "example data", unit: "$" }, idPrefix: `t${index}`, imageHref: (id) => `/charts/assets/${id}` }).replace(
-                  /width="\d+" height="\d+"/,
-                  'width="100%"',
-                );
+                const svg = templatePreviewSvg(template.style, templates.indexOf(template), bars);
                 const removable = template.locked ? access.canManage : template.createdById === access.scope.actorId || access.canManage;
                 const editable = canEditTemplate(template, access);
                 return (
@@ -67,7 +52,7 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                     <div className="[&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
                     <div className="p-3">
                       <p className="font-semibold">
-                        {template.name} {template.locked ? <span className="ml-1 rounded bg-canvas px-1.5 py-0.5 text-xs text-muted">Starter</span> : null}
+                        {template.name} <span className={badge}>{BADGE[template.kind]}</span>
                       </p>
                       <p className="text-sm text-muted">{template.description || (template.category === "PROMO" ? "Promo" : "Publication")}</p>
                       <div className="mt-2 flex items-center gap-2">
@@ -97,7 +82,21 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                             Edit
                           </Link>
                         ) : null}
-                        {template.locked && template.slug && access.canManage ? (
+                        {template.kind !== "app" && access.canManage ? (
+                          <form action={setTemplatePredefinedForm}>
+                            <input type="hidden" name="templateId" value={template.id} />
+                            <input type="hidden" name="predefined" value={template.kind === "org" ? "0" : "1"} />
+                            <Button
+                              type="submit"
+                              variant="ghost"
+                              size="sm"
+                              title={template.kind === "org" ? "List it under Team instead of Promo / Publication" : "List it under Promo / Publication for everyone; only admins can change it"}
+                            >
+                              {template.kind === "org" ? "Make a team template" : "Make predefined"}
+                            </Button>
+                          </form>
+                        ) : null}
+                        {template.kind === "org" && template.slug && access.canManage ? (
                           <form action={resetStarterTemplateForm}>
                             <input type="hidden" name="templateId" value={template.id} />
                             <Button type="submit" variant="ghost" size="sm" title="Put this starter back to its original design">
@@ -108,8 +107,8 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
                         {removable ? (
                           <form action={deleteTemplateForm} className="ml-auto">
                             <input type="hidden" name="templateId" value={template.id} />
-                            <Button type="submit" variant="ghost" size="sm" className="text-[#b42318]">
-                              Delete
+                            <Button type="submit" variant="ghost" size="sm" className="text-[#b42318]" title={template.kind === "app" ? "Hide it for your organization" : undefined}>
+                              {template.kind === "app" ? "Hide" : "Delete"}
                             </Button>
                           </form>
                         ) : null}
@@ -124,17 +123,19 @@ export default async function ChartTemplatesPage({ params, searchParams }: { par
       })}
       {deleted.length ? (
         <details className="rounded-xl border border-line bg-white p-3">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">Deleted templates ({deleted.length})</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-muted">Deleted and hidden templates ({deleted.length})</summary>
           <ul className="mt-2 divide-y divide-line">
             {deleted.map((row) => (
               <li key={row.id} className="flex items-center gap-2 py-2 text-sm">
                 <span className="font-semibold">{row.name}</span>
-                {row.locked ? <span className="rounded bg-canvas px-1.5 py-0.5 text-xs text-muted">Starter</span> : null}
-                <span className="text-muted">deleted {row.deletedAt.toISOString().slice(0, 10)}</span>
+                <span className={badge}>{row.platformTemplateId ? "App-wide" : row.locked ? "Your organization's" : "Team"}</span>
+                <span className="text-muted">
+                  {row.platformTemplateId ? "hidden" : "deleted"} {row.deletedAt.toISOString().slice(0, 10)}
+                </span>
                 <form action={restoreTemplateForm} className="ml-auto">
                   <input type="hidden" name="templateId" value={row.id} />
                   <Button type="submit" variant="secondary" size="sm">
-                    Restore
+                    {row.platformTemplateId ? "Show again" : "Restore"}
                   </Button>
                 </form>
               </li>

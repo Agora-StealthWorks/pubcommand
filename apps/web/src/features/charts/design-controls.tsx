@@ -753,7 +753,23 @@ function BarPicker({
 type OverlayChange = (change: (overlay: Overlay) => void) => void;
 
 /** Headline text style, box, sub-line, alignment and color by performance. */
-export function HeadlineControls({ overlay, onChange }: { overlay: HeadlineOverlay; onChange: OverlayChange }) {
+/** The chart's Up / Down colors (theme.candle), shown under a "Color by performance" switch so they can be set right there. */
+export type UpDownColors = { up: string; down: string; onChange: (which: "up" | "down", color: string) => void };
+
+export function PerfColorFields({ on, upDown }: { on: boolean; upDown?: UpDownColors }) {
+  if (!on || !upDown) return null;
+  return (
+    <div className="rounded-md bg-canvas p-2">
+      <div className={grid2}>
+        <ColorField label="Up color (gain)" value={upDown.up} onChange={(color) => upDown.onChange("up", color)} />
+        <ColorField label="Down color (loss)" value={upDown.down} onChange={(color) => upDown.onChange("down", color)} />
+      </div>
+      <p className="mt-1 text-xs text-muted">Shared by the whole chart: the line, boxes, arrows and dots that follow the move.</p>
+    </div>
+  );
+}
+
+export function HeadlineControls({ overlay, onChange, upDown }: { overlay: HeadlineOverlay; onChange: OverlayChange; upDown?: UpDownColors }) {
   const set = (change: (o: HeadlineOverlay) => void) => onChange((o) => void (o.type === "headline" && change(o)));
   return (
     <div className="space-y-2">
@@ -803,6 +819,7 @@ export function HeadlineControls({ overlay, onChange }: { overlay: HeadlineOverl
         </div>
       ) : null}
       <Check label="Color by performance (Up / Down colors)" checked={overlay.perfColor} onChange={(on) => set((o) => void (o.perfColor = on))} />
+      <PerfColorFields on={overlay.perfColor} upDown={upDown} />
       <Check
         label="Sub-line (a second, smaller line)"
         checked={Boolean(overlay.sub)}
@@ -857,14 +874,14 @@ export function HeadlineControls({ overlay, onChange }: { overlay: HeadlineOverl
 }
 
 /** Controls for the selected annotation. */
-export function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars: readonly ChartBar[]; onChange: OverlayChange }) {
+export function Inspector({ overlay, bars, onChange, upDown }: { overlay: Overlay; bars: readonly ChartBar[]; onChange: OverlayChange; upDown?: UpDownColors }) {
   const set = <K extends string>(key: K, value: unknown) => onChange((o) => void ((o as unknown as Record<string, unknown>)[key] = value));
   return (
     <div className="mt-3 space-y-2 rounded-md border border-line bg-canvas p-3">
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">Selected {overlay.type === "band" ? "highlight" : overlay.type}</p>
       {"text" in overlay ? <Textarea aria-label="Text" rows={2} value={overlay.text} onChange={(event) => set("text", event.target.value)} /> : null}
 
-      {overlay.type === "headline" ? <HeadlineControls overlay={overlay} onChange={onChange} /> : null}
+      {overlay.type === "headline" ? <HeadlineControls overlay={overlay} onChange={onChange} upDown={upDown} /> : null}
 
       {overlay.type === "text" ? (
         <>
@@ -920,6 +937,7 @@ export function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars:
             </div>
           ) : null}
           <Check label="Color by performance" checked={overlay.perfColor} onChange={(on) => set("perfColor", on)} />
+          <PerfColorFields on={overlay.perfColor} upDown={upDown} />
           <TextStyleControls style={overlay.style} onChange={(change) => onChange((o) => void (o.type === "callout" && change(o.style)))} maxSize={160} />
         </>
       ) : null}
@@ -939,6 +957,19 @@ export function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars:
               }
               onChange={(shape) => set("shape", shape)}
             />
+            {overlay.shape === "curve" ? (
+              <Select
+                label="Swoop"
+                value={overlay.curve}
+                options={
+                  [
+                    ["hockey", "Hockey stick (OxfordHub)"],
+                    ["arc", "Arc"],
+                  ] as const
+                }
+                onChange={(curve) => set("curve", curve)}
+              />
+            ) : null}
             {overlay.shape === "curve" ? <Range label="Curve" value={Math.round(overlay.bend * 100)} min={-100} max={100} onChange={(v) => set("bend", v / 100)} /> : null}
             <Range label="Thickness" value={overlay.width} min={1} max={60} onChange={(v) => set("width", v)} />
             <Select
@@ -959,6 +990,7 @@ export function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars:
             <Check label="Tapered (thin at the tail)" checked={overlay.taper} onChange={(on) => set("taper", on)} />
             <Check label="Color by performance (points down on a loss)" checked={overlay.perfColor} onChange={(on) => set("perfColor", on)} />
           </div>
+          <PerfColorFields on={overlay.perfColor} upDown={upDown} />
           <p className="text-xs text-muted">Drag the blue dots on the chart to move the ends.</p>
         </>
       ) : null}
@@ -974,6 +1006,7 @@ export function Inspector({ overlay, bars, onChange }: { overlay: Overlay; bars:
             <Check label="Hollow" checked={overlay.hollow} onChange={(on) => set("hollow", on)} />
             <Check label="Color by performance" checked={overlay.perfColor} onChange={(on) => set("perfColor", on)} />
           </div>
+          <PerfColorFields on={overlay.perfColor} upDown={upDown} />
           {overlay.hollow ? <OptionalColor label="Own center color" value={overlay.fill} fallback="#ffffff" onChange={(color) => set("fill", color)} /> : null}
           <OptionalColor label="Halo" value={overlay.ring} fallback="rgba(255,255,255,0.25)" onChange={(color) => set("ring", color)} />
           <div>

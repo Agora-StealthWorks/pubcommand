@@ -9,14 +9,29 @@ import { renderChartSvg, type ChartMeta } from "../../../../../modules/charts/re
 import { applyStyle, type ChartSpec, type StyleSpec } from "../../../../../modules/charts/spec";
 import type { ChartBar } from "../../../../../modules/charts/tokens";
 
-export type BarTemplate = { id: string; name: string; category: string; style: StyleSpec; locked?: boolean; mine?: boolean };
-type Tab = "PROMO" | "PUBLICATION" | "MINE";
+export type BarTemplate = { id: string; name: string; category: string; style: StyleSpec; locked?: boolean; kind?: "app" | "org" | "team"; mine?: boolean };
+type Tab = "PROMO" | "PUBLICATION" | "TEAM" | "MINE";
 
 const TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["PROMO", "Promo"],
   ["PUBLICATION", "Publication"],
+  ["TEAM", "Team"],
   ["MINE", "Mine"],
 ];
+
+/** Promo and Publication list the predefined templates (app-wide and the organization's); Team lists everyone else's. */
+const predefined = (template: BarTemplate) => template.kind !== "team";
+
+function tabOf(template: BarTemplate | null): Tab {
+  if (template && !predefined(template)) return template.mine ? "MINE" : "TEAM";
+  return template?.category === "PUBLICATION" ? "PUBLICATION" : "PROMO";
+}
+
+function inTab(template: BarTemplate, tab: Tab): boolean {
+  if (tab === "MINE") return Boolean(template.mine);
+  if (tab === "TEAM") return !predefined(template);
+  return predefined(template) && (tab === "PUBLICATION" ? template.category === "PUBLICATION" : template.category !== "PUBLICATION");
+}
 
 export function TemplateBar({
   templates,
@@ -24,7 +39,9 @@ export function TemplateBar({
   bars,
   meta,
   onPick,
+  allHref = "/charts/templates",
 }: {
+  allHref?: string;
   templates: readonly BarTemplate[];
   spec: ChartSpec;
   bars: readonly ChartBar[];
@@ -32,8 +49,9 @@ export function TemplateBar({
   onPick: (template: BarTemplate) => void;
 }) {
   const current = templates.find((template) => template.id === spec.templateId) ?? null;
-  const [tab, setTab] = useState<Tab>(current?.category === "PUBLICATION" ? "PUBLICATION" : "PROMO");
-  const shown = useMemo(() => templates.filter((template) => (tab === "MINE" ? template.mine : template.category === tab)), [templates, tab]);
+  const [tab, setTab] = useState<Tab>(tabOf(current));
+  const shown = useMemo(() => templates.filter((template) => inTab(template, tab)), [templates, tab]);
+  const tabs = TABS.filter(([value]) => value === "PROMO" || value === "PUBLICATION" || templates.some((template) => inTab(template, value)) || tab === value);
 
   // Previews use the chart's data and title but each template's own look and size. Redrawn only when the data or the tab changes.
   const base = useMemo(() => ({ data: spec.data, title: spec.title, pctDecimals: spec.pctDecimals, lossWord: spec.lossWord }), [spec.data, spec.title, spec.pctDecimals, spec.lossWord]);
@@ -59,7 +77,7 @@ export function TemplateBar({
     <div className="rounded-xl border border-line bg-white p-3" data-testid="template-bar">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex overflow-hidden rounded-md border border-line" role="tablist" aria-label="Template category">
-          {TABS.map(([value, label]) => (
+          {tabs.map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -81,7 +99,7 @@ export function TemplateBar({
         <button type="button" title="Next template" aria-label="Next template" onClick={() => step(1)} disabled={shown.length < 2} className="min-h-9 rounded-md border border-line px-2.5 text-sm disabled:opacity-40">
           ▶
         </button>
-        <a href="/charts/templates" className="ml-auto text-sm font-semibold text-accent">
+        <a href={allHref} className="ml-auto text-sm font-semibold text-accent">
           All templates
         </a>
       </div>

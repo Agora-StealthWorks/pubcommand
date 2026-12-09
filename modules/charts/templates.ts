@@ -57,7 +57,7 @@ const midnight: StyleSpec = normalizeStyle({
       align: "left",
       box: { fill: "#facc15", radius: 18, padX: 40, padY: 26 },
     },
-    { id: "arrow", type: "arrow", x1: 0.3, y1: 0.8, x2: 0.72, y2: 0.42, bend: 0.35, color: "#ffffff", width: 14 },
+    { id: "arrow", type: "arrow", x1: 0.3, y1: 0.8, x2: 0.72, y2: 0.42, bend: 0.55, curve: "hockey", headSize: 4, color: "#ffffff", width: 14 },
     { id: "end-dot", type: "dot", at: "end", color: "#facc15", radius: 18, label: "", labelStyle: { size: 34, weight: 700, color: "#ffffff", uppercase: false } },
   ],
   subtitle: "{from} to {to}",

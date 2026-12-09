@@ -31,6 +31,8 @@ export async function chartsAccess(slug?: string): Promise<ChartsAccess> {
  * Who may edit a template: starters (locked) need charts.write; the team's own templates can be edited by
  * anyone who uses ChartBuilder (templates are shared by the whole team).
  */
-export function canEditTemplate(row: { locked: boolean }, access: { canManage: boolean }): boolean {
+/** App-wide templates are edited only in the console; the organization's predefined (locked) ones only by charts.write. */
+export function canEditTemplate(row: { locked: boolean; kind?: string; platformTemplateId?: string | null }, access: { canManage: boolean }): boolean {
+  if (row.kind === "app" || row.platformTemplateId) return false;
   return row.locked ? access.canManage : true;
 }

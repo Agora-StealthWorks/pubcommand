@@ -6,44 +6,133 @@ import { applyStyle, normalizeOverlay, normalizeSpec, normalizeStyle, type Chart
 import { STARTER_TEMPLATES, defaultSpec, startersFor } from "../../../../../modules/charts/templates";
 import { claimPattern, displayText, isOverridden, literalFigures, type SeriesStats } from "../../../../../modules/charts/tokens";
 import { generateFileToken } from "../../../../../modules/charts/api-keys";
+import { copyFields, listPlatformTemplates, sameStyle } from "./platform-templates";
 import { loadSeries, packBars, packCompare, rangeOf, todayIso, unpackBars, unpackCompare, type LoadedSeries } from "./market";
 
 export type Scope = { organizationId: string; brandId: string; brandName: string; actorId: string | null };
 
 // ----------------------------------------------------------------------------- templates
 
-/** Create any missing starter by slug (shared ones, plus the ones aimed at this organization). Never touches an existing (or deleted) row. */
-export async function ensureStarterTemplates(organizationId: string): Promise<void> {
-  const db = tenantDb(organizationId);
-  const [org, brands] = await Promise.all([
-    rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
-    db.brand.findMany({ where: { organizationId }, select: { name: true } }),
-  ]);
-  const starters = startersFor({ name: org?.name ?? "", slug: org?.slug ?? "", brands: brands.map((brand) => brand.name) });
-  const existing = await db.chartTemplate.findMany({ where: { slug: { in: starters.map((t) => t.slug) } }, select: { slug: true } });
-  const have = new Set(existing.map((row) => row.slug));
-  for (const starter of starters) {
-    if (have.has(starter.slug)) continue;
-    try {
-      await db.chartTemplate.create({
-        data: {
-          organizationId,
-          slug: starter.slug,
-          name: starter.name,
-          description: starter.description,
-          category: starter.category,
-          style: starter.style as unknown as Prisma.InputJsonValue,
-          locked: true,
-          sortOrder: starter.sortOrder,
-        },
-      });
-    } catch {
-      // A parallel request created it first.
-    }
-  }
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-export type TemplateRow = { id: string; slug: string | null; name: string; description: string; category: string; locked: boolean; style: StyleSpec; createdById: string | null };
+/** Starters already checked in this process, per organization (ensure runs on every template list). */
+const CHECKED = Symbol.for("pubcommand.charts.startersChecked");
+type CheckedFlag = { [CHECKED]?: Map<string, number> };
+const RECHECK_MS = 5 * 60_000;
+
+/**
+ * Make sure an organization has its templates:
+ * 1. a linked copy of every app-wide template (Console → ChartBuilder templates). A starter row seeded before
+ *    app-wide templates existed (same slug) becomes the copy, unless the organization edited it: then it is kept
+ *    as the organization's own predefined template, "(team version)", and a fresh copy is made;
+ * 2. the starters aimed at this organization (code starters with `orgs`), create-only by slug. One that nobody in
+ *    the organization edited follows the code's current design (so fixes to an imported OxfordHub look reach it).
+ * Never brings back a row the organization deleted.
+ */
+export async function ensureStarterTemplates(organizationId: string): Promise<void> {
+  const flag = globalThis as CheckedFlag;
+  const checked = (flag[CHECKED] ??= new Map());
+  const last = checked.get(organizationId);
+  if (last && Date.now() - last < RECHECK_MS) return;
+  const db = tenantDb(organizationId);
+  const [org, brands, platform] = await Promise.all([
+    rawPrisma().organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
+    db.brand.findMany({ where: { organizationId }, select: { name: true } }),
+    listPlatformTemplates({ includeDeleted: true }),
+  ]);
+  const own = startersFor({ name: org?.name ?? "", slug: org?.slug ?? "", brands: brands.map((brand) => brand.name) }).filter((starter) => starter.orgs);
+  const slugs = [...platform.map((t) => t.slug), ...own.map((t) => t.slug)].filter((slug): slug is string => Boolean(slug));
+  const rows = await db.chartTemplate.findMany({
+    where: { OR: [{ platformTemplateId: { in: platform.map((t) => t.id) } }, { slug: { in: slugs } }] },
+    select: { id: true, slug: true, name: true, description: true, style: true, platformTemplateId: true, deletedAt: true },
+  });
+  const edited = new Set(
+    (
+      await db.auditLog.findMany({
+        where: { action: "chart.template.updated", targetType: "chart_template", targetId: { in: rows.map((row) => row.id) } },
+        select: { targetId: true },
+      })
+    ).map((row) => row.targetId),
+  );
+
+  for (const template of platform) {
+    if (rows.some((row) => row.platformTemplateId === template.id)) continue;
+    const legacy = template.slug ? rows.find((row) => row.slug === template.slug && !row.platformTemplateId) : undefined;
+    try {
+      // Hidden stays hidden: a row the organization deleted, or a template the console removed.
+      const hiddenAt = legacy?.deletedAt ?? template.deletedAt ?? null;
+      const untouched = legacy && (legacy.deletedAt || !edited.has(legacy.id) || (sameStyle(legacy.style, template.style) && legacy.name === template.name && legacy.description === template.description));
+      if (legacy && untouched) {
+        // An untouched (or deleted) starter becomes the copy.
+        await db.chartTemplate.updateMany({ where: { id: legacy.id }, data: { ...copyFields(template), platformTemplateId: template.id, deletedAt: hiddenAt } });
+        continue;
+      }
+      if (legacy) {
+        // The organization changed this starter: keep their version as their own predefined template.
+        await db.chartTemplate.updateMany({ where: { id: legacy.id }, data: { slug: null, name: `${legacy.name} (team version)`.slice(0, 120) } });
+      }
+      // A template the console removed is not copied to organizations that never had it.
+      if (template.deletedAt && !legacy) continue;
+      await db.chartTemplate.create({ data: { organizationId, slug: template.slug, platformTemplateId: template.id, ...copyFields(template), deletedAt: hiddenAt } });
+    } catch (error) {
+      // A parallel request linked or created it first (unique violation); anything else is logged.
+      if (!isUniqueViolation(error)) console.error("[charts] linking an app-wide template failed", template.id, error);
+    }
+  }
+
+  for (const starter of own) {
+    const row = rows.find((candidate) => candidate.slug === starter.slug);
+    try {
+      if (!row) {
+        await db.chartTemplate.create({
+          data: {
+            organizationId,
+            slug: starter.slug,
+            name: starter.name,
+            description: starter.description,
+            category: starter.category,
+            style: starter.style as unknown as Prisma.InputJsonValue,
+            locked: true,
+            sortOrder: starter.sortOrder,
+          },
+        });
+      } else if (!edited.has(row.id) && !sameStyle(row.style, starter.style)) {
+        await db.chartTemplate.updateMany({ where: { id: row.id }, data: { style: starter.style as unknown as Prisma.InputJsonValue } });
+      }
+    } catch (error) {
+      if (!isUniqueViolation(error)) console.error("[charts] seeding a starter failed", starter.slug, error);
+    }
+  }
+  checked.set(organizationId, Date.now());
+}
+
+/** Forget that an organization's templates were checked (after a console change, so copies appear at once). */
+export function recheckStarterTemplates(): void {
+  (globalThis as CheckedFlag)[CHECKED]?.clear();
+}
+
+/** app = an app-wide template's copy (edited only in the console); org = the organization's predefined template (locked); team = anyone's. */
+export type TemplateKind = "app" | "org" | "team";
+
+export type TemplateRow = {
+  id: string;
+  slug: string | null;
+  name: string;
+  description: string;
+  category: string;
+  locked: boolean;
+  kind: TemplateKind;
+  style: StyleSpec;
+  createdById: string | null;
+};
+
+export function templateKind(row: { locked: boolean; platformTemplateId: string | null }): TemplateKind {
+  return row.platformTemplateId ? "app" : row.locked ? "org" : "team";
+}
+
+const KIND_ORDER: Record<TemplateKind, number> = { app: 0, org: 1, team: 2 };
 
 export async function listTemplates(organizationId: string): Promise<TemplateRow[]> {
   await ensureStarterTemplates(organizationId);
@@ -51,21 +140,35 @@ export async function listTemplates(organizationId: string): Promise<TemplateRow
     where: { deletedAt: null },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
-  // Starters follow the order in code (OxfordHub's order for the imported ones); nobody reorders templates in the app.
+  // App-wide first (in the console's order), then the organization's predefined ones, then the team's. Code
+  // starters aimed at this organization follow the order in code (OxfordHub's order for the imported ones).
   const starterOrder = new Map(STARTER_TEMPLATES.map((starter) => [starter.slug, starter.sortOrder]));
-  const orderOf = (row: { slug: string | null; sortOrder: number }) => (row.slug ? (starterOrder.get(row.slug) ?? row.sortOrder) : row.sortOrder);
-  const sorted = [...rows].sort((a, b) => orderOf(a) - orderOf(b) || a.createdAt.getTime() - b.createdAt.getTime());
-  return sorted.map((row) => ({ id: row.id, slug: row.slug, name: row.name, description: row.description, category: row.category, locked: row.locked, style: normalizeStyle(row.style), createdById: row.createdById }));
+  const orderOf = (row: { slug: string | null; sortOrder: number; platformTemplateId: string | null }) =>
+    !row.platformTemplateId && row.slug ? (starterOrder.get(row.slug) ?? row.sortOrder) : row.sortOrder;
+  const sorted = [...rows].sort(
+    (a, b) => KIND_ORDER[templateKind(a)] - KIND_ORDER[templateKind(b)] || orderOf(a) - orderOf(b) || a.createdAt.getTime() - b.createdAt.getTime(),
+  );
+  return sorted.map((row) => ({
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    locked: row.locked,
+    kind: templateKind(row),
+    style: normalizeStyle(row.style),
+    createdById: row.createdById,
+  }));
 }
 
-export type DeletedTemplate = { id: string; name: string; locked: boolean; createdById: string | null; deletedAt: Date };
+export type DeletedTemplate = { id: string; name: string; locked: boolean; createdById: string | null; deletedAt: Date; platformTemplateId: string | null };
 
 /** Deleted templates, newest first, so they can be restored. */
 export async function listDeletedTemplates(organizationId: string): Promise<DeletedTemplate[]> {
   return tenantDb(organizationId).chartTemplate.findMany({
     where: { deletedAt: { not: null } },
     orderBy: { deletedAt: "desc" },
-    select: { id: true, name: true, locked: true, createdById: true, deletedAt: true },
+    select: { id: true, name: true, locked: true, createdById: true, deletedAt: true, platformTemplateId: true },
   }) as Promise<DeletedTemplate[]>;
 }
 
