@@ -4,7 +4,7 @@ import { appendOrgAudit } from "@pubcommand/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { isPrefetchRequest } from "@/features/calendar/prefetch";
 import { flattenStaffRoles, loadStaffRoles } from "@/features/live-rooms-sso/staff-roles";
-import { allowedReturnUrl, buildStaffPayload, escapeHtml, signStaffToken, staffDisplayName } from "@/features/live-rooms-sso/token";
+import { allowedReturnUrl, buildStaffPayload, withStaffNone, escapeHtml, signStaffToken, staffDisplayName } from "@/features/live-rooms-sso/token";
 import { roomsConfig } from "@/features/rooms/client";
 import { readSession, rootDomain } from "@/lib/auth";
 
@@ -17,6 +17,9 @@ const PATH = "/api/live-rooms/staff-sign-in";
  * A signed-in person with a Live Rooms chat role (organization Settings → Users, or Console → Users) gets a
  * short-lived signed token, posted by their browser to `<rooms origin>/api/staff/sso` with the return address.
  * No session: the app login, which comes back here. `return` must be on ROOMS_PUBLIC_URL's origin.
+ * `silent=1` (Webinar Rooms sends people here when they arrive from PubCommand, and PubCommand's own
+ * "open room" links use it): anyone signed out or without a chat role goes straight back to the room
+ * with `staff=none`, never to the login page or an error.
  */
 export async function GET(request: NextRequest) {
   // Next prefetches links: a prefetch must not sign anyone in or write audit rows.
@@ -27,20 +30,25 @@ export async function GET(request: NextRequest) {
   const returnUrl = allowedReturnUrl(request.nextUrl.searchParams.get("return"), config.publicUrl);
   if (!returnUrl) return plain("That Live Rooms address is not allowed. Open the room again and use its staff sign-in link.", 400);
 
+  const silent = request.nextUrl.searchParams.get("silent") === "1";
+  const back = () => NextResponse.redirect(withStaffNone(returnUrl), { status: 303, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+
   const auth = await readSession();
   const requestHost = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
   if (!auth.user || !auth.session) {
+    if (silent) return back();
     const root = rootDomain();
     const self = buildSiteUrl({ rootDomain: root, requestHost, site: { kind: "app" }, pathname: PATH, search: `?return=${encodeURIComponent(returnUrl)}` });
+    // (a silent request never reaches the login page)
     const login = buildSiteUrl({ rootDomain: root, requestHost, site: { kind: "app" }, pathname: "/login", search: `?next=${encodeURIComponent(self)}` });
     return NextResponse.redirect(login, { headers: { "cache-control": "no-store" } });
   }
   // AI agents (the MCP page bridge) are not chat staff.
-  if (auth.session.id.startsWith("agent:") || isAgentEmail(auth.user.email)) return noRolePage();
+  if (auth.session.id.startsWith("agent:") || isAgentEmail(auth.user.email)) return silent ? back() : noRolePage();
 
   const entries = await loadStaffRoles(auth.user.id);
   const roles = flattenStaffRoles(entries);
-  if (roles.length === 0) return noRolePage();
+  if (roles.length === 0) return silent ? back() : noRolePage();
 
   // PubCommand profile pictures (/api/avatar) are for signed-in PubCommand users only, so room viewers
   // could not load them. Rooms shows initials until there is a public staff picture address.

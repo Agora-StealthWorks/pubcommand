@@ -7,6 +7,7 @@ import { apiErrorMessage } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import type { RemoteRoom } from "@/features/rooms/client";
 import { duplicateRoomAction } from "@/features/rooms/actions";
+import { staffRoomHref } from "@/features/live-rooms-sso/token";
 import { GATE_LABELS, roomModeNow, roomUrl } from "../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomsListPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -59,7 +60,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                     <Link href={`/rooms/${room.id}`} className="font-semibold text-ink hover:underline">
                       {room.title}
                     </Link>
-                    <a href={roomUrl(base, room.slug)} target="_blank" rel="noreferrer" className="block break-all text-xs text-accent hover:underline">
+                    <a href={staffRoomHref(roomUrl(base, room.slug))} target="_blank" rel="noreferrer" className="block break-all text-xs text-accent hover:underline">
                       /r/{room.slug}
                     </a>
                   </td>
