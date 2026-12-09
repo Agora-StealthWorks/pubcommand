@@ -6,6 +6,7 @@ import { Denied, Flash } from "@/components/ui";
 import { saveEntryAction } from "@/features/rooms/actions";
 import { FormSwitches } from "@/features/rooms/form-switches";
 import { roomsPage } from "@/features/rooms/guard";
+import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
 import {
   apiErrorMessage,
   brandRoom,
@@ -139,6 +140,7 @@ export default async function RoomEntryPage({
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <UnsavedGuard />
       <form
         action={saveEntryAction}
         noValidate

@@ -14,7 +14,7 @@ export const MODE_LABELS: Record<RoomMode, string> = {
 };
 /** What each mode shows viewers. */
 export const MODE_HELP: Record<RoomMode, string> = {
-  LIVE_ONLY: "The live video and offers, no chat.",
+  LIVE_ONLY: "The live video and offers, no chat. Questions go in a box under the video.",
   LIVE_CHAT: "The live video with chat or the Q&A box beside it.",
   EVERGREEN: "A recording that plays like a live show, with a scripted chat.",
   COMMUNITY: "Chat channels only, no video.",
@@ -22,7 +22,7 @@ export const MODE_HELP: Record<RoomMode, string> = {
 /** One plain line at the top of Settings: what this mode plays (and what it ignores). */
 export const MODE_PLAYS: Record<RoomMode, string> = {
   LIVE_CHAT: "Plays the live video (our stream or a YouTube, Vimeo or Wistia link) while the room is live, with chat or the Q&A box beside it. The recording is used only in Evergreen.",
-  LIVE_ONLY: "Plays the live video (our stream or a YouTube, Vimeo or Wistia link) while the room is live, with no chat. The recording is used only in Evergreen.",
+  LIVE_ONLY: "Plays the live video (our stream or a YouTube, Vimeo or Wistia link) while the room is live, with no chat; viewers' questions go in a box under the video. The recording is used only in Evergreen.",
   EVERGREEN: "Plays the recording below on its schedule. YouTube, Vimeo or Wistia links and the live stream are used only in Live modes.",
   COMMUNITY: "No video: chat channels only (Chat tab). Video settings are kept for when you switch to another mode.",
 };
