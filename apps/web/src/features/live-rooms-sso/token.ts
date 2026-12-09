@@ -1,0 +1,111 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { ChatroomRole } from "./roles";
+
+/**
+ * Staff sign-in token for Live Rooms (Webinar Rooms). PubCommand signs it; the Rooms app checks it
+ * at `POST <rooms origin>/api/staff/sso`.
+ *
+ *   token = base64url(JSON payload) + "." + base64url(HMAC-SHA256(key, <that base64url payload string>))
+ *   key   = hex SHA-256("staff-sso:" + ROOMS_API_TOKEN), used as a string (Rooms calls the token ADMIN_API_TOKEN)
+ *
+ * The token lives 120 seconds and carries a random nonce so Rooms can refuse a replay.
+ */
+
+export const STAFF_TOKEN_TTL_SECONDS = 120;
+
+export type StaffRole = { brandRef: string; role: Exclude<ChatroomRole, "none"> };
+
+export type StaffTokenPayload = {
+  v: 1;
+  sub: string;
+  name: string;
+  photoUrl: string | null;
+  roles: StaffRole[];
+  iat: number;
+  exp: number;
+  nonce: string;
+};
+
+export function base64url(input: Buffer | string): string {
+  return Buffer.from(input).toString("base64url");
+}
+
+/** The HMAC key is the hex string of SHA-256("staff-sso:" + token), as Webinar Rooms' ssoKey() builds it. */
+export function staffSsoKey(roomsApiToken: string): string {
+  return createHash("sha256").update(`staff-sso:${roomsApiToken}`, "utf8").digest("hex");
+}
+
+export function buildStaffPayload(input: {
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+  roles: StaffRole[];
+  now?: Date;
+  nonce?: string;
+}): StaffTokenPayload {
+  const iat = Math.floor((input.now ?? new Date()).getTime() / 1000);
+  return {
+    v: 1,
+    sub: input.userId,
+    name: input.name,
+    photoUrl: input.photoUrl,
+    roles: input.roles,
+    iat,
+    exp: iat + STAFF_TOKEN_TTL_SECONDS,
+    nonce: input.nonce ?? randomBytes(16).toString("base64url"),
+  };
+}
+
+export function signStaffToken(payload: StaffTokenPayload, roomsApiToken: string): string {
+  const body = base64url(JSON.stringify(payload));
+  const signature = createHmac("sha256", staffSsoKey(roomsApiToken)).update(body, "utf8").digest();
+  return `${body}.${base64url(signature)}`;
+}
+
+/** Checks the signature only (expiry and nonce are the Rooms side's job). Used by tests. */
+export function verifyStaffToken(token: string, roomsApiToken: string): StaffTokenPayload | null {
+  const [body, signature, extra] = token.split(".");
+  if (!body || !signature || extra !== undefined) return null;
+  const expected = createHmac("sha256", staffSsoKey(roomsApiToken)).update(body, "utf8").digest();
+  const given = Buffer.from(signature, "base64url");
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  try {
+    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as StaffTokenPayload;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `return` address must be on the Live Rooms viewer origin (ROOMS_PUBLIC_URL). Compares parsed
+ * origins exactly, so `https://watch.example.org.evil.com` does not pass for `https://watch.example.org`.
+ */
+export function allowedReturnUrl(value: string | null | undefined, roomsPublicUrl: string): string | null {
+  if (!value) return null;
+  try {
+    const target = new URL(value);
+    const rooms = new URL(roomsPublicUrl);
+    if (target.protocol !== "https:" && target.protocol !== "http:") return null;
+    if (target.username || target.password) return null;
+    if (target.origin !== rooms.origin) return null;
+    return target.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** The display name sent to Rooms: the person's name, or the part of the email before the @. */
+export function staffDisplayName(name: string | null | undefined, email: string): string {
+  const trimmed = (name ?? "").trim();
+  if (trimmed) return trimmed;
+  return email.split("@")[0] || email;
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}

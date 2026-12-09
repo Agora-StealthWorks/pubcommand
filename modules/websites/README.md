@@ -35,10 +35,23 @@ FreeMarketSociety.org runs as a separate Next.js app (its own GitHub repo and Ra
 - Site settings → **Site address** (`web_sites.public_url`): sign-in emails link there, and publish refreshes are sent there.
 - Site settings → **Make API key**: `pcw_<orgIdHex>_<siteIdHex>_<secret>`; only its SHA-256 and a short fingerprint are stored, the key is shown once. Replacing it stops the old one.
 - `GET/POST /api/websites/v1/…` (`app/api/websites/v1/[...path]/route.ts`), `Authorization: Bearer <key>`, reader session in `x-member-session`:
-  `site` · `posts?publication=&publications=&term=&type=&access=&featured=1&exclude=&take=&skip=` · `posts/<slug>` (full text or teaser + decision) · `terms/<category|tag>/<slug>` · `me` · `testimonials?publication=<id>&take=` · `media/<id>`, `logo?bg=`, `pub-logo/<id>?bg=`, `editor-photo/<id>` · POST `subscribe`, `auth/signup`, `auth/password`, `auth/link`, `auth/verify`, `auth/set-password`, `auth/sign-out`.
+  `site` (with `accountUrl`) · `posts?publication=&publications=&term=&type=&access=&featured=1&exclude=&take=&skip=` · `posts/<slug>` (full text or teaser + decision) · `terms/<category|tag>/<slug>` · `me` · `testimonials?publication=<id>&take=` · `media/<id>`, `logo?bg=`, `pub-logo/<id>?bg=`, `editor-photo/<id>` · `members/<id>/profile` · POST `subscribe`, `members/<id>/avatar`, `auth/signup`, `auth/password`, `auth/link`, `auth/verify`, `auth/set-password`, `auth/sign-out` · PATCH `members/<id>/profile` · DELETE `members/<id>/avatar`.
 - Every save that changes the public site (`refreshPublic` in `actions.ts`) also POSTs `<site address>/api/revalidate` after the response, signed with `x-pubcommand-signature` = HMAC-SHA256(body) using the webhook secret shown with the key (derived from `AUTH_SECRET`, the site id and the key, so it changes with the key).
 
 The `/w/<site>` pages below keep working as a preview of the same content.
+
+### Member chat profile (Live Rooms)
+
+A member's public name and picture in Live Rooms chat live on their member record (`web_members`): `display_name` (empty = first name and last initial, e.g. "Jane D."), `avatar_asset_id` (a site asset), `avatar_color` (#rrggbb behind their initials) and `display_name_changed_at`. These calls use the site key only (server to server), because a free sign-up has no member session:
+
+| Call | What it does |
+| --- | --- |
+| `GET members/<id>/profile` | `{id, firstName, lastName, name, email, displayName, avatarUrl, avatarColor, displayNameChangedAt}`. The member has one `name` field; first name is its first word, last name the rest. |
+| `PATCH members/<id>/profile` | `{displayName?, firstName?, lastName?, avatarColor?}`; returns the profile. Display name: 2–30 letters, numbers, spaces and `. ' -`; once every 24 hours (`429 {error:"display_name_wait", retryAt}`); names containing admin, moderator, support, staff, the site or brand name, or the words mod or host get `400 {error:"display_name_reserved"}`. An empty display name goes back to the default and is not limited. |
+| `POST members/<id>/avatar` | Multipart `file`: JPG, PNG or WebP up to 2 MB (type checked from the bytes; stored as uploaded, no resizing). Returns `{avatarUrl}`, an absolute public URL (`/w/<site>/media/<id>` on the organization host). The old picture is deleted. |
+| `DELETE members/<id>/avatar` | Removes the picture. |
+
+`GET me` also returns `displayName`, `avatarUrl` and `avatarColor`; `GET site` adds `accountUrl` (the members area's account page). Members edit the same fields on **My account → Chat profile**. Changes are audited (`websites.member.profile_updated`, `avatar_set`, `avatar_removed`, target `web_member`, no contact details). Member pictures are left out of the site's media picker.
 
 ### `POST auth/signup`: a free sign-up as a member (2026-12-08)
 

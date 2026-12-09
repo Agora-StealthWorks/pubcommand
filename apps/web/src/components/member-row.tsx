@@ -1,4 +1,5 @@
 import { Button } from "@pubcommand/ui";
+import { CHATROOM_ROLES, CHATROOM_ROLE_LABELS } from "@/features/live-rooms-sso/roles";
 
 type FormAction = (formData: FormData) => void | Promise<void>;
 
@@ -18,6 +19,7 @@ export function MemberRow({
   roleLabel,
   next,
   editable,
+  chatroomRole,
   actions,
 }: {
   /** The bold line: the person's email, or the organization's name. */
@@ -34,7 +36,9 @@ export function MemberRow({
   next?: string;
   /** Show Save role / Remove. */
   editable: boolean;
-  actions?: { changeRole?: FormAction; removeMember?: FormAction };
+  /** The Live Rooms chat role (none, moderator…). Given: a "Save chat role" control too (console user page). */
+  chatroomRole?: string;
+  actions?: { changeRole?: FormAction; removeMember?: FormAction; changeChatroomRole?: FormAction };
 }) {
   const hidden = (
     <>
@@ -67,6 +71,19 @@ export function MemberRow({
             </Button>
           </form>
         </div>
+      ) : null}
+      {editable && chatroomRole !== undefined ? (
+        <form action={actions?.changeChatroomRole} className="pc-form-row mt-2">
+          {hidden}
+          <select name="chatroomRole" aria-label={`Live Rooms chat role (${title})`} className="pc-control w-full sm:w-56" defaultValue={chatroomRole}>
+            {CHATROOM_ROLES.map((role) => (
+              <option key={role} value={role}>{CHATROOM_ROLE_LABELS[role]}</option>
+            ))}
+          </select>
+          <Button type={actions?.changeChatroomRole ? "submit" : "button"} variant="secondary" className="w-full sm:w-auto">
+            Save chat role
+          </Button>
+        </form>
       ) : null}
     </li>
   );

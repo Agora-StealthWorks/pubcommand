@@ -178,6 +178,32 @@ Folders keep a room's offers tidy, for example one folder per webinar or per off
 2. **Chat channels:** type a name under **New channel** and press **Add channel**. Tick **Staff only** for an announcements channel that viewers can read but only staff post in. Change a name or **Order** and press **Save**. To delete a channel, tick **Delete its messages too** and press **Delete**. A room always keeps at least one channel.
 3. **Evergreen chat script:** type one message per line as `time, name, message` (like `2:05, Host, Welcome everyone`), or paste three columns from a spreadsheet. Press **Save script**. Saving replaces the whole script. To remove it all, empty the box, tick **Clear the whole script** and save.
 
+## Top bar
+
+1. In a room, open **Branding** and find **Top bar**. These links show at the top of every room of this brand.
+2. Fill a blank row to add a link: a label, the link, and **Who sees it** (Everyone, Signed-in viewers or Paid members only). Add **Drop-down menu** items under a link if you want. Use ↑ and ↓ to reorder.
+3. Add an optional **Button on the right**, and choose whether to **Show the viewer's profile menu**. Press **Save top bar**.
+4. For one room only, open the room's **Settings → Top bar** and pick **The brand's top bar**, **This room's own links** or **No links**, then **Save top bar**.
+
+## Chat rules
+
+1. Open **Live Rooms → Chat rules** for rules that apply to every room of the brand: blocked words, links, slow mode, capitals, repeated messages, reports, display names, photos and replies. Press **Save chat rules**.
+2. To change a rule for one room, open the room's **Chat** tab, find **Chat rules for this room only**, change just the rules you need (leave the rest on **Use brand setting**) and press **Save this room's rules**.
+
+## A chat for each event
+
+In Live + chat and Evergreen rooms, the **Chat** tab has **Event chats**. Tick **A new chat for each event**, choose the **Chat name**, and pick what happens **After the event**: close it, keep it in a Community room, keep it for a while and then remove it, or remove it. Press **Save event chats**. Past event chats are listed under **This room's event chats** with **Keep in Community**, **Close**, **Reopen** and **Remove**.
+
+## Bots and locked channels
+
+1. Open **Live Rooms → Bots**, type a name (and add a picture if you like) and press **Add bot**. Copy the key straight away: it is shown only once.
+2. In a room's **Chat** tab, tick **Locked: admins, moderators and bots** on a channel and tick the bot. Only staff and that bot can post there; viewers can read.
+3. To stop a bot, tick **Its key stops working** and press **Delete bot**.
+
+## Staff in the chat
+
+Moderators, hosts, admins and guest experts sign in to rooms with their PubCommand account. An organization admin sets each person's role in **Settings → Users → the person → Live Rooms chat role** and presses **Save chat role**. Staff then open the room's staff sign-in link. If they are not signed in to PubCommand they log in first. People with no chat role see "You don't have a Live Rooms chat role".
+
 ## Run the show
 
 1. In the room, open **Live controls**. The page refreshes every few seconds.

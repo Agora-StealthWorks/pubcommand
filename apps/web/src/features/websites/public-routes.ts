@@ -6,7 +6,8 @@ import { currentRequest } from "@/lib/request";
 import { logoFor } from "../../../../../modules/pubsetup/logos";
 import { normalizeEmail, safeReturnPath } from "../../../../../modules/websites/content";
 import { UUID_RE } from "./guard";
-import { endSession, memberCookieName, passwordSignIn, redeemSignInToken, sendSetPasswordLink, setMemberPassword } from "./members";
+import { avatarProblem, removeAvatar, setAvatar, updateProfile } from "./member-profile";
+import { endSession, memberCookieName, passwordSignIn, readMember, redeemSignInToken, sendSetPasswordLink, setMemberPassword } from "./members";
 import { SET_PASSWORD_PATH } from "../../../../../modules/websites/content";
 import { clientIp, hashIp, loadSite, sameOrigin } from "./public";
 
@@ -223,4 +224,37 @@ export async function serveEditorPhoto(orgSlug: string, siteSlug: string, editor
   if (!loaded || !editor?.hasPhoto) return notFound();
   const image = await getImage(loaded.organizationId, "editor-photo", editor.id, loaded.site.brandId);
   return image ? imageResponse(image.data, image.mime, 3600) : notFound();
+}
+
+/** POST /my/account/profile: the member's chat name, initials colour and picture (Live Rooms). */
+export async function handleProfileForm(request: Request, orgSlug: string, siteSlug: string): Promise<Response> {
+  const loaded = await loadSite(orgSlug, siteSlug);
+  if (!loaded || !sameOrigin(request)) return notFound();
+  const page = `${loaded.base}/my/account`;
+  const back = (params: Record<string, string>) => seeOther(withQuery(page, params) + "#profile");
+  const member = await readMember(loaded.organizationId, loaded.site.id);
+  if (!member) return seeOther(withQuery(`${loaded.base}/sign-in`, { next: page }));
+  const form = await readForm(request);
+  if (!form) return new Response("Bad request", { status: 400 });
+  if (form.get("removePhoto") === "1") {
+    await removeAvatar(loaded.organizationId, loaded.site, member.id, "account");
+    return back({ profile: "saved" });
+  }
+  const file = form.get("photo");
+  const photo = file instanceof File && file.size ? file : null;
+  const photoProblem = photo ? await avatarProblem(photo) : null;
+  if (photoProblem) return back({ profileError: photoProblem });
+  const result = await updateProfile(
+    loaded.organizationId,
+    loaded.site,
+    member.id,
+    { displayName: String(form.get("displayName") ?? ""), firstName: String(form.get("firstName") ?? ""), lastName: String(form.get("lastName") ?? ""), avatarColor: form.get("ownColor") === "on" ? String(form.get("avatarColor") ?? "") : "" },
+    "account",
+  );
+  if (!result.ok) return back({ profileError: result.error });
+  if (photo) {
+    const saved = await setAvatar(loaded.organizationId, loaded.site, member.id, photo, "account");
+    if (!saved.ok) return back({ profileError: saved.error });
+  }
+  return back({ profile: "saved" });
 }

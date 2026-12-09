@@ -161,6 +161,7 @@ model WebAsset {
   createdAt      DateTime @default(now()) @map("created_at")
 
   site WebSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  memberAvatars WebMember[] @relation("WebMemberAvatar")
 
   @@index([organizationId, siteId, createdAt])
   @@map("web_assets")
@@ -206,16 +207,26 @@ model WebMember {
   passwordHash   String?   @map("password_hash")
   passwordSetAt  DateTime? @map("password_set_at")
   lastLoginAt    DateTime? @map("last_login_at")
+  /// Public name in Live Rooms chat (2–30 chars). Empty = first name + last initial.
+  displayName    String    @default("") @map("display_name")
+  /// Their picture (a site asset, served by the media proxy).
+  avatarAssetId  String?   @map("avatar_asset_id") @db.Uuid
+  /// #rrggbb behind their initials when there is no picture.
+  avatarColor    String?   @map("avatar_color")
+  /// Display name changes are limited to one every 24 hours.
+  displayNameChangedAt DateTime? @map("display_name_changed_at")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
   site         WebSite            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  avatarAsset  WebAsset?          @relation("WebMemberAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
   entitlements WebEntitlement[]
   sessions     WebMemberSession[]
   tokens       WebMemberToken[]
 
   @@unique([siteId, email])
   @@index([organizationId, siteId, createdAt])
+  @@index([avatarAssetId])
   @@map("web_members")
 }
 

@@ -5,7 +5,7 @@
  * the PubCommand user. Rooms stores no names of brands or publications: only their ids.
  */
 
-import type { CtaStyle, EntrySettings } from "../../../../../modules/rooms/rooms";
+import type { ChatRules, CtaStyle, EntrySettings, EventChatAction, EventChats, EventChatStatus, TopBar } from "../../../../../modules/rooms/rooms";
 
 export type RoomsConfig = { baseUrl: string; publicUrl: string; token: string };
 
@@ -42,6 +42,10 @@ export type RemoteTheme = {
   fontEditorial: string;
   fontBody: string;
   disclosure: string;
+  /** The brand's header links (Branding → Top bar). Missing on Webinar Rooms builds before it. */
+  topBar?: Partial<TopBar> | null;
+  /** The brand's chat rules (Live Rooms → Chat rules). Missing parts use the defaults. */
+  chatRules?: Partial<ChatRules> | null;
   updatedAt: string;
 };
 
@@ -197,6 +201,13 @@ export type RemoteRoom = {
   questionsEnabled: boolean;
   offlineMessage: string;
   externalRef: string | null;
+  /** Header links: the theme's (BRAND), the room's own topBar (OWN), or none. Webinar Rooms sends capitals. */
+  topBarMode?: "BRAND" | "OWN" | "NONE";
+  topBar?: Partial<TopBar> | null;
+  /** This room's chat rules on top of the brand's (only the parts it overrides). */
+  chatRules?: Partial<ChatRules> | null;
+  /** Live + chat and Evergreen: a chat per event and what happens to it afterwards. */
+  eventChats?: Partial<EventChats> | null;
   updatedAt: string;
   theme?: Partial<RemoteTheme> | null;
   stream?: Partial<RemoteStream> | null;
@@ -225,7 +236,20 @@ export type RoomReport = {
   joinsByHour: { hour: string; joins: number }[];
 };
 
-export type RemoteChannel = { id: string; roomId: string; name: string; staffOnly: boolean; sortOrder: number; createdAt: string };
+/** staffOnly = locked: only admins, moderators, hosts and the channel's bots (botIds) post. */
+export type RemoteChannel = { id: string; roomId: string; name: string; staffOnly: boolean; botIds?: string[]; sortOrder: number; createdAt: string };
+/** A brand's bot: posts into locked channels with its key (shown once, when it is made). */
+export type RemoteBot = { id: string; brandRef: string; name: string; avatarUrl: string | null; createdAt: string; revokedAt?: string | null };
+/** One event's own chat in a Live + chat or Evergreen room. */
+export type RemoteEventChat = {
+  id: string;
+  name: string;
+  eventStartsAt: string | null;
+  status: EventChatStatus;
+  communityRoomId: string | null;
+  removeAt: string | null;
+  messageCount: number;
+};
 /** A chat message as moderators see it: hidden ones included, with their text. */
 export type RemoteMessage = { id: string; channelId: string; name: string; body: string; staff: boolean; hidden: boolean; createdAt: string };
 export type ScriptLine = { atSecond: number; name: string; body: string };
@@ -328,11 +352,22 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     report: async (id: string) => call<RoomReport>("GET", `/rooms/${seg(id)}/report`),
 
     listChannels: async (roomId: string) => (await call<{ channels: RemoteChannel[] }>("GET", `/rooms/${seg(roomId)}/channels`)).channels,
-    createChannel: async (roomId: string, body: { name: string; staffOnly: boolean; sortOrder?: number }) =>
+    createChannel: async (roomId: string, body: { name: string; staffOnly: boolean; sortOrder?: number; botIds?: string[] }) =>
       (await call<{ channel: RemoteChannel }>("POST", `/rooms/${seg(roomId)}/channels`, body)).channel,
-    updateChannel: async (id: string, body: { name?: string; staffOnly?: boolean; sortOrder?: number }) =>
+    updateChannel: async (id: string, body: { name?: string; staffOnly?: boolean; sortOrder?: number; botIds?: string[]; eventAction?: EventChatAction }) =>
       (await call<{ channel: RemoteChannel }>("PATCH", `/channels/${seg(id)}`, body)).channel,
     deleteChannel: async (id: string) => call<{ ok: true }>("DELETE", `/channels/${seg(id)}`),
+    /** A room's event chats, newest first (404 on Webinar Rooms builds before event chats). */
+    listEventChats: async (roomId: string) => {
+      const data = await call<RemoteEventChat[] | { eventChats?: RemoteEventChat[]; channels?: RemoteEventChat[] }>("GET", `/rooms/${seg(roomId)}/event-chats`);
+      return Array.isArray(data) ? data : (data?.eventChats ?? data?.channels ?? []);
+    },
+
+    /** The brand's bots (404 on Webinar Rooms builds before bots). */
+    listBots: async (brandRef: string) => (await call<{ bots: RemoteBot[] }>("GET", `/bots${q(brandRef)}`)).bots.filter((b) => b.brandRef === brandRef),
+    /** Makes a bot; its key comes back only here. Never log, audit or put the key in a link. */
+    createBot: async (body: { brandRef: string; name: string; avatarUrl?: string }) => call<{ bot: RemoteBot; key: string }>("POST", "/bots", body),
+    deleteBot: async (id: string) => call<{ ok: true }>("DELETE", `/bots/${seg(id)}`),
     /** The room's latest 200 messages, newest first, hidden ones included. */
     listMessages: async (roomId: string) => (await call<{ messages: RemoteMessage[] }>("GET", `/rooms/${seg(roomId)}/messages`)).messages,
     postMessage: async (roomId: string, body: { channelId: string; body: string; name: string }) =>
@@ -348,6 +383,8 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     updateStream: async (id: string, body: Record<string, unknown>) => (await call<{ stream: RemoteStream }>("PATCH", `/streams/${seg(id)}`, body)).stream,
     deleteStream: async (id: string) => call<{ ok: true }>("DELETE", `/streams/${seg(id)}`),
 
+    /** Every theme (all brands): callers keep only ownerRef = their brand. */
+    listThemes: async () => (await call<{ themes: RemoteTheme[] }>("GET", "/themes")).themes,
     getTheme: async (id: string) => (await call<{ theme: RemoteTheme }>("GET", `/themes/${seg(id)}`)).theme,
     createTheme: async (body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("POST", "/themes", body)).theme,
     updateTheme: async (id: string, body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("PATCH", `/themes/${seg(id)}`, body)).theme,

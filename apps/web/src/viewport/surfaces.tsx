@@ -341,6 +341,7 @@ export async function ViewportSurface({
                   { id: "role-owner", name: "Owner" },
                   { id: "role-admin", name: "Admin" },
                 ],
+                chatroomRole: "host",
               },
             ]}
             placements={[

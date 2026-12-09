@@ -12,6 +12,7 @@ import { UUID_RE } from "@/features/websites/guard";
 import { logoFor } from "../../../../../../../../modules/pubsetup/logos";
 import { canRead, isLive, normalizeEmail, safeReturnPath, teaserHtml, viewerFor } from "../../../../../../../../modules/websites/content";
 import { withBufferedBody } from "@/lib/buffered-body";
+import { profileJson, publicMediaUrl, siteAccountUrl, readProfileMember, removeAvatar, setAvatar, updateProfile } from "@/features/websites/member-profile";
 
 /**
  * Website API (v1) for a site that runs as its own app. Every call needs the site's
@@ -54,7 +55,17 @@ async function getHandler(request: Request, api: ApiSite, path: string[]): Promi
   const url = new URL(request.url);
   const [head, a, b] = path;
 
-  if (head === "site" && path.length === 1) return json(await siteJson(api));
+  if (head === "site" && path.length === 1) {
+    // Every site has a members area; its account page is where readers edit their chat name and picture.
+    const accountUrl = await siteAccountUrl(organizationId, site, url.host);
+    return json({ ...(await siteJson(api)), accountUrl });
+  }
+
+  // Server to server (site key): free sign-ups have no member session.
+  if (head === "members" && a && UUID_RE.test(a) && b === "profile" && path.length === 3) {
+    const member = await readProfileMember(organizationId, site.id, a);
+    return member ? json(await profileJson(organizationId, site, member, url.host)) : notFound();
+  }
 
   if (head === "posts" && path.length === 1) {
     const where: Prisma.WebPostWhereInput = { kind: "post" };
@@ -127,7 +138,18 @@ async function getHandler(request: Request, api: ApiSite, path: string[]): Promi
       db.webProduct.findMany({ where: { siteId: site.id }, select: { id: true, name: true } }),
       db.webSignup.findMany({ where: { siteId: site.id, email: member.email, status: "subscribed" }, select: { publicationId: true } }),
     ]);
-    return json({ member: { ...memberJson(member, new Map(products.map((product) => [product.id, product.name]))), mustSetPassword: !member.hasPassword, signups: signups.map((row) => row.publicationId) } });
+    const own = await readProfileMember(organizationId, site.id, member.id);
+    const profile = own ? await profileJson(organizationId, site, own, new URL(request.url).host) : null;
+    return json({
+      member: {
+        ...memberJson(member, new Map(products.map((product) => [product.id, product.name]))),
+        mustSetPassword: !member.hasPassword,
+        signups: signups.map((row) => row.publicationId),
+        displayName: profile?.displayName ?? "",
+        avatarUrl: profile?.avatarUrl ?? null,
+        avatarColor: profile?.avatarColor ?? null,
+      },
+    });
   }
 
   // Images (proxied by the site under the same paths).
@@ -196,6 +218,18 @@ async function recordSignups({ organizationId, site }: ApiSite, input: { email: 
 async function postHandler(request: Request, api: ApiSite, path: string[]): Promise<Response> {
   const { organizationId, site } = api;
   const db = tenantDb(organizationId);
+  if (path[0] === "members" && path[1] && UUID_RE.test(path[1]) && path[2] === "avatar" && path.length === 3) {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return bad("multipart_file_required");
+    }
+    const file = form.get("file");
+    const result = await setAvatar(organizationId, site, path[1], file instanceof File ? file : null, "api");
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ avatarUrl: await publicMediaUrl(organizationId, site, result.assetId, new URL(request.url).host) });
+  }
   const input = await body(request);
   if (!input) return bad("json_body_required");
   const route = path.join("/");
@@ -304,3 +338,29 @@ async function handlePost(request: Request, { params }: Ctx) {
 }
 
 export const POST = withBufferedBody(handlePost);
+
+/** PATCH members/{id}/profile: display name, first/last name, initials colour. */
+async function handlePatch(request: Request, { params }: Ctx) {
+  const api = await authenticate(request);
+  if (!api) return json({ error: "unauthorized" }, 401);
+  const path = (await params).path;
+  if (!(path[0] === "members" && path[1] && UUID_RE.test(path[1]) && path[2] === "profile" && path.length === 3)) return notFound();
+  const input = await body(request);
+  if (!input) return bad("json_body_required");
+  const result = await updateProfile(api.organizationId, api.site, path[1], input, "api");
+  if (!result.ok) return json(result.retryAt ? { error: result.error, retryAt: result.retryAt } : { error: result.error }, result.status);
+  return json(await profileJson(api.organizationId, api.site, result.member, new URL(request.url).host));
+}
+
+export const PATCH = withBufferedBody(handlePatch, { maxBytes: 16 * 1024 });
+
+/** DELETE members/{id}/avatar */
+async function handleDelete(request: Request, { params }: Ctx) {
+  const api = await authenticate(request);
+  if (!api) return json({ error: "unauthorized" }, 401);
+  const path = (await params).path;
+  if (!(path[0] === "members" && path[1] && UUID_RE.test(path[1]) && path[2] === "avatar" && path.length === 3)) return notFound();
+  return (await removeAvatar(api.organizationId, api.site, path[1], "api")) ? json({ ok: true }) : notFound();
+}
+
+export const DELETE = withBufferedBody(handleDelete, { maxBytes: 1024 });

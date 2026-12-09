@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { tenantDb } from "@pubcommand/db";
 import { membersPage } from "@/features/websites/members-area";
 import { MembersShell, fmtDate } from "@/features/websites/site-view";
+import { DISPLAY_NAME_ERRORS, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, defaultDisplayName, displayNameRetryAt, splitName } from "@/features/websites/member-name";
 import { PASSWORD_FORM_ERRORS, PASSWORD_MIN, entitlementActive } from "../../../../../../../../../../../modules/websites/content";
 
 type Params = Promise<{ slug: string; siteSlug: string }>;
 
 export const metadata: Metadata = { title: { absolute: "Account" }, robots: { index: false } };
 
-export default async function MemberAccount({ params, searchParams }: { params: Params; searchParams: Promise<{ error?: string; password?: string }> }) {
+export default async function MemberAccount({ params, searchParams }: { params: Params; searchParams: Promise<{ error?: string; password?: string; profile?: string; profileError?: string }> }) {
   const { slug, siteSlug } = await params;
   const query = await searchParams;
   const area = await membersPage(slug, siteSlug, "/my/account");
@@ -17,10 +18,13 @@ export default async function MemberAccount({ params, searchParams }: { params: 
   const { loaded, member } = area;
   const { base, timeZone, now, site } = loaded;
   const db = tenantDb(loaded.organizationId);
-  const [products, signups] = await Promise.all([
+  const [products, signups, profile] = await Promise.all([
     db.webProduct.findMany({ where: { siteId: site.id }, select: { id: true, name: true } }),
     db.webSignup.findMany({ where: { siteId: site.id, email: member.email, status: "subscribed" }, select: { publicationId: true } }),
+    db.webMember.findFirst({ where: { id: member.id, siteId: site.id }, select: { name: true, displayName: true, avatarAssetId: true, avatarColor: true, displayNameChangedAt: true } }),
   ]);
+  const names = splitName(profile?.name ?? member.name);
+  const nameWait = displayNameRetryAt(profile?.displayNameChangedAt ?? null, now);
   return (
     <MembersShell loaded={loaded} member={member} active="account">
       <section className="welcome dark" style={{ paddingBottom: 30 }}>
@@ -49,6 +53,37 @@ export default async function MemberAccount({ params, searchParams }: { params: 
             {signups.map((row) => loaded.publications.find((pub) => pub.id === row.publicationId)?.name).filter(Boolean).join(", ") || "None yet."}{" "}
             <a href={`${base}/newsletters`} style={{ color: "var(--dgold)", fontWeight: 600 }}>Add more</a>
           </p>
+        </div>
+        <div className="panel" id="profile">
+          <div className="ph2"><h2>Chat profile</h2></div>
+          <p style={{ color: "var(--muted)", marginTop: 0, fontSize: 14 }}>How you appear in live rooms and chat. Other viewers see your display name and picture, never your email.</p>
+          {query.profile === "saved" ? <p className="note-ok">Your profile is saved.</p> : null}
+          {query.profileError && DISPLAY_NAME_ERRORS[query.profileError] ? <p className="note-err">{DISPLAY_NAME_ERRORS[query.profileError]}</p> : null}
+          <form method="post" action={`${base}/my/account/profile`} encType="multipart/form-data" className="pwform">
+            <label htmlFor="first-name">First name</label>
+            <input id="first-name" className="field" name="firstName" defaultValue={names.firstName} maxLength={60} autoComplete="given-name" />
+            <label htmlFor="last-name">Last name</label>
+            <input id="last-name" className="field" name="lastName" defaultValue={names.lastName} maxLength={60} autoComplete="family-name" />
+            <label htmlFor="display-name">Display name</label>
+            <input id="display-name" className="field" name="displayName" defaultValue={profile?.displayName ?? ""} minLength={DISPLAY_NAME_MIN} maxLength={DISPLAY_NAME_MAX} placeholder={defaultDisplayName(profile?.name ?? member.name) || "Your name"} />
+            <span style={{ fontSize: 13, color: "var(--muted)" }}>
+              Leave empty to show &ldquo;{defaultDisplayName(profile?.name ?? member.name) || "first name and last initial"}&rdquo;. You can change it once a day{nameWait ? `; next change after ${fmtDate(nameWait, timeZone)}` : ""}.
+            </span>
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="checkbox" name="ownColor" defaultChecked={Boolean(profile?.avatarColor)} /> Choose the colour behind my initials
+            </label>
+            <input id="avatar-color" aria-label="Colour behind your initials" type="color" name="avatarColor" defaultValue={profile?.avatarColor ?? "#1f3a5f"} style={{ width: 60, height: 36, padding: 2 }} />
+            <label htmlFor="photo">Picture (JPG, PNG or WebP, up to 2 MB)</label>
+            {profile?.avatarAssetId ? <img src={`${base}/media/${profile.avatarAssetId}`} alt="Your picture" width={64} height={64} style={{ borderRadius: "50%", objectFit: "cover" }} /> : null}
+            <input id="photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp" />
+            <button className="btn btn-navy">Save profile</button>
+          </form>
+          {profile?.avatarAssetId ? (
+            <form method="post" action={`${base}/my/account/profile`}>
+              <input type="hidden" name="removePhoto" value="1" />
+              <button className="btn btn-line">Remove picture</button>
+            </form>
+          ) : null}
         </div>
         <div className="panel" id="password">
           <div className="ph2"><h2>Change password</h2></div>

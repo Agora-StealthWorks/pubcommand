@@ -19,7 +19,8 @@ import { appCatalog } from "@/lib/apps";
 import { getOrgContext } from "@/lib/org";
 import { agentLabels } from "@/features/agents/data";
 import { LevelBadge } from "@/features/agents/level-badge";
-import { changeMemberRole, setMemberAppAccess, setMemberPasswordAction } from "@/server/org-actions";
+import { changeMemberChatroomRole, changeMemberRole, setMemberAppAccess, setMemberPasswordAction } from "@/server/org-actions";
+import { CHATROOM_ROLES, CHATROOM_ROLE_LABELS, chatroomRoleLabel } from "@/features/live-rooms-sso/roles";
 
 const LEVEL_LABEL: Record<MemberAppLevel, string> = { NONE: "No access", VIEW: "View", EDIT: "Edit" };
 const LEVEL_TONE: Record<MemberAppLevel, string> = {
@@ -112,6 +113,32 @@ export default async function MemberPage({
             </select>
             <Button type="submit" variant="secondary" className="w-full sm:w-auto">
               Change role
+            </Button>
+          </form>
+        )}
+      </section>
+      <section className="rounded-xl border border-line bg-white p-4">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Live Rooms chat role</h2>
+        <p className="mt-2 text-sm">
+          <span className="font-semibold">{chatroomRoleLabel(member.chatroomRole)}</span>
+        </p>
+        <p className="mt-1 text-sm text-muted">
+          What they can do in Live Rooms chat when they use staff sign-in. None means they join rooms like any viewer.
+        </p>
+        {self ? (
+          <p className="mt-3 text-sm text-muted">You cannot change your own chat role.</p>
+        ) : (
+          <form action={changeMemberChatroomRole} className="pc-form-row mt-3">
+            <input type="hidden" name="userId" value={userId} />
+            <select name="chatroomRole" aria-label="Live Rooms chat role" defaultValue={member.chatroomRole} className="pc-control w-full sm:w-64">
+              {CHATROOM_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {CHATROOM_ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" variant="secondary" className="w-full sm:w-auto">
+              Save chat role
             </Button>
           </form>
         )}

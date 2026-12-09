@@ -59,10 +59,10 @@ export async function siteTerms(organizationId: string, siteId: string) {
   return { categories: terms.filter((term) => term.kind === "category"), tags: terms.filter((term) => term.kind === "tag") };
 }
 
-/** Media for pickers (no bytes). */
+/** Media for pickers (no bytes). Members' own profile pictures are left out. */
 export async function siteMedia(organizationId: string, siteId: string, take = 200) {
   return tenantDb(organizationId).webAsset.findMany({
-    where: { siteId },
+    where: { siteId, memberAvatars: { none: {} } },
     orderBy: { createdAt: "desc" },
     take,
     select: { id: true, filename: true, mimeType: true, size: true, alt: true, createdAt: true },

@@ -8,7 +8,13 @@ export default async function RoomsLayout({ children, params }: { children: Reac
   const access = await roomsPage(slug);
   if (access.kind === "missing") notFound();
   if (access.kind === "denied") return <Denied title={access.title} />;
-  const group = [{ href: "/rooms", match: ["/rooms/new"] }, { href: "/rooms/streams" }];
+  const group = [{ href: "/rooms", match: ["/rooms/new"] }, { href: "/rooms/streams" }, { href: "/rooms/chat-rules" }, { href: "/rooms/bots" }];
+  const tabs = [
+    ["/rooms", "Rooms", true],
+    ["/rooms/streams", "Streams", true],
+    ["/rooms/chat-rules", "Chat rules", true],
+    ["/rooms/bots", "Bots", access.can.manage],
+  ] as const;
   return (
     <div className="min-w-0">
       <div className="mb-4">
@@ -16,13 +22,10 @@ export default async function RoomsLayout({ children, params }: { children: Reac
         <p className="text-sm text-muted">{access.ctx.brand.name}&apos;s webinar rooms: live shows, sign-up gates, calls-to-action and private questions.</p>
       </div>
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Live Rooms sections">
-        {[
-          ["/rooms", "Rooms"],
-          ["/rooms/streams", "Streams"],
-        ].map(([href, label]) => (
+        {tabs.filter(([, , show]) => show).map(([href, label]) => (
           <TabLink
             key={href}
-            href={href!}
+            href={href}
             group={group}
             className="inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-medium"
             activeClassName="border-accent text-accent"

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPrisma, tenantDb } from "@pubcommand/db";
 import { hashPassword } from "@pubcommand/auth";
-import { GET, POST } from "@/app/api/websites/v1/[...path]/route";
+import { DELETE, GET, PATCH, POST } from "@/app/api/websites/v1/[...path]/route";
 import { createApiKey } from "./api";
 import { createSetPasswordLink } from "./members";
 
@@ -242,5 +242,50 @@ describe("Website API v1: auth/signup (free sign-up as a member)", () => {
     const limited = `limit-${suffix}@example.com`;
     for (let i = 0; i < 10; i++) expect((await post("auth/signup", { email: limited, firstName: "L" })).status).toBe(200);
     expect((await post("auth/signup", { email: limited, firstName: "L" })).status).toBe(429);
+  });
+});
+
+describe("member chat profile (server to server, site key)", () => {
+  const patch = async (path: string, body: unknown) => PATCH(req(path, { method: "PATCH", body }), ctx(path.split("/")));
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+  it("reads, renames once a day, refuses reserved names, and sets and removes a picture", async () => {
+    const member = await tenantDb(ids.org).webMember.create({ data: { organizationId: ids.org, siteId: ids.site, email: `chat-${suffix}@example.com`, name: "Jane van Dyke" } });
+    const read = await (await get(`members/${member.id}/profile`)).json();
+    expect(read).toMatchObject({ id: member.id, firstName: "Jane", lastName: "van Dyke", displayName: "", avatarUrl: null, avatarColor: null });
+
+    expect((await patch(`members/${member.id}/profile`, { displayName: "Liberty Letters Fan" })).status).toBe(400);
+    expect(await (await patch(`members/${member.id}/profile`, { displayName: "Head Moderator" })).json()).toEqual({ error: "display_name_reserved" });
+    // No display name means rooms show "First L.", so a staff-sounding first name is refused too.
+    expect(await (await patch(`members/${member.id}/profile`, { firstName: "Moderator" })).json()).toEqual({ error: "display_name_reserved" });
+    const saved = await patch(`members/${member.id}/profile`, { displayName: "JaneTrades", avatarColor: "#AA3300", lastName: "Doe" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ displayName: "JaneTrades", avatarColor: "#aa3300", name: "Jane Doe", lastName: "Doe" });
+    const wait = await patch(`members/${member.id}/profile`, { displayName: "Jane Again" });
+    expect(wait.status).toBe(429);
+    expect((await wait.json()).retryAt).toBeTruthy();
+
+    const form = new FormData();
+    form.append("file", new File([PNG], "me.png", { type: "image/png" }));
+    const up = await POST(new Request(`http://api.local/api/websites/v1/members/${member.id}/avatar`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: form }), ctx(["members", member.id, "avatar"]));
+    expect(up.status).toBe(200);
+    const { avatarUrl } = await up.json();
+    expect(avatarUrl).toMatch(/^https?:\/\/.+\/media\/[0-9a-f-]{36}/);
+    const bad = new FormData();
+    bad.append("file", new File([Uint8Array.from([1, 2, 3, 4])], "x.png", { type: "image/png" }));
+    expect((await POST(new Request(`http://api.local/api/websites/v1/members/${member.id}/avatar`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: bad }), ctx(["members", member.id, "avatar"]))).status).toBe(400);
+
+    const del = await DELETE(new Request(`http://api.local/api/websites/v1/members/${member.id}/avatar`, { method: "DELETE", headers: { authorization: `Bearer ${key}` } }), ctx(["members", member.id, "avatar"]));
+    expect(del.status).toBe(200);
+    expect((await (await get(`members/${member.id}/profile`)).json()).avatarUrl).toBeNull();
+    expect(await tenantDb(ids.org).webAsset.count({ where: { siteId: ids.site, filename: { startsWith: "member-avatar" } } })).toBe(0);
+
+    const audits = await db.auditLog.findMany({ where: { organizationId: ids.org, targetId: member.id } });
+    expect(audits.map((row) => row.action)).toEqual(expect.arrayContaining(["websites.member.profile_updated", "websites.member.avatar_set", "websites.member.avatar_removed"]));
+    expect(JSON.stringify(audits.map((row) => row.metadata))).not.toContain("@example.com");
+
+    const site = await (await get("site")).json();
+    expect(site.accountUrl).toMatch(/\/my\/account$/);
+    expect((await get(`members/00000000-0000-0000-0000-000000000000/profile`)).status).toBe(404);
   });
 });

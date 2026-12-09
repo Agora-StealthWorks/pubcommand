@@ -60,6 +60,7 @@ import { bulkInviteQuery, bulkInviteText, runBulkInvites } from "@/features/invi
 import { currentRequest, siteUrl } from "@/lib/request";
 import { regenerateOrgAppsArticle } from "@/features/platform-support/org-apps";
 import { saveBrandBrandingAsStaff, saveOrganizationBrandingAsStaff } from "@/features/org-branding/staff";
+import { chatroomRoleLabel, isChatroomRole } from "@/features/live-rooms-sso/roles";
 
 const ORGANIZATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -374,6 +375,37 @@ export async function changeOrganizationMemberRole(formData: FormData) {
     redirect(`${href}?error=${encodeURIComponent(failureMessage(error, "Could not change that role."))}`);
   }
   redirect(`${href}?notice=${encodeURIComponent("Role updated.")}`);
+}
+
+/** A membership's Live Rooms chat role (Console → Users, one per organization). */
+export async function changeOrganizationMemberChatroomRole(formData: FormData) {
+  const organizationId = String(formData.get("organizationId") ?? "");
+  const href = allowedReturn(formData, organizationId);
+  const { auth } = await staffMutation(href.startsWith("/users/") ? PLATFORM_PERMISSIONS.manageUsers : PLATFORM_PERMISSIONS.manageOrgs);
+  const value = String(formData.get("chatroomRole") ?? "");
+  if (!isChatroomRole(value)) redirect(`${href}?error=${encodeURIComponent("Choose a chat role.")}`);
+  const membershipId = String(formData.get("membershipId") ?? "");
+  const membership = ORGANIZATION_ID.test(membershipId)
+    ? await rawPrisma().membership.findFirst({
+        where: { id: membershipId, organizationId },
+        select: { id: true, userId: true, status: true, chatroomRole: true, user: { select: { email: true } } },
+      })
+    : null;
+  if (!membership || membership.status === "DISABLED") redirect(`${href}?error=${encodeURIComponent("Unknown member.")}`);
+  if (isAgentEmail(membership.user.email)) redirect(`${href}?error=${encodeURIComponent("AI agents cannot have a Live Rooms chat role.")}`);
+  // Same rule as organization Settings: someone else sets your chat role.
+  if (membership.userId === auth.user.id) redirect(`${href}?error=${encodeURIComponent("You cannot change your own chat role.")}`);
+  if (membership.chatroomRole === value) redirect(href);
+  await rawPrisma().membership.update({ where: { id: membership.id }, data: { chatroomRole: value } });
+  const entry = {
+    actorId: auth.user.id,
+    action: "member.chatroom_role.changed",
+    targetType: "membership",
+    targetId: membership.id,
+  };
+  await appendPlatformAudit({ ...entry, metadata: { organizationId, userId: membership.userId, from: membership.chatroomRole, to: value } });
+  await appendOrgAudit(organizationId, { ...entry, metadata: { userId: membership.userId, from: membership.chatroomRole, to: value } });
+  redirect(`${href}?notice=${encodeURIComponent(`Live Rooms chat role set to ${chatroomRoleLabel(value)}.`)}`);
 }
 
 export async function saveUserProfile(formData: FormData) {

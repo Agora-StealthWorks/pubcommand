@@ -47,7 +47,13 @@ The settings module is always entitled so an organization cannot lock itself out
 
 Platform permissions are separate. `platformCan(role, permission)` reads the staff role. An organization role never grants them, even when the email matches the super admin.
 
-### AI agents' access
+#### Live Rooms staff sign-in
+
+Each organization membership has a Live Rooms chat role (`memberships.chatroom_role`: none, moderator, host, admin or guest_expert), set in organization Settings → Users → a person (**Save chat role**) or in the console's Users → a person, per membership. Changes are audited (`member.chatroom_role.changed`, target `membership`).
+
+`GET app.<root>/api/live-rooms/staff-sign-in?return=<room URL>` signs staff into Webinar Rooms. Signed-out people log in first and come back. `return` must have exactly the Live Rooms viewer origin (`ROOMS_PUBLIC_URL`, else `ROOMS_API_URL`); anything else is a 400. People with no role (none everywhere, removed memberships, suspended or deleted organizations, AI agents) get a 403 page "You don't have a Live Rooms chat role". Otherwise the route answers with a page that auto-posts `token` and `return` to `<rooms origin>/api/staff/sso`. The token is `base64url(JSON) + "." + base64url(HMAC-SHA256(key, payload part))`, payload `{v:1, sub, name, photoUrl, roles:[{brandRef, role}], iat, exp: iat+120, nonce}`, key = the hex string of SHA-256(`"staff-sso:" + ROOMS_API_TOKEN`) (Webinar Rooms calls that token `ADMIN_API_TOKEN`), so there is no extra secret. `photoUrl` is null for now (PubCommand profile pictures at `/api/avatar` need a PubCommand sign-in, so room viewers could not load them; rooms show initials). `brandRef` is the organization brand id (all the organization's brands, or the membership's one brand). Webinar Rooms uses each nonce once. Each sign-in is audited per organization (`rooms.staff_sign_in`, target `user`, never the token). The page has its own CSP: only its nonce script runs and the form can post only to Live Rooms. Code: `apps/web/src/features/live-rooms-sso/`.
+
+## AI agents' access
 
 AI agents never get a person's or a super admin's subject. `loadAgentSubject()`
 (`packages/db/src/access.ts`) is the one choke point: it builds an agent's subject from its level

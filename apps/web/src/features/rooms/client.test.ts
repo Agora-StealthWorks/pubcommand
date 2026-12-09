@@ -105,3 +105,21 @@ describe("rooms client", () => {
     expect(errorMessage(400, { error: "stream_not_in_brand" }).message).toMatch(/own brand/);
   });
 });
+
+describe("bots and event chats", () => {
+  it("lists only the brand's bots and creates one with its key", async () => {
+    const list = fakeFetch(200, { bots: [{ id: "b1", brandRef: "brand" }, { id: "b2", brandRef: "other" }] });
+    expect((await roomsClient("a", config, list).listBots("brand")).map((b) => b.id)).toEqual(["b1"]);
+    expect(list.mock.calls[0]![0]).toBe("http://rooms.test/api/admin/bots?brandRef=brand");
+    const create = fakeFetch(201, { bot: { id: "b3", brandRef: "brand", name: "Alerts" }, key: "secret-key" });
+    const made = await roomsClient("a", config, create).createBot({ brandRef: "brand", name: "Alerts" });
+    expect(made.key).toBe("secret-key");
+    expect(JSON.parse(String(create.mock.calls[0]![1].body))).toEqual({ brandRef: "brand", name: "Alerts" });
+  });
+  it("reads the event chat list as a plain array or wrapped", async () => {
+    const chat = { id: "c1", name: "Dec 9", eventStartsAt: null, status: "closed", communityRoomId: null, removeAt: null, messageCount: 3 };
+    expect(await roomsClient("a", config, fakeFetch(200, [chat])).listEventChats("r1")).toEqual([chat]);
+    expect(await roomsClient("a", config, fakeFetch(200, { eventChats: [chat] })).listEventChats("r1")).toEqual([chat]);
+    await expect(roomsClient("a", config, fakeFetch(404, { error: "not_found" })).listEventChats("r1")).rejects.toMatchObject({ status: 404 });
+  });
+});

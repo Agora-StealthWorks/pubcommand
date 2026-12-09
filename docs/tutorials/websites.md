@@ -39,6 +39,10 @@ summary: "Publish articles and pages on your brand's public site, and control wh
 2. In **Settings → Domains**, add your domain (for example `yourbrand.com`) and point it at the website. Add a second one (for example `my.yourbrand.com`) for the members area if you want.
 3. Create the DNS records the Domains page shows, at your domain registrar. The page checks them and turns the domain on.
 
+## Readers' chat profile
+
+Readers choose how they look in live rooms on their **My account** page, under **Chat profile**: a display name, a colour behind their initials and a picture (JPG, PNG or WebP, up to 2 MB). Then they press **Save profile**. They can change the display name once a day. Names that sound like staff (admin, moderator, host, support, staff) or contain your site or brand name are refused. With no display name, rooms show their first name and last initial.
+
 ## Good to know
 
 - Publications, editors and logos come from Publication Setup. An editor added from Publications shows on the website once it has a **Short bio** in Publication Setup.
