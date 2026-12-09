@@ -82,7 +82,7 @@ describe("custom ads", () => {
 });
 
 describe("slot choices with the library", () => {
-  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", headline: "H", imageId: null, text: "", link: "https://x.test/nav", button: null, layout: "top", ...DEFAULT_AD_STYLE } }];
+  const library: LibraryAd[] = [{ id: "nav", name: "Nav", ad: { type: "space", headline: "H", subhead: "", imageId: null, text: "", link: "https://x.test/nav", button: null, layout: "top", ...DEFAULT_AD_STYLE } }];
 
   it("accepts library and custom choices", () => {
     expect(acceptAdChoice("lib:nav", CODES, library)).toBe("lib:nav");
