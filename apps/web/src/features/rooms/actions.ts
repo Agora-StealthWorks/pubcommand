@@ -3,6 +3,7 @@
 import { appendOrgAudit } from "@pubcommand/db";
 import { redirect } from "next/navigation";
 import { assertAgentMay } from "@/lib/auth";
+import { brandRoomsOrigin } from "./brand-host";
 import {
   MODE_LABELS,
   ROOM_MODES,
@@ -1623,7 +1624,7 @@ export async function saveRoomTopBarAction(formData: FormData) {
 export async function saveBrandChatRulesAction(formData: FormData) {
   const back = "/rooms/chat-rules";
   const ctx = await roomsAction("rooms.write", back);
-  const parsed = parseChatRules(formData, { siteDomain: roomsSiteDomain(ctx.api) });
+  const parsed = parseChatRules(formData, { siteDomain: roomsSiteDomain(await brandRoomsOrigin(ctx.api, ctx.brand.id)) });
   if (!parsed.ok) redirect(withMessage(back, "error", parsed.error));
   const result = await attempt(() => saveBrandShared(ctx.api, ctx.brand.id, { chatRules: parsed.values }));
   if (!result.ok) redirect(withMessage(back, "error", result.error));

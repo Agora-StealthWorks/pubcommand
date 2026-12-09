@@ -4,14 +4,14 @@ app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live, evergreen and community rooms for your brand, brand them with shared themes, decide who gets in, set up the sign-up page, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, give viewers badges, read the chat log, run the show with live controls and chat moderation, and see stats.
+summary: Set up live, evergreen and community rooms for your brand, brand them with shared themes, decide who gets in, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, give viewers badges, put rooms on your own domain, read the chat log, run the show with live controls and moderation, and see stats.
 ---
 
 # Run Live Rooms
 
 **Who it's for:** marketers, show producers, moderators · **Where:** left menu → **Live Rooms** (`/rooms`)
 
-Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch at the room's own link (for example `watch.freemarketsociety.org/r/outlook-2027`). Everything here is for the brand picked in the brand switcher. People who can edit Live Rooms can change everything below; everyone else with access can look but not change.
+Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch at the room's own link on your brand's room address (for example `live.yourbrand.com/r/outlook-2027`, or `live.pubcommand.com/r/outlook-2027` until you put rooms on your own domain). Everything here is for the brand picked in the brand switcher. People who can edit Live Rooms can change everything below; everyone else with access can look but not change.
 
 ## When to use it
 
@@ -286,6 +286,19 @@ Moderators, hosts, admins and guest experts sign in to rooms with their PubComma
 9. Under **Private questions**, press **Answered** or **Archive** as you go. Only staff see questions.
 10. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back. Messages look the way they do in the room, newest first, with the channel under each one.
 
+## Put rooms on your own domain
+
+Every room link of your brand uses one address: your own domain, or the PubCommand address (`live.pubcommand.com`). Admins set it under **Live Rooms → Room address**.
+
+1. Open **Live Rooms → Room address**. **Current address** shows where your rooms open now.
+2. Under **Use your own domain**, type a subdomain of your website, like `live.yourbrand.com`, and press **Connect domain**.
+3. At the company that runs your domain's DNS, add a CNAME record: `live.yourbrand.com` → the target the page shows (for example `abc123.up.railway.app`). Turn any proxy or CDN off for it (DNS only).
+4. If the page says a platform admin must add the domain in Railway, ask one. They add it to the Webinar Rooms service and type the target Railway shows into **CNAME target from Railway**, then press **Save target**.
+5. Press **Check again**. DNS and the certificate can take up to an hour. When the domain works, your rooms move there by themselves, and every link PubCommand shows uses it.
+6. To go back, tick the box and press **Use the PubCommand address instead**. To stop a domain that is still being set up, press **Cancel this domain**.
+
+Rooms have been opening on `watch.freemarketsociety.org`? If that is your brand's own domain, press **Keep rooms on watch.freemarketsociety.org** on the same page. It already works, so no DNS change is needed.
+
 ## See the stats
 
 Admins can open **Stats** in a room: who is watching now, how many came, paid members and free viewers, average minutes watched, how many stayed 10 and 30 minutes, offer clicks and the click rate, clicks for each call-to-action, questions, chat activity and joins per hour for the last two days. Stats show numbers only, never names or emails.
@@ -305,6 +318,8 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 - Use **Copy** to try a second version of an offer without starting from scratch.
 
 ## Common questions
+
+**My new domain says "not ready yet".** The CNAME record is missing or not seen yet, or the certificate is still being issued. Check the record, wait a few minutes and press **Check again**. Your rooms keep working on the current address meanwhile.
 
 **It says "Live Rooms is not connected yet".** A platform admin needs to connect PubCommand to Webinar Rooms. Nothing you do is lost.
 

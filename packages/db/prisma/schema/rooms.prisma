@@ -17,3 +17,31 @@ model RoomsBotKey {
   @@index([organizationId])
   @@map("rooms_bot_keys")
 }
+
+/// Live Rooms → Room address: a brand's own room domain while it is being set up (one per brand).
+/// This row is the domain's registration on the Webinar Rooms Railway service (railway_domain_id,
+/// the DNS records to add, the last check). Which address a brand's rooms are served on is owned by
+/// Webinar Rooms (its brand hosts, keyed by the brand id): PubCommand writes it there only once
+/// the domain answers as Webinar Rooms over HTTPS (verified_at), and reads it from there.
+model RoomsBrandDomain {
+  id              String             @id @default(uuid()) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  brandId         String             @unique @map("brand_id") @db.Uuid
+  /// Lowercased hostname, e.g. live.brand.com. Unique across the platform.
+  hostname        String             @unique
+  /// The custom domain's id on the Webinar Rooms Railway service; null when it was added by hand.
+  railwayDomainId String?            @map("railway_domain_id")
+  /// DNS records to add (Railway's, or the CNAME target a platform admin typed in).
+  dnsRecords      Json               @default("[]") @map("dns_records")
+  status          CustomDomainStatus @default(PENDING_DNS)
+  error           String?
+  lastCheckedAt   DateTime?          @map("last_checked_at")
+  /// When the domain first answered as Webinar Rooms and was set as the brand's address in Rooms.
+  verifiedAt      DateTime?          @map("verified_at")
+  createdById     String?            @map("created_by_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  @@index([organizationId])
+  @@map("rooms_brand_domains")
+}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, brandShared, brandTheme, brandThemes } from "@/features/rooms/server";
 import { ThemeEditor } from "@/features/rooms/theme-editor";
@@ -16,6 +17,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
@@ -54,7 +56,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
         brandName={ctx.brand.name}
         usedBy={usedBy}
         canWrite={access.can.write}
-        roomsOrigin={api.config.publicUrl}
+        roomsOrigin={roomsOrigin}
         topBar={topBar}
         topBarNote={roomBar === "brand" ? "This room uses these links." : roomBar === "own" ? "This room uses its own links instead (Settings → Top bar)." : "This room shows no links (Settings → Top bar)."}
         notice={owned ? null : <p className="text-xs text-muted">This theme was made outside PubCommand and may be shared. Saving gives this room its own copy for {ctx.brand.name}.</p>}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandShared, brandThemes, ownedTheme } from "@/features/rooms/server";
 import { ThemeEditor } from "@/features/rooms/theme-editor";
@@ -17,6 +18,7 @@ export default async function RoomThemeEditPage({ params, searchParams }: { para
   if (!access.api) return <NotConnected />;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(themeId)) notFound();
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let data;
   try {
     const [theme, themes, rooms] = await Promise.all([ownedTheme(api, themeId, ctx.brand.id), brandThemes(api, ctx.brand.id), api.listRooms(ctx.brand.id)]);
@@ -37,7 +39,7 @@ export default async function RoomThemeEditPage({ params, searchParams }: { para
         brandName={ctx.brand.name}
         usedBy={usedBy}
         canWrite={access.can.write}
-        roomsOrigin={api.config.publicUrl}
+        roomsOrigin={roomsOrigin}
         topBar={topBar}
         notice={
           users.length ? (

@@ -303,6 +303,9 @@ export function errorMessage(status: number, body: unknown): { code: string; mes
   if (code === "last_channel") return { code, message: "A room needs at least one chat channel. Add another before deleting this one." };
   if (code === "channel_not_found") return { code, message: "That chat channel is not in this room." };
   if (code === "folder_not_found") return { code, message: "That folder is not in this room." };
+  if (code === "invalid_host") return { code, message: "That is not a domain name. Type it like live.yourbrand.com." };
+  if (code === "default_host") return { code, message: "That is the PubCommand address every brand already uses. Type your own domain." };
+  if (code === "host_taken") return { code, message: "Another brand's rooms already use that domain." };
   if (code === "linked_record_missing") return { code, message: "A linked record (theme or stream) is missing in Webinar Rooms." };
   if (status >= 500) return { code, message: "Webinar Rooms had a problem. Try again in a minute." };
   return { code, message: `Webinar Rooms said: ${code.replace(/_/g, " ")}` };
@@ -454,6 +457,12 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     /** Old messages keep the id; they simply stop showing the badge. */
     deleteBadge: async (id: string) => call<{ ok: true }>("DELETE", `/badges/${seg(id)}`),
     /** The chat as moderators see it: the latest 200 messages, newest first, hidden and held ones included; one channel when channelId is given. */
+    /** Each brand's room address (every brand when brandRef is left out) and the default address brands without one use. 404 on Webinar Rooms builds before brand hosts. */
+    brandHosts: async (brandRef?: string) =>
+      call<{ defaultOrigin: string | null; hosts: RemoteBrandHost[] }>("GET", `/brand-hosts${brandRef ? q(brandRef) : ""}`),
+    /** Sets the brand's own room domain (it must already serve Webinar Rooms over HTTPS), or null to go back to the default address. */
+    setBrandHost: async (brandRef: string, host: string | null) =>
+      call<{ brandRef: string; host: string | null; origin: string | null }>("PUT", `/brand-hosts/${seg(brandRef)}`, { host }),
     listChatLog: async (roomId: string, channelId?: string) =>
       (await call<{ messages: RemoteChatMessage[] }>("GET", `/rooms/${seg(roomId)}/messages${channelId ? `?channel=${seg(channelId)}` : ""}`)).messages,
   };
@@ -492,5 +501,8 @@ export type RemoteChatMessage = RemoteMessage & {
   heldReason?: string | null;
   reportCount?: number;
 };
+
+/** A brand's own room domain in Webinar Rooms (brandRef = the PubCommand brand id). */
+export type RemoteBrandHost = { brandRef: string; host: string; origin: string; updatedAt: string };
 
 export type RoomsClient = ReturnType<typeof roomsClient>;

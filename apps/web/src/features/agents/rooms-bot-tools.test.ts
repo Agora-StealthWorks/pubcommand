@@ -79,7 +79,7 @@ describe("Live Rooms bot tools", () => {
   it("lists channels with the key only in the Authorization header", async () => {
     answer = () => ({ status: 200, body: { bot: { id: "bot_1", name: "Market Close" }, channels: [{ id: "ch_1", name: "Alerts", locked: true, closed: false, room: { id: "r1", slug: "room", title: "Room", status: "LIVE" } }] } });
     const result = await tool("list_room_bot_channels").run(ctx(), {});
-    expect(calls[0]!.url).toBe("https://rooms.example.com/api/bot/channels");
+    expect(calls[0]!.url).toBe("https://rooms-api.example.com/api/bot/channels");
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe(`Bearer ${KEY}`);
     expect(calls[0]!.url).not.toContain("wrb_");
     expect(result.data).toMatchObject({ brand: "Alpha", bot: { id: "bot_1" }, channels: [{ id: "ch_1" }] });
