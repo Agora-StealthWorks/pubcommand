@@ -242,6 +242,24 @@ export type RoomReport = {
   joinsByHour: { hour: string; joins: number }[];
 };
 
+/**
+ * Room stats for a date and time range (GET …/report?from=&to=&bucket=). Counts only. Every field
+ * past RoomReport's is optional: older Webinar Rooms builds leave them out, and pages show "—".
+ */
+export type RoomStatsReport = Partial<Omit<RoomReport, "ctas">> & {
+  range?: { from: string | null; to: string; bucket: "minute" | "five" | "hour" | "day"; statsResetAt: string | null; trackedSince: string | null };
+  watchers?: number;
+  totalWatchHours?: number;
+  stayed60?: number;
+  peakViewers?: number;
+  peakAt?: string | null;
+  ctas?: { id: string; name: string; kind: string; clicks: number; clickers?: number }[];
+  sources?: { source: string; viewers: number }[];
+  timeline?: { at: string; watchers: number; joins: number; clicks: number }[];
+};
+
+export type RoomStatsQuery = { from?: string; to?: string; bucket?: "auto" | "minute" | "five" | "hour" | "day" };
+
 /** staffOnly = locked: only admins, moderators, hosts and the channel's bots (botIds) post. */
 export type RemoteChannel = {
   id: string;
@@ -297,6 +315,9 @@ export function errorMessage(status: number, body: unknown): { code: string; mes
   if (code === "last_channel") return { code, message: "A room needs at least one chat channel. Add another before deleting this one." };
   if (code === "channel_not_found") return { code, message: "That chat channel is not in this room." };
   if (code === "folder_not_found") return { code, message: "That folder is not in this room." };
+  if (code === "invalid_from" || code === "invalid_to") return { code, message: "That date and time could not be read. Pick the range again." };
+  if (code === "from_after_to") return { code, message: "The start of the range is after its end." };
+  if (code === "invalid_bucket") return { code, message: "That timeline step is not one Webinar Rooms knows." };
   if (code === "linked_record_missing") return { code, message: "A linked record (theme or stream) is missing in Webinar Rooms." };
   if (status >= 500) return { code, message: "Webinar Rooms had a problem. Try again in a minute." };
   return { code, message: `Webinar Rooms said: ${code.replace(/_/g, " ")}` };
@@ -370,6 +391,19 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     setStatus: async (id: string, status: "LIVE" | "OFFLINE") => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/status`, { status })).room,
     setMode: async (id: string, mode: RoomMode) => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/mode`, { mode })).room,
     report: async (id: string) => call<RoomReport>("GET", `/rooms/${seg(id)}/report`),
+    /** Stats for a range (ISO from/to, timeline bucket). 400 invalid_from / invalid_to / from_after_to / invalid_bucket. */
+    stats: async (id: string, query: RoomStatsQuery = {}) => {
+      const q = new URLSearchParams();
+      if (query.from) q.set("from", query.from);
+      if (query.to) q.set("to", query.to);
+      if (query.bucket) q.set("bucket", query.bucket);
+      const qs = q.toString();
+      return call<RoomStatsReport>("GET", `/rooms/${seg(id)}/report${qs ? `?${qs}` : ""}`);
+    },
+    /** Platform admins only (PubCommand checks): count stats from now on. Nothing is deleted. */
+    resetStats: async (id: string) => call<{ statsResetAt: string | null }>("POST", `/rooms/${seg(id)}/stats-reset`),
+    /** Undo a stats reset: count everything again. */
+    undoStatsReset: async (id: string) => call<{ statsResetAt: null }>("DELETE", `/rooms/${seg(id)}/stats-reset`),
 
     listChannels: async (roomId: string) => (await call<{ channels: RemoteChannel[] }>("GET", `/rooms/${seg(roomId)}/channels`)).channels,
     createChannel: async (roomId: string, body: { name: string; staffOnly: boolean; sortOrder?: number; botIds?: string[] }) =>
