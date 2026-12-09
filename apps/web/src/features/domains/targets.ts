@@ -9,6 +9,9 @@
  *   funnels   /l/<slug>      published launch funnels
  *   miniblogs /b/<slug>      live Mini-Blogs (old /t/<slug> paths still work)
  *   websites  /w/<slug>      live Websites (public site; /my is its members area)
+ *   rooms     /live          a brand's Live Rooms (one choice per brand: value `rooms:<brandId>`).
+ *                            When the domain is Active it becomes that brand's room address in
+ *                            Webinar Rooms (features/rooms/domain-hosts.ts).
  *
  * To add a provider: implement `TargetProvider.list` with `tenantDb(orgId)`
  * (only published/public rows, not soft-deleted), give each target the exact
@@ -19,8 +22,24 @@
  */
 
 import { tenantDb } from "@pubcommand/db";
+import { ROOMS_TARGET_PATH } from "../../../../../modules/settings/domains/routing";
+export { ROOMS_TARGET_PATH };
+import { roomsConfig } from "../rooms/client";
 
-export type DomainTarget = { id: string; label: string; path: string; detail?: string };
+/** `value` is what the picker posts when it is not the path (Live Rooms: `rooms:<brandId>`). */
+export type DomainTarget = { id: string; label: string; path: string; detail?: string; value?: string };
+
+/** The picker value of a brand's Live Rooms. */
+export function roomsTargetValue(brandId: string): string {
+  return `rooms:${brandId}`;
+}
+
+const ROOMS_VALUE = /^rooms:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The brand id of a Live Rooms picker value, or null. */
+export function roomsTargetBrand(value: string): string | null {
+  return ROOMS_VALUE.exec(value.trim())?.[1]?.toLowerCase() ?? null;
+}
 
 export type TargetProvider = {
   id: string;
@@ -93,7 +112,24 @@ export const websiteTargets: TargetProvider = {
   },
 };
 
-export const TARGET_PROVIDERS: TargetProvider[] = [websiteTargets, formsTargets, funnelTargets, miniBlogTargets];
+export const roomsTargets: TargetProvider = {
+  id: "rooms",
+  label: "Live Rooms",
+  prefix: ROOMS_TARGET_PATH,
+  async list(organizationId) {
+    if (!roomsConfig()) return [];
+    const brands = await tenantDb(organizationId).brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true }, take: 200 });
+    return brands.map((brand) => ({
+      id: `rooms:${brand.id}`,
+      label: `${brand.name}'s rooms`,
+      path: ROOMS_TARGET_PATH,
+      detail: ROOMS_TARGET_PATH,
+      value: roomsTargetValue(brand.id),
+    }));
+  },
+};
+
+export const TARGET_PROVIDERS: TargetProvider[] = [websiteTargets, formsTargets, funnelTargets, miniBlogTargets, roomsTargets];
 
 export type TargetGroup = { id: string; label: string; targets: DomainTarget[]; error?: string };
 
@@ -110,10 +146,10 @@ export async function listDomainTargets(organizationId: string, providers = TARG
   );
 }
 
-/** The label of a chosen path, if a provider knows it ("Forms: Reader survey"). */
+/** The label of a chosen path or picker value, if a provider knows it ("Forms: Reader survey"). */
 export function labelForPath(groups: TargetGroup[], path: string): string | null {
   for (const group of groups) {
-    const target = group.targets.find((item) => item.path === path);
+    const target = group.targets.find((item) => (item.value ?? item.path) === path);
     if (target) return `${group.label}: ${target.label}`;
   }
   return null;

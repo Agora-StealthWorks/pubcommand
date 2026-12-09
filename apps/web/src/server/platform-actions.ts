@@ -709,7 +709,7 @@ export async function removeCustomDomain(formData: FormData) {
   }
   const { removeDomain } = await import("@/features/domains/service");
   const { providersFromEnv } = await import("@/features/domains/access");
-  const result = await removeDomain(providersFromEnv(), row.organizationId, row.id);
+  const result = await removeDomain(providersFromEnv(), row.organizationId, row.id, auth.user.id);
   if (!result.ok) redirect(`${href}?error=${encodeURIComponent(result.error)}`);
   const metadata = { hostnames: result.hostnames, provider: row.provider, organizationId: row.organizationId, registrationKept: row.provider === "CLOUDFLARE_PURCHASED" };
   await appendPlatformAudit({ actorId: auth.user.id, action: "domain.removed", targetType: "domain", targetId: row.id, metadata });

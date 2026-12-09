@@ -10,12 +10,12 @@ import { domainsConfig } from "@/features/domains/config";
 import { formatPrice, loadDomains, loadPurchases, timeAgo, type DomainRow } from "@/features/domains/data";
 import { settlePendingPurchases } from "@/features/domains/purchases";
 import { recheckDue } from "@/features/domains/service";
-import { listDomainTargets, type TargetGroup } from "@/features/domains/targets";
+import { ROOMS_TARGET_PATH, listDomainTargets, roomsTargetValue, type TargetGroup } from "@/features/domains/targets";
 import { MissingEnv, RecordsTable, StatusPill, TargetPicker } from "@/features/domains/ui";
 
 export const metadata = { title: "Domains" };
 
-type Search = Promise<{ error?: string; notice?: string; hostname?: string; bought?: string }>;
+type Search = Promise<{ error?: string; notice?: string; hostname?: string; bought?: string; target?: string }>;
 
 function DomainCard({ row, groups, canConnect }: { row: DomainRow; groups: TargetGroup[]; canConnect: boolean }) {
   return (
@@ -65,7 +65,7 @@ function DomainCard({ row, groups, canConnect }: { row: DomainRow; groups: Targe
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Change page</summary>
         <form action={changeTargetAction} className="space-y-3 px-4 pb-4">
           <input type="hidden" name="id" value={row.id} />
-          <TargetPicker id={row.id} groups={groups} current={row.targetPath} />
+          <TargetPicker id={row.id} groups={groups} current={row.targetPath === ROOMS_TARGET_PATH && row.brandId ? roomsTargetValue(row.brandId) : row.targetPath} />
           <Button type="submit" className="w-full sm:w-auto">
             Save page
           </Button>
@@ -122,7 +122,7 @@ export default async function DomainsPage({ params, searchParams }: { params: Pr
     <div className="min-w-0 max-w-3xl">
       <PageHeader
         title="Custom domains"
-        description="Show a public page (a form, a launch funnel, a Mini-Blog) on a domain of your own. Buy one here or connect one you already own."
+        description="Show a public page (a form, a launch funnel, a Mini-Blog) or a brand's Live Rooms on a domain of your own. Buy one here or connect one you already own."
       />
       <Flash error={query.error} notice={query.notice} />
       {settling ? (
@@ -191,7 +191,7 @@ export default async function DomainsPage({ params, searchParams }: { params: Pr
           <Label htmlFor="hostname">Domain</Label>
           <Input id="hostname" name="hostname" defaultValue={query.hostname ?? ""} placeholder="example.com or offer.example.com" required maxLength={253} autoComplete="off" />
         </div>
-        <TargetPicker id="new" groups={groups} />
+        <TargetPicker id="new" groups={groups} current={query.target?.slice(0, 80)} />
         <fieldset>
           <legend className="text-sm font-medium text-ink">www</legend>
           <p className="text-xs text-muted">For a bare domain like example.com.</p>

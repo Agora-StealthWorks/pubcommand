@@ -3,10 +3,17 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isRoomsProxyPath, roomsCookieHeader, roomsProxyHeaders, roomsProxyKey, roomsProxySignature, roomsProxyTarget } from "./proxy";
 
-// Organization hosts never reach the custom-domain lookup, so the DB-backed helper is stubbed.
-vi.mock("@/features/domains/middleware", () => ({
-  customDomainResponse: async () => null,
-  stripCustomDomainHeaders: (headers: Headers) => headers,
+// The custom-domain lookup reads the database: stubbed with two domains of the "validea" organization.
+const lookups: string[] = [];
+vi.mock("@/features/domains/resolve", () => ({
+  resolveCustomHost: async (host: string) => {
+    lookups.push(host);
+    if (host === "live.validea.com") return { organizationId: "org-v", orgSlug: "validea", targetPath: "/live", redirectToHost: null };
+    if (host === "validea.com") return { organizationId: "org-v", orgSlug: "validea", targetPath: "/w/site", redirectToHost: null };
+    if (host === "www.live.validea.com") return { organizationId: "org-v", orgSlug: "validea", targetPath: "/live", redirectToHost: "live.validea.com" };
+    return null;
+  },
+  clearCustomHostCache: () => undefined,
 }));
 
 const { middleware } = await import("@/middleware");
@@ -126,5 +133,46 @@ describe("the middleware forwards /live on organization hosts", () => {
     const response = await run("validea.pubcommand.com", "/live/free-room");
     expect(response.status).toBe(404);
     expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});
+
+describe("the middleware forwards Live Rooms on custom domains (Settings → Domains)", () => {
+  const saved = { ...process.env };
+  beforeEach(() => {
+    process.env.ROOT_DOMAIN = "pubcommand.com";
+    process.env.ROOMS_API_URL = "https://rooms.up.railway.app";
+    process.env.ROOMS_API_TOKEN = TOKEN;
+    lookups.length = 0;
+  });
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+  const run = (host: string, path: string, method = "GET") => middleware(new NextRequest(`https://${host}${path}`, { method, headers: { host, cookie: "wr_pass=v; other=x" } }));
+
+  it("sends every path of a Live Rooms domain to Webinar Rooms under /live, signed with the custom host", async () => {
+    const home = await run("live.validea.com", "/");
+    expect(home.headers.get("x-middleware-rewrite")).toBe("https://rooms.up.railway.app/live");
+    const room = await run("live.validea.com", "/free-room?x=1");
+    expect(room.headers.get("x-middleware-rewrite")).toBe("https://rooms.up.railway.app/live/free-room?x=1");
+    const headers = forwarded(room);
+    expect(headers["x-rooms-host"]).toBe("live.validea.com");
+    expect(headers["x-rooms-proxy"]).toBe(roomsSideSignature("live.validea.com", TOKEN));
+    expect(headers.cookie).toBe("wr_pass=v");
+  });
+
+  it("forwards /live on any custom domain before the lookup (no await before an upload's body)", async () => {
+    const response = await run("validea.com", "/live/api/rooms/r/upload", "POST");
+    expect(response.headers.get("x-middleware-rewrite")).toBe("https://rooms.up.railway.app/live/api/rooms/r/upload");
+    expect(forwarded(response)["x-rooms-host"]).toBe("validea.com");
+    expect(lookups).toEqual([]);
+  });
+
+  it("keeps the other pages of a custom domain, and the www redirect", async () => {
+    const page = (await run("validea.com", "/about")).headers.get("x-middleware-rewrite") ?? "";
+    expect(new URL(page, "https://x").pathname).toBe("/sites/public/validea/w/site/about");
+    const www = await run("www.live.validea.com", "/free-room");
+    expect(www.status).toBe(308);
+    expect(www.headers.get("location")).toBe("https://live.validea.com/free-room");
+    expect((await run("unknown.example.com", "/")).status).toBe(404);
   });
 });

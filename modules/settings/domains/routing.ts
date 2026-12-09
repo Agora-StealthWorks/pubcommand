@@ -43,6 +43,19 @@ export const REFUSED_PREFIXES = [
   "_next",
 ] as const;
 
+/**
+ * The Live Rooms target: a domain pointed at it shows the brand's webinar rooms
+ * (`live.brand.com/my-room` → the room). Its requests are forwarded to Webinar Rooms like
+ * `/live` on an organization host (apps/web/src/features/rooms/proxy.ts). On every custom
+ * host, whatever its target, `/live` and `/live/…` go to Webinar Rooms too.
+ */
+export const ROOMS_TARGET_PATH = "/live";
+
+/** Is this request path under Live Rooms' `/live`? */
+export function isLivePath(pathname: string): boolean {
+  return pathname === ROOMS_TARGET_PATH || pathname.startsWith(`${ROOMS_TARGET_PATH}/`);
+}
+
 const SEGMENT = /^[a-z0-9][a-z0-9._~-]*$/i;
 
 export type TargetPathCheck = { ok: true; path: string } | { ok: false; reason: string };
@@ -61,6 +74,7 @@ export function normalizeTargetPath(input: string): TargetPathCheck {
   if (/[?#]/.test(value)) return { ok: false, reason: "Leave out the ? and # parts; use a plain path." };
   if (!value.startsWith("/")) value = `/${value}`;
   const segments = value.split("/").filter(Boolean);
+  if (segments.length === 1 && segments[0]!.toLowerCase() === "live") return { ok: true, path: ROOMS_TARGET_PATH };
   if (segments.length < 2) return { ok: false, reason: "Point at a specific page, like /f/my-form." };
   if (!segments.every((segment) => SEGMENT.test(segment) && segment !== "." && segment !== "..")) {
     return { ok: false, reason: "Use letters, numbers and hyphens only in the path." };
@@ -96,6 +110,8 @@ export function publicInternalPath(orgSlug: string, publicPath: string): string 
 
 export type CustomHostDecision =
   | { kind: "rewrite"; pathname: string; publicPath: string }
+  /** Forward to Webinar Rooms at `roomsPath` (always under /live). */
+  | { kind: "rooms"; roomsPath: string }
   | { kind: "redirect"; location: string }
   | { kind: "not_found" };
 
@@ -130,8 +146,11 @@ export function decideCustomHost(input: {
   }
   const segment = firstSegment(pathname);
   if ((REFUSED_PREFIXES as readonly string[]).includes(segment)) return { kind: "not_found" };
+  if (isLivePath(pathname)) return { kind: "rooms", roomsPath: pathname };
   const target = normalizeTargetPath(targetPath);
   if (!target.ok) return { kind: "not_found" };
+  // A Live Rooms domain: "/" → /live, "/my-room" → /live/my-room.
+  if (target.path === ROOMS_TARGET_PATH) return { kind: "rooms", roomsPath: joinPath(ROOMS_TARGET_PATH, pathname) };
   const publicPath = (PUBLIC_PREFIXES as readonly string[]).includes(segment) && pathname.split("/").length > 2
     ? pathname
     : joinPath(target.path, pathname);

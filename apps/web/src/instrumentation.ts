@@ -30,6 +30,10 @@ export async function register() {
     // old calendar promo Brain notes of draft promos are retired. Never blocks boot.
     const { ensurePromoProjectsSwitchedOver } = await import("./features/promo-projects/switch-over");
     void ensurePromoProjectsSwitchedOver().catch((error: unknown) => console.warn("[promo-projects] switch-over check failed", error));
+    // Live Rooms: every brand without a room address gets one (Free Market Society keeps watch.freemarketsociety.org,
+    // saved first; everyone else gets <org slug>.<root>/live). Never overwrites a stored address. Never blocks boot.
+    const { applyDefaultRoomAddresses } = await import("./features/rooms/boot-defaults");
+    void applyDefaultRoomAddresses().catch((error: unknown) => console.warn("[rooms] default room addresses failed", error));
     // Every publishing schedule on the Calendar now, not at the next 04:23 job (idempotent; runs per publication are
     // serialized by an advisory lock, so two instances booting together never double an item). Never blocks boot.
     const { syncScheduleFeedForAll } = await import("./features/calendar/schedule-feed");

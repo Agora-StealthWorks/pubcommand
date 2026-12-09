@@ -689,11 +689,12 @@ export function formatDuration(seconds: number | null | undefined): string {
  * only use its brand's streams; publications are linked by id). `toIso` turns the date-time field
  * (the organization's time zone) into an ISO time.
  */
-export function parseRoomForm(form: FormLike, allowed: { streamIds: readonly string[] }): Parsed<RoomFormValues> {
+export function parseRoomForm(form: FormLike, allowed: { streamIds: readonly string[]; currentSlug?: string | null }): Parsed<RoomFormValues> {
   const title = str(form, "title", 200);
   if (!title) return { ok: false, error: "Give the room a title." };
   const slug = slugify(str(form, "slug", 80) || title);
-  const slugError = roomSlugProblem(slug);
+  // A room that already has its link name keeps it, even a reserved one (a production room is called "live").
+  const slugError = slug === allowed.currentSlug ? null : roomSlugProblem(slug);
   if (slugError) return { ok: false, error: slugError };
   const streamId = str(form, "streamId", 64) || null;
   if (streamId && !allowed.streamIds.includes(streamId)) return { ok: false, error: "Pick one of this brand's streams." };
@@ -1598,6 +1599,13 @@ export function roomsAt(origin: string, path: string): string {
 /** A room's viewer link: <origin>/live/<slug>. */
 export function roomUrl(base: string, slug: string): string {
   return roomsAt(base, `/${encodeURIComponent(slug)}`);
+}
+
+/** The room settings to send on update: the link name only when it changed (Webinar Rooms re-checks a sent one against its reserved names). */
+export function roomUpdateValues<T extends { slug: string }>(values: T, currentSlug: string | null | undefined): T | Omit<T, "slug"> {
+  if (values.slug !== currentSlug) return values;
+  const { slug: _unchanged, ...rest } = values;
+  return rest;
 }
 
 /** Link names Webinar Rooms keeps for its own pages (RESERVED_SLUGS in its src/lib/paths.ts). */

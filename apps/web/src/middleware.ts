@@ -1,7 +1,7 @@
 import { GATE_COOKIE, SESSION_COOKIE } from "@pubcommand/auth/edge";
 import { decideAdminAccess, resolveSite, staffTwoFactorRequiredBy, type PlatformRole } from "@pubcommand/core";
 import { NextResponse, type NextRequest } from "next/server";
-import { customDomainResponse, stripCustomDomainHeaders } from "./features/domains/middleware";
+import { customDomainResponse, customRoomsResponse, stripCustomDomainHeaders } from "./features/domains/middleware";
 import { roomsProxyResponse } from "./features/rooms/proxy";
 import { GATE_RETRY_COOKIE, openGateSync } from "./lib/gate-sync";
 
@@ -12,15 +12,16 @@ export async function middleware(request: NextRequest) {
   if (site.kind === "unknown") {
     // Custom domains (Settings → Domains): a host we do not own may be an org's
     // custom domain, which serves only that org's public pages. Anything else
-    // stays a 404. See features/domains/middleware.ts.
+    // stays a 404. See features/domains/middleware.ts. `/live…` goes to Live Rooms first, synchronously.
+    const live = customRoomsResponse(request, site.host, rootDomain);
+    if (live) return live;
     const custom = await customDomainResponse(request, site.host, rootDomain);
     return custom ?? new NextResponse("Unknown host", { status: 404 });
   }
 
   // Live Rooms: /live and /live/* on an organization host are Webinar Rooms' public pages and API,
-  // forwarded before any sign-in or organization handling (features/rooms/proxy.ts). Organization
-  // custom domains (Settings → Domains) are not forwarded: a brand's own room domain points at
-  // the Webinar Rooms service directly.
+  // forwarded before any sign-in or organization handling (features/rooms/proxy.ts). Custom domains
+  // (Settings → Domains) are forwarded above, with their own host.
   if (site.kind === "org") {
     const rooms = roomsProxyResponse(request, host ?? "");
     if (rooms) return rooms;

@@ -21,7 +21,7 @@ import {
   eventChatsOf, parseEventChats, eventChatsApiBody, eventChatButtons, MODE_HAS_EVENT_CHATS, ROOM_MODES, parseBotForm, parseChannelBots,
   ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
-  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, roomsAt, roomSlugProblem, slugify, themeApiBody, themeFromBranding } from "./rooms";
+  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, roomsAt, roomSlugProblem, roomUpdateValues, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
   return {
@@ -177,6 +177,16 @@ describe("room form", () => {
   it("refuses another brand's stream and an unknown sidebar", () => {
     expect(parseRoomForm(form({ ...base, streamId: "other" }), allowed)).toMatchObject({ ok: false });
     expect(parseRoomForm(form({ ...base, sidebar: "BOTH" }), allowed)).toMatchObject({ ok: false });
+  });
+  it("lets a room keep a reserved link name it already has, but never take one", () => {
+    // A production room is called "live": saving its settings must not fail.
+    const kept = parseRoomForm(form({ ...base, slug: "live", streamId: "s2" }), { ...allowed, currentSlug: "live" });
+    expect(kept).toMatchObject({ ok: true, values: { slug: "live" } });
+    expect(kept.ok && roomUpdateValues(kept.values, "live")).not.toHaveProperty("slug");
+    expect(parseRoomForm(form({ ...base, slug: "live", streamId: "s2" }), allowed)).toMatchObject({ ok: false, error: expect.stringContaining("taken by a page of its own") });
+    expect(parseRoomForm(form({ ...base, slug: "staff", streamId: "s2" }), { ...allowed, currentSlug: "live" })).toMatchObject({ ok: false });
+    const renamed = parseRoomForm(form({ ...base, slug: "new-name", streamId: "s2" }), { ...allowed, currentSlug: "live" });
+    expect(renamed.ok && roomUpdateValues(renamed.values, "live")).toMatchObject({ slug: "new-name" });
   });
   it("slugify keeps only safe characters", () => {
     expect(slugify("  Hello, World! Ünïcode  ")).toBe("hello-world-unicode");

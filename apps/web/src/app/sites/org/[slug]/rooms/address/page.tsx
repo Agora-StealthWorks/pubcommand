@@ -1,28 +1,24 @@
-import { Button, Input, Label } from "@pubcommand/ui";
+import { tenantDb } from "@pubcommand/db";
+import { Button } from "@pubcommand/ui";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
-import { RecordsTable, StatusPill } from "@/features/domains/ui";
-import {
-  cancelRoomDomainAction,
-  checkRoomAddressAction,
-  connectRoomAddressAction,
-  keepCurrentRoomAddressAction,
-  saveRoomAddressTargetAction,
-  useOrgRoomAddressAction,
-} from "@/features/rooms/address-actions";
+import { ROOMS_TARGET_PATH, roomsTargetValue } from "@/features/domains/targets";
+import { StatusPill } from "@/features/domains/ui";
+import { keepCurrentRoomAddressAction, useOrgRoomAddressAction } from "@/features/rooms/address-actions";
 import { brandHostMap, brandHostOf, hostOf, orgRoomsHost, originForBrand } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
-import { cnameTarget, roomDomainFor, roomsRailwayFromEnv } from "@/features/rooms/room-address";
 import { NotConnected } from "@/features/rooms/ui";
 import { rootDomain } from "@/lib/auth";
+import type { DomainStatus } from "../../../../../../../../../modules/settings/domains/status";
 import { roomsAt } from "../../../../../../../../../modules/rooms/rooms";
 
 /**
  * Live Rooms → Room address: where this brand's rooms open. By default the organization's PubCommand
- * address (https://<org>.<root>/live/<room>, forwarded to Webinar Rooms by the middleware); or the
- * brand's own domain (a CNAME to the Webinar Rooms service). A brand that has not chosen yet (rooms
- * still on ROOMS_PUBLIC_URL, like Free Market Society) is asked, never moved on its own.
- * Organization admins (rooms.manage).
+ * address (https://<org>.<root>/live/<room>, forwarded to Webinar Rooms by the middleware), saved
+ * for every brand at boot (features/rooms/boot-defaults.ts); Free Market Society keeps
+ * ROOMS_PUBLIC_URL's host. A brand's own domain is connected in Settings → Domains (target Live
+ * Rooms) and becomes its address once Active. Organization admins (rooms.manage).
  */
 export default async function RoomAddressPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { slug } = await params;
@@ -32,18 +28,24 @@ export default async function RoomAddressPage({ params, searchParams }: { params
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
-  const [map, pending] = await Promise.all([brandHostMap(api), roomDomainFor(ctx.resolved.id, ctx.brand.id)]);
+  const [map, domains] = await Promise.all([
+    brandHostMap(api),
+    tenantDb(ctx.resolved.id).customDomain.findMany({
+      where: { brandId: ctx.brand.id, targetPath: ROOMS_TARGET_PATH, redirectToHost: null },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, hostname: true, status: true },
+    }),
+  ]);
   const current = originForBrand(map, ctx.brand.id, api.config.publicUrl);
   const ownHost = brandHostOf(map, ctx.brand.id);
   const orgHost = orgRoomsHost(ctx.resolved.slug, rootDomain());
   const orgLive = orgHost ? roomsAt(`https://${orgHost}`, "/") : null;
   const onOrg = !!ownHost && ownHost === orgHost;
   const publicHost = hostOf(api.config.publicUrl);
-  const undecided = map.supported && !ownHost;
-  const railway = roomsRailwayFromEnv();
-  const target = pending ? cnameTarget(pending.records) : null;
-  const live = !!pending && ownHost === pending.hostname;
+  const onDomain = domains.find((d) => d.hostname === ownHost && d.status === "ACTIVE");
+  const waiting = domains.filter((d) => d.status !== "ACTIVE");
   const example = `${roomsAt(current, "/")}/<room>`;
+  const connectHref = `/settings/domains?${new URLSearchParams({ target: roomsTargetValue(ctx.brand.id) }).toString()}#connect`;
 
   return (
     <div className="space-y-4">
@@ -59,14 +61,16 @@ export default async function RoomAddressPage({ params, searchParams }: { params
         <p className="text-xs text-muted">
           {onOrg
             ? "Your organization's PubCommand address."
-            : ownHost
-              ? ownHost === publicHost
-                ? `Kept on ${ownHost}.`
-                : "This brand's own domain."
-              : `Not chosen yet: rooms open on ${publicHost ?? "the Live Rooms address"}.`}
+            : onDomain
+              ? "Your own domain, connected in Settings → Domains. To change it, change or remove the domain there."
+              : ownHost
+                ? ownHost === publicHost
+                  ? `Kept on ${ownHost}.`
+                  : "This brand's own domain."
+                : `No address saved yet: rooms open on ${publicHost ?? "the Live Rooms address"}.`}
         </p>
-        {!map.supported ? <p className="text-sm text-[#b54708]">Webinar Rooms needs its latest update before brands can have their own address.</p> : null}
-        {ownHost && !onOrg && orgLive ? (
+        {!map.supported ? <p className="text-sm text-[#b54708]">Webinar Rooms can&apos;t be reached or needs its latest update before brands have their own address.</p> : null}
+        {ownHost && !onOrg && !onDomain && orgLive ? (
           <form action={useOrgRoomAddressAction} className="flex flex-wrap items-center gap-2 pt-1">
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" required className="h-4 w-4" />
@@ -79,12 +83,12 @@ export default async function RoomAddressPage({ params, searchParams }: { params
         ) : null}
       </section>
 
-      {undecided && publicHost ? (
+      {map.supported && !ownHost && publicHost ? (
         <section className="max-w-3xl space-y-3 rounded-xl border border-[#fedf89] bg-[#fffcf5] p-4 sm:p-5">
-          <h2 className="text-base font-semibold">Your rooms are on {publicHost}</h2>
+          <h2 className="text-base font-semibold">No address saved for {ctx.brand.name} yet</h2>
           <p className="text-sm text-muted">
-            Pick where {ctx.brand.name}&apos;s rooms open. Nothing moves until you press a button. If {publicHost} is {ctx.brand.name}&apos;s own domain, keep the rooms there: it already
-            works, so no DNS change is needed.
+            PubCommand saves every brand&apos;s address on its own when it starts. It hasn&apos;t for this brand yet, so its rooms open on {publicHost}. If {publicHost} is{" "}
+            {ctx.brand.name}&apos;s own domain, keep the rooms there.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <form action={keepCurrentRoomAddressAction}>
@@ -95,82 +99,48 @@ export default async function RoomAddressPage({ params, searchParams }: { params
             {orgLive ? (
               <form action={useOrgRoomAddressAction}>
                 <Button type="submit" size="sm" variant="secondary">
-                  Move rooms to {orgLive.replace(/^https:\/\//, "")}
+                  Use {orgLive.replace(/^https:\/\//, "")}
                 </Button>
               </form>
             ) : null}
           </div>
-          <p className="text-xs text-muted">Moving changes every room link of this brand. Links already sent out on {publicHost} keep working: they forward to the new address.</p>
         </section>
       ) : null}
 
-      {map.supported && !pending && (!ownHost || onOrg) ? (
+      {waiting.length ? (
+        <section className="max-w-3xl space-y-2 rounded-xl border border-line bg-white p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Being connected</h2>
+          <ul className="space-y-1 text-sm">
+            {waiting.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-2">
+                <span className="break-all font-mono">{d.hostname}</span>
+                <StatusPill status={d.status as DomainStatus} />
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">
+            Rooms move there once the domain is Active. Follow its DNS steps in{" "}
+            <Link href="/settings/domains" className="text-accent hover:underline">
+              Settings → Domains
+            </Link>
+            .
+          </p>
+        </section>
+      ) : null}
+
+      {map.supported && !onDomain && !waiting.length && ownHost !== publicHost ? (
         <section className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
           <h2 className="text-base font-semibold">Use your own domain</h2>
-          <p className="text-sm text-muted">Use a subdomain of your website, like live.yourbrand.com. Rooms keep working on the current address until the new one is ready.</p>
-          <form action={connectRoomAddressAction} className="flex flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <Label htmlFor="room-host">Domain</Label>
-              <Input id="room-host" name="host" required maxLength={253} placeholder="live.yourbrand.com" autoComplete="off" />
-            </div>
-            <Button type="submit">Connect domain</Button>
-          </form>
-        </section>
-      ) : null}
-
-      {pending && !live ? (
-        <section className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold [overflow-wrap:anywhere]">{pending.hostname}</h2>
-            <StatusPill status={pending.status} />
-          </div>
-          <ol className="list-decimal space-y-2 pl-5 text-sm">
-            {!pending.railwayDomainId ? (
-              <li>
-                <span className="font-semibold">A PubCommand platform admin adds the domain in Railway.</span>{" "}
-                <span className="text-muted">
-                  Railway → the Webinar Rooms project → the <span className="font-mono">web</span> service → Settings → Networking → Custom Domain → type {pending.hostname}, port 3110. Railway then shows
-                  a CNAME target: save it below.
-                  {railway.missing.length ? ` (PubCommand can do this itself once ${railway.missing.join(", ")} ${railway.missing.length > 1 ? "are" : "is"} set.)` : ""}
-                </span>
-                <form action={saveRoomAddressTargetAction} className="mt-2 flex flex-wrap items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Label htmlFor="room-target">CNAME target from Railway</Label>
-                    <Input id="room-target" name="target" required maxLength={253} placeholder="abc123.up.railway.app" defaultValue={target ?? ""} autoComplete="off" />
-                  </div>
-                  <Button type="submit" size="sm" variant="secondary">
-                    Save target
-                  </Button>
-                </form>
-              </li>
-            ) : null}
-            <li>
-              <span className="font-semibold">At your DNS provider, add a CNAME record: </span>
-              <span className="break-all font-mono">
-                {pending.hostname} → {target ?? "(the target Railway shows)"}
-              </span>
-              <span className="block text-muted">Turn any proxy or CDN off (DNS only) so the certificate can be issued.</span>
-            </li>
-            <li>
-              <span className="font-semibold">Press Check again.</span>{" "}
-              <span className="text-muted">Once the domain answers with a working certificate, {ctx.brand.name}&apos;s rooms move there. DNS can take up to an hour.</span>
-            </li>
-          </ol>
-          {pending.records.length > 0 ? <RecordsTable records={pending.records} managed={false} /> : null}
-          {pending.error ? <p className="text-sm text-[#b54708] [overflow-wrap:anywhere]">{pending.error}</p> : null}
-          <p className="text-xs text-muted">{pending.lastCheckedAt ? `Last checked ${pending.lastCheckedAt.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC.` : "Not checked yet."}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <form action={checkRoomAddressAction}>
-              <Button type="submit" size="sm">
-                Check again
-              </Button>
-            </form>
-            <form action={cancelRoomDomainAction}>
-              <Button type="submit" size="sm" variant="secondary">
-                Cancel this domain
-              </Button>
-            </form>
-          </div>
+          <p className="text-sm text-muted">
+            Connect a domain like live.yourbrand.com in Settings → Domains and choose {ctx.brand.name}&apos;s rooms as its page. Rooms keep working on the current address until the
+            domain is Active.
+          </p>
+          <Link
+            href={connectHref}
+            className="inline-flex min-h-11 items-center justify-center rounded-md border border-accent bg-accent px-4 text-sm font-semibold text-white hover:bg-[#1e40af]"
+          >
+            Use your own domain
+          </Link>
         </section>
       ) : null}
     </div>

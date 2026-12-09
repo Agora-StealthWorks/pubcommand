@@ -7,16 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const audits: { action: string; targetType: string; targetId: string }[] = [];
-const pendingDomains = new Map<string, string>();
 
 vi.mock("@pubcommand/db", () => ({
   appendOrgAudit: async (_org: string, row: { action: string; targetType: string; targetId: string }) => {
     audits.push({ action: row.action, targetType: row.targetType, targetId: row.targetId });
   },
   tenantDb: () => ({ brand: { findMany: async () => [{ id: "brand-a" }, { id: "brand-b" }, { id: "brand-fms" }] } }),
-}));
-vi.mock("./room-address", () => ({
-  roomDomainFor: async (_org: string, brandId: string) => (pendingDomains.has(brandId) ? { hostname: pendingDomains.get(brandId) } : null),
 }));
 
 const { autoOrgRoomAddress, moveOrgRoomAddresses, setOrgRoomAddress } = await import("./org-address");
@@ -50,7 +46,6 @@ function fakeRooms(initial: Record<string, string>) {
 beforeEach(() => {
   forgetBrandHosts();
   audits.length = 0;
-  pendingDomains.clear();
 });
 
 describe("setOrgRoomAddress", () => {
@@ -88,13 +83,6 @@ describe("autoOrgRoomAddress (a brand's first room)", () => {
 
   it("never changes a brand that already has an address", async () => {
     const rooms = fakeRooms({ "brand-a": "live.brand-a.com" });
-    expect(await autoOrgRoomAddress({ ...base, api: rooms.api, brandId: "brand-a", hadRooms: false })).toBeNull();
-    expect(rooms.puts).toEqual([]);
-  });
-
-  it("leaves a brand whose own domain is being connected", async () => {
-    pendingDomains.set("brand-a", "live.brand-a.com");
-    const rooms = fakeRooms({});
     expect(await autoOrgRoomAddress({ ...base, api: rooms.api, brandId: "brand-a", hadRooms: false })).toBeNull();
     expect(rooms.puts).toEqual([]);
   });

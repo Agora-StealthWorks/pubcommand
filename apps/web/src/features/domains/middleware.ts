@@ -12,11 +12,17 @@
  *   x-pc-custom-host  the custom hostname
  *   x-pc-custom-org   the org slug it belongs to
  * These are always stripped from what the client sent first.
+ *
+ * Live Rooms: `/live` and `/live/…` on any custom host, and every path of a domain pointed at
+ * Live Rooms (target `/live`), are forwarded to Webinar Rooms with the custom host signed as
+ * `x-rooms-host` (features/rooms/proxy.ts). `/live…` is forwarded before the database lookup,
+ * synchronously: an await before the rewrite would cut off large uploads.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isPlatformHost } from "../../../../../modules/settings/domains/hostname";
-import { decideCustomHost } from "../../../../../modules/settings/domains/routing";
+import { decideCustomHost, isLivePath } from "../../../../../modules/settings/domains/routing";
+import { roomsProxyResponse } from "../rooms/proxy";
 import { resolveCustomHost } from "./resolve";
 
 export const CUSTOM_HOST_HEADER = "x-pc-custom-host";
@@ -26,6 +32,16 @@ export function stripCustomDomainHeaders(headers: Headers): Headers {
   headers.delete(CUSTOM_HOST_HEADER);
   headers.delete(CUSTOM_ORG_HEADER);
   return headers;
+}
+
+/**
+ * `/live…` on a host the platform does not own: forwarded to Webinar Rooms without awaiting
+ * anything. Only domains registered on the Railway service reach PubCommand at all, and Webinar
+ * Rooms serves a host only for the brand that stores it. Null for other paths.
+ */
+export function customRoomsResponse(request: NextRequest, host: string, rootDomain: string): NextResponse | null {
+  if (!host || isPlatformHost(host, rootDomain) || !isLivePath(request.nextUrl.pathname)) return null;
+  return roomsProxyResponse(request, host);
 }
 
 /** Response for a host the platform does not own, or null to fall back to the 404. */
@@ -44,6 +60,9 @@ export async function customDomainResponse(request: NextRequest, host: string, r
   });
   if (decision.kind === "redirect") return NextResponse.redirect(decision.location, 308);
   if (decision.kind === "not_found") return new NextResponse("Not found", { status: 404 });
+  if (decision.kind === "rooms") {
+    return roomsProxyResponse({ headers: request.headers, nextUrl: { pathname: decision.roomsPath, search } }, host);
+  }
 
   const headers = stripCustomDomainHeaders(new Headers(request.headers));
   headers.set("x-pc-pathname", decision.publicPath);
