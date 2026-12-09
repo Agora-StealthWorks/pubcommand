@@ -29,12 +29,13 @@ Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch
 
 ## Room settings follow the mode
 
-A room's **Settings** tab shows only what its current mode uses. The top says which mode the room is in and what it plays, with a **Change mode** link to **Live controls**.
+A room's **Settings** tab starts with the settings its current mode uses. The top says which mode the room is in and what it plays, with a **Change mode** link to **Live controls**.
 
-- **Live + chat** and **Live only** show **Live video** (stream or YouTube, Vimeo or Wistia link, video size) and **Before the show**.
-- **Evergreen** shows **Recording and schedule**. A YouTube link or the live stream is not played in Evergreen.
-- **Beside the video** shows for Live + chat and Evergreen.
-- Settings for other modes are hidden, not deleted: switch back and they are still there.
+- **Live + chat** and **Live only** use **Live video** (stream or YouTube, Vimeo or Wistia link, video size) and **Before the show**.
+- **Evergreen** uses **Recording and schedule**. A YouTube link or the live stream is not played in Evergreen.
+- **Beside the video** is used in Live + chat and Evergreen.
+
+Settings for the other modes are at the bottom, under **Settings for other modes** (click to open). Each one says which modes use it. You can change them and save as usual, for example to paste the YouTube link before you switch an Evergreen room to Live + chat.
 
 When you switch to a mode whose video isn't set up yet, Live controls warns you first. Press **Switch to … anyway** to go ahead.
 

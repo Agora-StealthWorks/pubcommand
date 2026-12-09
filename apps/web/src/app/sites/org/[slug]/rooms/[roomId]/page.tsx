@@ -1,6 +1,8 @@
 import { Button, Input, Label } from "@pubcommand/ui";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import type { RemoteRoom } from "@/features/rooms/client";
 import { Denied, Flash } from "@/components/ui";
 import {
   updateRoomAction,
@@ -34,7 +36,10 @@ import {
   roomModeNow,
   roomUrl,
   sidebarLabel,
+  type RoomMode,
 } from "../../../../../../../../../modules/rooms/rooms";
+
+const ROOM_FORM = "room-settings";
 
 export default async function RoomSettingsPage({
   params,
@@ -61,14 +66,13 @@ export default async function RoomSettingsPage({
       api.report(roomId),
     ]);
     const [events, sessions] = await Promise.all([
-      target === "LIVE_CHAT" || target === "LIVE_ONLY"
-        ? roomEventOptions(
-            ctx.resolved.id,
-            ctx.brand.id,
-            zone,
-            room.calendarEventRef ?? null,
-          )
-        : Promise.resolve([]),
+      // Every room shows Before the show (for its own mode, or under "Settings for other modes").
+      roomEventOptions(
+        ctx.resolved.id,
+        ctx.brand.id,
+        zone,
+        room.calendarEventRef ?? null,
+      ),
       // null while Webinar Rooms runs a build without the sessions list.
       target === "EVERGREEN"
         ? api.sessions(roomId, 5).catch(() => null)
@@ -80,6 +84,9 @@ export default async function RoomSettingsPage({
   }
   const { room, streams, zone, report, target, events, sessions } = data;
   const { switchingTo } = roomModeNow(room);
+  const liveNow = MODE_HAS_LIVE_VIDEO[target];
+  const sidebarNow = MODE_HAS_SIDEBAR[target];
+  const chatNow = target === "COMMUNITY" || target === "LIVE_CHAT";
   const url = roomUrl(api.config.publicUrl, room.slug);
   const disabled = !access.can.write;
   return (
@@ -146,11 +153,13 @@ export default async function RoomSettingsPage({
         </div>
         <p className="mt-1 text-sm text-muted">{MODE_PLAYS[target]}</p>
         <p className="mt-1 text-xs text-muted">
-          Settings for other modes are hidden here and kept as they are.
+          Settings for other modes are at the bottom, under &quot;Settings for
+          other modes&quot;: set them up before you switch.
         </p>
       </div>
 
       <form
+        id={ROOM_FORM}
         action={updateRoomAction}
         className="max-w-3xl space-y-5 rounded-xl border border-line bg-white p-4 sm:p-5"
       >
@@ -198,33 +207,6 @@ export default async function RoomSettingsPage({
               />
             </div>
           </div>
-          {MODE_HAS_SIDEBAR[target] ? (
-            <div className="space-y-1.5 border-t border-line pt-4">
-              <h3 className="text-base font-semibold">
-                <label htmlFor="s-sidebar">Beside the video</label>
-              </h3>
-              <select
-                id="s-sidebar"
-                name="sidebar"
-                className="pc-control w-full sm:w-64"
-                defaultValue={room.sidebar}
-              >
-                {SIDEBARS.map((s) => (
-                  <option key={s} value={s}>
-                    {sidebarLabel(target, s)}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-muted">
-                {target === "EVERGREEN"
-                  ? "Pre-loaded chat replays its messages at their times (Chat tab → script). The Q&A box takes private questions only staff see."
-                  : "Chat or the private Q&A box, never both. Questions are seen only by staff."}
-              </p>
-            </div>
-          ) : (
-            // Live only and Community rooms have no sidebar; keep the stored choice.
-            <input type="hidden" name="sidebar" value={room.sidebar} />
-          )}
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -245,111 +227,27 @@ export default async function RoomSettingsPage({
           </div>
         </fieldset>
 
-        {MODE_HAS_LIVE_VIDEO[target] ? (
+        {liveNow ? (
           <fieldset
             disabled={disabled}
             className="space-y-4 border-t border-line pt-4"
           >
             <h3 className="text-base font-semibold">Live video</h3>
-            <div className="space-y-1.5 sm:w-1/2">
-              <Label htmlFor="s-stream">Stream</Label>
-              <select
-                id="s-stream"
-                name="streamId"
-                className="pc-control w-full"
-                defaultValue={room.streamId ?? ""}
-              >
-                <option value="">No stream</option>
-                {streams.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              {VIDEO_SOURCES.map((source) => (
-                <label
-                  key={source}
-                  className="flex min-h-11 items-center gap-2 text-sm"
-                >
-                  <input
-                    type="radio"
-                    name="videoSource"
-                    value={source}
-                    defaultChecked={(room.videoSource ?? "IVS") === source}
-                    className="h-4 w-4"
-                  />
-                  {VIDEO_SOURCE_LABELS[source]}
-                </label>
-              ))}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="s-embed">YouTube, Vimeo or Wistia link</Label>
-                <Input
-                  id="s-embed"
-                  name="embedUrl"
-                  type="url"
-                  maxLength={500}
-                  placeholder="https://www.youtube.com/watch?v=…"
-                  defaultValue={room.embedUrl ?? ""}
-                />
-                <p className="text-xs text-muted">
-                  Used when the video comes from a link. Other sites are
-                  refused.
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="s-width">Video size (px wide)</Label>
-                <Input
-                  id="s-width"
-                  name="videoWidth"
-                  type="number"
-                  inputMode="numeric"
-                  min={VIDEO_WIDTH.min}
-                  max={VIDEO_WIDTH.max}
-                  step={10}
-                  defaultValue={room.videoWidth ?? VIDEO_WIDTH.fallback}
-                  className="w-32"
-                />
-                <p className="text-xs text-muted">
-                  {VIDEO_WIDTH.min} to {VIDEO_WIDTH.max}. The video also shrinks
-                  to fit the screen.
-                </p>
-              </div>
-            </div>
+            <LiveVideoFields room={room} streams={streams} />
           </fieldset>
-        ) : (
-          // Evergreen and Community rooms don't play the live video: keep the saved choices.
-          <>
-            <input type="hidden" name="streamId" value={room.streamId ?? ""} />
-            <input
-              type="hidden"
-              name="videoSource"
-              value={room.videoSource ?? "IVS"}
-            />
-            <input type="hidden" name="embedUrl" value={room.embedUrl ?? ""} />
-            <input
-              type="hidden"
-              name="videoWidth"
-              value={room.videoWidth ?? VIDEO_WIDTH.fallback}
-            />
-          </>
-        )}
-        {target === "COMMUNITY" || target === "LIVE_CHAT" ? (
-          <p className="border-t border-line pt-4 text-sm text-muted">
-            Chat channels and moderation are on the{" "}
-            <Link
-              href={`/rooms/${room.id}/chat`}
-              className="text-accent hover:underline"
-            >
-              Chat
-            </Link>{" "}
-            tab.
-          </p>
         ) : null}
+        {sidebarNow ? (
+          <fieldset
+            disabled={disabled}
+            className="space-y-1.5 border-t border-line pt-4"
+          >
+            <h3 className="text-base font-semibold">
+              <label htmlFor="s-sidebar">Beside the video</label>
+            </h3>
+            <SidebarField room={room} mode={target} />
+          </fieldset>
+        ) : null}
+        {chatNow ? <ChatPointer roomId={room.id} /> : null}
 
         <p className="border-t border-line pt-4 text-sm text-muted">
           Who gets in and the sign-up page are on the{" "}
@@ -377,42 +275,316 @@ export default async function RoomSettingsPage({
         )}
       </form>
 
-      <ScheduleForm
-        room={room}
-        mode={target}
-        zone={zone}
-        events={events}
-        sessions={sessions}
-        disabled={disabled}
-      />
+      {liveNow ? (
+        <ScheduleForm
+          room={room}
+          section="live"
+          shared
+          zone={zone}
+          events={events}
+          sessions={null}
+          disabled={disabled}
+        />
+      ) : null}
+      {target === "EVERGREEN" ? (
+        <>
+          <ScheduleForm
+            room={room}
+            section="evergreen"
+            shared
+            zone={zone}
+            events={[]}
+            sessions={sessions}
+            disabled={disabled}
+          />
+          {disabled ? null : <UploadRecording roomId={room.id} />}
+        </>
+      ) : null}
 
       <ResourcesForm room={room} mode={target} disabled={disabled} />
 
-      {disabled || target !== "EVERGREEN" ? null : (
-        <form
-          action={uploadRecordingAction}
-          className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5"
-        >
-          <input type="hidden" name="roomId" value={room.id} />
-          <h3 className="text-base font-semibold">Upload a recording</h3>
-          <p className="text-xs text-muted">
-            An MP4 up to {Math.round(ROOM_FILE_MAX_BYTES.video / 1024 / 1024)}{" "}
-            MB, stored by PubCommand and set as this room&apos;s recording.
-            Larger recordings: put them on a video host and paste the link in
-            Recording and schedule.
-          </p>
-          <input
-            type="file"
-            name="recording"
-            accept="video/mp4"
-            required
-            className="block w-full text-sm"
-          />
-          <Button type="submit" variant="secondary">
-            Upload recording
-          </Button>
-        </form>
-      )}
+      <details className="max-w-3xl rounded-xl border border-dashed border-line bg-canvas p-3 sm:p-4">
+        <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-muted">
+          Settings for other modes
+        </summary>
+        <p className="mt-1 text-xs text-muted">
+          Not in use while this room is {MODE_LABELS[target]}. They stay saved,
+          and you can change them now to get ready before switching modes.
+        </p>
+        <div className="mt-3 space-y-4">
+          {liveNow ? null : (
+            <OtherMode
+              title="Live video"
+              usedIn="Live + chat and Live only"
+              now={MODE_LABELS[target]}
+            >
+              <fieldset
+                disabled={disabled}
+                className="min-w-0 space-y-4 rounded-xl border border-line bg-white p-4 sm:p-5"
+              >
+                <LiveVideoFields
+                  room={room}
+                  streams={streams}
+                  form={ROOM_FORM}
+                />
+                {disabled ? null : (
+                  <Button type="submit" form={ROOM_FORM} variant="secondary">
+                    Save room
+                  </Button>
+                )}
+              </fieldset>
+              <ScheduleForm
+                room={room}
+                section="live"
+                shared={target === "COMMUNITY"}
+                zone={zone}
+                events={events}
+                sessions={null}
+                disabled={disabled}
+              />
+            </OtherMode>
+          )}
+          {target === "EVERGREEN" ? null : (
+            <OtherMode
+              title="Recording and schedule"
+              usedIn="Evergreen"
+              now={MODE_LABELS[target]}
+            >
+              <ScheduleForm
+                room={room}
+                section="evergreen"
+                shared={false}
+                zone={zone}
+                events={[]}
+                sessions={null}
+                disabled={disabled}
+              />
+              {disabled ? null : <UploadRecording roomId={room.id} />}
+            </OtherMode>
+          )}
+          {sidebarNow ? null : (
+            <OtherMode
+              title="Beside the video"
+              usedIn="Live + chat and Evergreen"
+              now={MODE_LABELS[target]}
+            >
+              <fieldset
+                disabled={disabled}
+                className="min-w-0 space-y-2 rounded-xl border border-line bg-white p-4 sm:p-5"
+              >
+                <label htmlFor="s-sidebar" className="text-sm font-medium">
+                  Beside the video
+                </label>
+                <SidebarField room={room} mode={null} form={ROOM_FORM} />
+                {disabled ? null : (
+                  <Button type="submit" form={ROOM_FORM} variant="secondary">
+                    Save room
+                  </Button>
+                )}
+              </fieldset>
+            </OtherMode>
+          )}
+          {chatNow ? null : (
+            <OtherMode
+              title="Chat channels"
+              usedIn="Community and Live + chat"
+              now={MODE_LABELS[target]}
+            >
+              <ChatPointer roomId={room.id} />
+            </OtherMode>
+          )}
+        </div>
+      </details>
     </div>
+  );
+}
+
+/** One section in "Settings for other modes": muted, and says which modes use it. */
+function OtherMode({
+  title,
+  usedIn,
+  now,
+  children,
+}: {
+  title: string;
+  usedIn: string;
+  now: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-muted">
+        {title}: used in {usedIn} (this room is {now} now)
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Stream, video source and link, video size. `form` ties the fields to the room form when they sit outside it. */
+function LiveVideoFields({
+  room,
+  streams,
+  form,
+}: {
+  room: RemoteRoom;
+  streams: { id: string; name: string }[];
+  form?: string;
+}) {
+  return (
+    <>
+      <div className="space-y-1.5 sm:w-1/2">
+        <Label htmlFor="s-stream">Stream</Label>
+        <select
+          id="s-stream"
+          name="streamId"
+          form={form}
+          className="pc-control w-full"
+          defaultValue={room.streamId ?? ""}
+        >
+          <option value="">No stream</option>
+          {streams.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-2">
+        {VIDEO_SOURCES.map((source) => (
+          <label
+            key={source}
+            className="flex min-h-11 items-center gap-2 text-sm"
+          >
+            <input
+              type="radio"
+              name="videoSource"
+              form={form}
+              value={source}
+              defaultChecked={(room.videoSource ?? "IVS") === source}
+              className="h-4 w-4"
+            />
+            {VIDEO_SOURCE_LABELS[source]}
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="s-embed">YouTube, Vimeo or Wistia link</Label>
+          <Input
+            id="s-embed"
+            name="embedUrl"
+            form={form}
+            type="url"
+            maxLength={500}
+            placeholder="https://www.youtube.com/watch?v=…"
+            defaultValue={room.embedUrl ?? ""}
+          />
+          <p className="text-xs text-muted">
+            Used when the video comes from a link. Other sites are refused.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="s-width">Video size (px wide)</Label>
+          <Input
+            id="s-width"
+            name="videoWidth"
+            form={form}
+            type="number"
+            inputMode="numeric"
+            min={VIDEO_WIDTH.min}
+            max={VIDEO_WIDTH.max}
+            step={10}
+            defaultValue={room.videoWidth ?? VIDEO_WIDTH.fallback}
+            className="w-32"
+          />
+          <p className="text-xs text-muted">
+            {VIDEO_WIDTH.min} to {VIDEO_WIDTH.max}. The video also shrinks to
+            fit the screen.
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Chat or the Q&A box. `mode` null = shown for another mode (both meanings of Chat). */
+function SidebarField({
+  room,
+  mode,
+  form,
+}: {
+  room: RemoteRoom;
+  mode: RoomMode | null;
+  form?: string;
+}) {
+  return (
+    <>
+      <select
+        id="s-sidebar"
+        name="sidebar"
+        form={form}
+        className="pc-control w-full sm:w-64"
+        defaultValue={room.sidebar}
+      >
+        {SIDEBARS.map((s) => (
+          <option key={s} value={s}>
+            {mode
+              ? sidebarLabel(mode, s)
+              : s === "CHAT"
+                ? "Chat (pre-loaded chat in Evergreen)"
+                : sidebarLabel("LIVE_CHAT", s)}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted">
+        {mode === "EVERGREEN"
+          ? "Pre-loaded chat replays its messages at their times (Chat tab → script). The Q&A box takes private questions only staff see."
+          : "Chat or the private Q&A box, never both. Questions are seen only by staff."}
+      </p>
+    </>
+  );
+}
+
+function ChatPointer({ roomId }: { roomId: string }) {
+  return (
+    <p className="border-t border-line pt-4 text-sm text-muted">
+      Chat channels and moderation are on the{" "}
+      <Link
+        href={`/rooms/${roomId}/chat`}
+        className="text-accent hover:underline"
+      >
+        Chat
+      </Link>{" "}
+      tab.
+    </p>
+  );
+}
+
+function UploadRecording({ roomId }: { roomId: string }) {
+  return (
+    <form
+      action={uploadRecordingAction}
+      className="max-w-3xl space-y-3 rounded-xl border border-line bg-white p-4 sm:p-5"
+    >
+      <input type="hidden" name="roomId" value={roomId} />
+      <h3 className="text-base font-semibold">Upload a recording</h3>
+      <p className="text-xs text-muted">
+        An MP4 up to {Math.round(ROOM_FILE_MAX_BYTES.video / 1024 / 1024)} MB,
+        stored by PubCommand and set as this room&apos;s recording. Larger
+        recordings: put them on a video host and paste the link in Recording and
+        schedule.
+      </p>
+      <input
+        type="file"
+        name="recording"
+        accept="video/mp4"
+        required
+        className="block w-full text-sm"
+      />
+      <Button type="submit" variant="secondary">
+        Upload recording
+      </Button>
+    </form>
   );
 }

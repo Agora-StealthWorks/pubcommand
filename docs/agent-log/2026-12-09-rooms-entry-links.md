@@ -9,7 +9,7 @@
   - **Sign-ups** tab (Manage only): registrations with phone, answer and a Copy button for each personal link (opening a reader's link would sign staff in as them).
   - Client `registrations()` and `register()` for the admin registrations API.
 
-- **Settings by mode** (Stephen found freedom-room, Evergreen, showing a YouTube link that never plays there): a mode header with Change mode and what the mode plays; Live video only in Live modes, Recording and schedule only in Evergreen; hidden values sent back unchanged. Live controls warns before switching to a mode with no video set up. freedom-room's mode was left alone.
+- **Settings by mode** (Stephen found freedom-room, Evergreen, showing a YouTube link that never plays there): a mode header with Change mode and what the mode plays; the current mode's sections first and the other modes' sections in a collapsed "Settings for other modes" group (Stephen: staff set a room up before switching), still editable. Live controls warns before switching to a mode with no video set up. freedom-room's mode was left alone.
 
 ## Still open
 
