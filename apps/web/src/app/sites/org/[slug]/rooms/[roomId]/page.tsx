@@ -21,6 +21,7 @@ import { ScheduleForm } from "@/features/rooms/schedule-form";
 import {
   apiErrorMessage,
   brandRoom,
+  brandThemes,
   roomEventOptions,
   roomsZone,
 } from "@/features/rooms/server";
@@ -72,10 +73,11 @@ export default async function RoomSettingsPage({
     const room = await brandRoom(api, roomId, ctx.brand.id);
     const { mode, switchingTo } = roomModeNow(room);
     const target = switchingTo ?? mode;
-    const [streams, zone, report] = await Promise.all([
+    const [streams, zone, report, themes] = await Promise.all([
       api.listStreams(ctx.brand.id),
       roomsZone(ctx.resolved.id),
       api.report(roomId),
+      brandThemes(api, ctx.brand.id),
     ]);
     const [events, sessions] = await Promise.all([
       // Every room shows Before the show (for its own mode, or under "Settings for other modes").
@@ -90,11 +92,11 @@ export default async function RoomSettingsPage({
         ? api.sessions(roomId, 5).catch(() => null)
         : Promise.resolve(null),
     ]);
-    data = { room, streams, zone, report, target, events, sessions };
+    data = { room, streams, zone, report, target, events, sessions, themes };
   } catch (error) {
     return <ApiProblem message={apiErrorMessage(error)} />;
   }
-  const { room, streams, zone, report, target, events, sessions } = data;
+  const { room, streams, zone, report, target, events, sessions, themes } = data;
   const { switchingTo } = roomModeNow(room);
   const liveNow = MODE_HAS_LIVE_VIDEO[target];
   const sidebarNow = MODE_HAS_SIDEBAR[target];
@@ -251,6 +253,7 @@ export default async function RoomSettingsPage({
               <p className="text-xs text-muted">Empty shows no line.</p>
             </div>
           </div>
+          <ThemeField room={room} themes={themes} />
           <div className="space-y-1.5">
             <Label htmlFor="s-offline">Message while offline</Label>
             <Input
@@ -432,6 +435,36 @@ export default async function RoomSettingsPage({
           )}
         </div>
       </details>
+    </div>
+  );
+}
+
+/** General → Theme: which of the brand's themes the room uses (Live Rooms → Themes makes more). */
+function ThemeField({ room, themes }: { room: RemoteRoom; themes: { id: string; name: string }[] }) {
+  const sorted = [...themes].sort((a, b) => a.name.localeCompare(b.name));
+  const current = sorted.some((t) => t.id === room.themeId);
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="s-theme">Theme</Label>
+      <select id="s-theme" name="themeId" className="pc-control w-full" defaultValue={room.themeId}>
+        {current ? null : <option value={room.themeId}>Its own look (not in Themes yet)</option>}
+        {sorted.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted">
+        The room&apos;s logo, colours, background and fonts. Change the look on{" "}
+        <Link href={`/rooms/${room.id}/theme`} className="text-accent hover:underline">
+          Branding
+        </Link>
+        ; make or copy looks in{" "}
+        <Link href="/rooms/themes" className="text-accent hover:underline">
+          Themes
+        </Link>
+        .
+      </p>
     </div>
   );
 }

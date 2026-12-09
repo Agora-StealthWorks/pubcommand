@@ -32,6 +32,7 @@ import {
   roomModeNow,
   slugify,
   themeApiBody,
+  themeUsage,
   SLUG,
   type RoomMode,
   EVENT_CHAT_ACTIONS,
@@ -70,6 +71,8 @@ import {
   roomsSiteDomain,
   saveBrandShared,
   themeCopyBody,
+  ownedTheme,
+  sharedParts,
   unlessOlder,
 } from "./server";
 
@@ -239,23 +242,27 @@ export async function updateRoomAction(formData: FormData) {
   const back = `/rooms/${roomId}`;
   const ctx = await roomsAction("rooms.write", back);
   const result = await attempt(async () => {
-    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    const before = await brandRoom(ctx.api, roomId, ctx.brand.id);
     const streams = await ctx.api.listStreams(ctx.brand.id);
     const parsed = parseRoomForm(formData, {
       streamIds: streams.map((s) => s.id),
     });
     if (!parsed.ok) throw new RoomsApiError(400, "form", parsed.error);
-    const room = await ctx.api.updateRoom(roomId, parsed.values);
-    return { room };
+    // General → Theme: only one of this brand's own themes.
+    const themeId = text(formData, "themeId", 64);
+    const themeChange = themeId && themeId !== before.themeId ? (await ownedTheme(ctx.api, themeId, ctx.brand.id)).id : null;
+    const room = await ctx.api.updateRoom(roomId, { ...parsed.values, ...(themeChange ? { themeId: themeChange } : {}) });
+    return { room, themeChange, fromTheme: before.themeId };
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));
-  const { room } = result.value;
+  const { room, themeChange, fromTheme } = result.value;
   await audit(ctx, "rooms.room.updated", "room", room.id, {
     slug: room.slug,
     streamId: room.streamId,
     videoSource: room.videoSource ?? null,
     videoWidth: room.videoWidth ?? null,
   });
+  if (themeChange) await audit(ctx, "rooms.room.theme_changed", "room", room.id, { themeId: themeChange, fromThemeId: fromTheme });
   redirect(withMessage(back, "notice", "Room saved."));
 }
 
@@ -697,15 +704,25 @@ export async function setSidebarAction(formData: FormData) {
 
 // Theme ----------------------------------------------------------------------------------------
 
+/** Where a theme form goes back to: the room's Branding tab, or the theme's page in Themes. */
+function themeBack(roomId: string, themeId: string): string {
+  return roomId ? `/rooms/${roomId}/theme` : themeId ? `/rooms/themes/${themeId}` : "/rooms/themes";
+}
+
+/**
+ * Save a theme: from a room's Branding tab (roomId: that room's current theme) or from Live Rooms →
+ * Themes (themeId: a theme of this brand). Every room using the theme changes.
+ */
 export async function saveThemeAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
-  const back = `/rooms/${roomId}/theme`;
+  const themeId = text(formData, "themeId", 64);
+  const back = themeBack(roomId, themeId);
   const ctx = await roomsAction("rooms.write", back);
   const useBrand = text(formData, "intent") === "brand";
   const uploaded: string[] = [];
   const result = await attempt(async () => {
-    const room = await brandRoom(ctx.api, roomId, ctx.brand.id);
-    const { theme, owned } = await brandTheme(ctx.api, room, ctx.brand.id);
+    const room = roomId ? await brandRoom(ctx.api, roomId, ctx.brand.id) : null;
+    const { theme, owned } = room ? await brandTheme(ctx.api, room, ctx.brand.id) : { theme: await ownedTheme(ctx.api, themeId, ctx.brand.id), owned: true };
     let values: Record<string, string>;
     if (useBrand)
       values = {
@@ -717,8 +734,9 @@ export async function saveThemeAction(formData: FormData) {
         name: theme.name,
       };
     else {
-      // Images are uploads, never typed links: a new file replaces the image, "Remove" clears it,
-      // otherwise the saved image stays (read from the theme, not from the form).
+      // Logos are uploads, never typed links: a new file replaces the image, "Remove" clears it,
+      // otherwise the saved image stays (read from the theme, not from the form). The background
+      // picture may also be a typed https link (read from the form).
       const images: Record<string, string> = {};
       for (const field of THEME_FIELDS.filter((f) => f.kind === "image")) {
         const file = formFile(formData, `${field.key}File`);
@@ -734,6 +752,7 @@ export async function saveThemeAction(formData: FormData) {
           uploaded.push(upload.name);
         } else if (text(formData, `${field.key}Remove`) === "on")
           images[field.key] = "";
+        else if (field.link) images[field.key] = text(formData, field.key, 2000);
         else
           images[field.key] = String(
             (theme as unknown as Record<string, unknown>)[field.key] ?? "",
@@ -751,13 +770,8 @@ export async function saveThemeAction(formData: FormData) {
       return { themeId: theme.id, uploaded };
     }
     // A theme no brand owns may be shared with other brands' rooms: give this room its own copy.
-    const shared = brandShared(await brandThemes(ctx.api, ctx.brand.id));
-    const copy = await ctx.api.createTheme({
-      ...body,
-      ...(shared.topBar ? { topBar: shared.topBar } : {}),
-      ...(shared.chatRules ? { chatRules: shared.chatRules } : {}),
-    });
-    await ctx.api.updateRoom(room.id, { themeId: copy.id });
+    const copy = await ctx.api.createTheme({ ...body, ...sharedParts(brandShared(await brandThemes(ctx.api, ctx.brand.id))) });
+    await ctx.api.updateRoom(room!.id, { themeId: copy.id });
     return { themeId: copy.id, uploaded };
   });
   if (!result.ok) {
@@ -770,7 +784,7 @@ export async function saveThemeAction(formData: FormData) {
     useBrand ? "rooms.theme.reset_to_brand" : "rooms.theme.updated",
     "room_theme",
     result.value.themeId,
-    { roomId, uploadedFiles: result.value.uploaded },
+    { roomId: roomId || null, uploadedFiles: result.value.uploaded },
   );
   redirect(
     withMessage(
@@ -778,9 +792,90 @@ export async function saveThemeAction(formData: FormData) {
       "notice",
       useBrand
         ? "Theme reset to the brand's look. Open rooms repaint without a reload."
-        : "Theme saved. Open rooms repaint without a reload.",
+        : "Theme saved. Open rooms using it repaint without a reload.",
     ),
   );
+}
+
+/** Live Rooms → Themes → New theme: a theme in the brand's look, with the brand's top bar and chat rules. */
+export async function createThemeAction(formData: FormData) {
+  const back = "/rooms/themes";
+  const ctx = await roomsAction("rooms.write", back);
+  const name = text(formData, "name", 120);
+  if (!name) redirect(withMessage(back, "error", "Give the theme a name."));
+  const result = await attempt(async () => {
+    const look = await brandThemeDefaults(ctx.resolved.id, ctx.brand.id, ctx.origin);
+    const shared = brandShared(await brandThemes(ctx.api, ctx.brand.id));
+    return ctx.api.createTheme({ ...themeApiBody({ ...look, name }), ownerRef: ctx.brand.id, ...sharedParts(shared) });
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.theme.created", "room_theme", result.value.id, { name });
+  redirect(withMessage(`/rooms/themes/${result.value.id}`, "notice", `Theme "${name}" made in ${ctx.brand.name}'s look. Change it here, then pick it in a room's Settings.`));
+}
+
+/** Live Rooms → Themes → Duplicate: a copy of the look under a new name (the brand's top bar and chat rules come along). */
+export async function duplicateThemeAction(formData: FormData) {
+  const back = "/rooms/themes";
+  const ctx = await roomsAction("rooms.write", back);
+  const themeId = text(formData, "themeId", 64);
+  const result = await attempt(async () => {
+    const source = await ownedTheme(ctx.api, themeId, ctx.brand.id);
+    const name = (text(formData, "name", 120) || `${source.name} copy`).slice(0, 120);
+    const shared = brandShared(await brandThemes(ctx.api, ctx.brand.id));
+    const copy = await ctx.api.createTheme({ ...themeCopyBody({ ...source, name }, ctx.brand.id), ...sharedParts(shared) });
+    return { source, copy };
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  const { source, copy } = result.value;
+  await audit(ctx, "rooms.theme.duplicated", "room_theme", copy.id, { from: source.id, name: copy.name });
+  redirect(withMessage(back, "notice", `Made "${copy.name}", a copy of "${source.name}".`));
+}
+
+/** Live Rooms → Themes → Rename. */
+export async function renameThemeAction(formData: FormData) {
+  const back = "/rooms/themes";
+  const ctx = await roomsAction("rooms.write", back);
+  const themeId = text(formData, "themeId", 64);
+  const name = text(formData, "name", 120);
+  if (!name) redirect(withMessage(back, "error", "Give the theme a name."));
+  const result = await attempt(async () => {
+    const theme = await ownedTheme(ctx.api, themeId, ctx.brand.id);
+    await ctx.api.updateTheme(theme.id, { name });
+    return theme;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.theme.renamed", "room_theme", themeId, { from: result.value.name, name });
+  redirect(withMessage(back, "notice", `Renamed to "${name}".`));
+}
+
+/** Live Rooms → Themes → Delete: only a theme no room uses. */
+export async function deleteThemeAction(formData: FormData) {
+  await assertAgentMay("delete", "rooms");
+  const back = "/rooms/themes";
+  const ctx = await roomsAction("rooms.write", back);
+  const themeId = text(formData, "themeId", 64);
+  const result = await attempt(async () => {
+    const theme = await ownedTheme(ctx.api, themeId, ctx.brand.id);
+    const used = themeUsage(await ctx.api.listRooms(ctx.brand.id)).get(theme.id) ?? 0;
+    if (used > 0)
+      throw new RoomsApiError(
+        409,
+        "theme_in_use",
+        `${used === 1 ? "A room uses" : `${used} rooms use`} "${theme.name}". Pick another theme for ${used === 1 ? "it" : "them"} in the room's Settings first.`,
+      );
+    try {
+      await ctx.api.deleteTheme(theme.id);
+    } catch (error) {
+      if (error instanceof RoomsApiError && (error.status === 405 || (error.status === 404 && error.code !== "not_found")))
+        throw new RoomsApiError(error.status, "older", "Deleting themes needs the latest Webinar Rooms update.");
+      if (error instanceof RoomsApiError && error.status === 409) throw new RoomsApiError(409, "theme_in_use", "A room still uses this theme. Pick another theme for it first.");
+      throw error;
+    }
+    return theme;
+  });
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  await audit(ctx, "rooms.theme.deleted", "room_theme", themeId, { name: result.value.name });
+  redirect(withMessage(back, "notice", `Deleted "${result.value.name}".`));
 }
 
 // Streams --------------------------------------------------------------------------------------
@@ -1477,12 +1572,12 @@ export async function saveScriptAction(formData: FormData) {
 /** Branding → Top bar: the brand's header links, saved on every theme of the brand. */
 export async function saveBrandTopBarAction(formData: FormData) {
   const roomId = text(formData, "roomId", 64);
-  const back = `/rooms/${roomId}/theme#top-bar`;
+  const back = `${themeBack(roomId, text(formData, "themeId", 64))}#top-bar`;
   const ctx = await roomsAction("rooms.write", back);
   const parsed = parseTopBar(formData);
   if (!parsed.ok) redirect(withMessage(back, "error", parsed.error));
   const result = await attempt(async () => {
-    await brandRoom(ctx.api, roomId, ctx.brand.id);
+    if (roomId) await brandRoom(ctx.api, roomId, ctx.brand.id);
     return saveBrandShared(ctx.api, ctx.brand.id, { topBar: topBarApiBody(parsed.values) });
   });
   if (!result.ok) redirect(withMessage(back, "error", result.error));

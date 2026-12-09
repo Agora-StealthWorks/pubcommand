@@ -38,6 +38,12 @@ export type RemoteTheme = {
   colorTextMuted: string;
   colorInk: string;
   colorLive: string;
+  /** Page background picture (https link or /path). Missing on Webinar Rooms builds before it. */
+  backgroundImageUrl?: string | null;
+  /** 0–95: how much of the page colour covers the picture. */
+  backgroundOverlay?: number;
+  /** The picture stays put while the page scrolls. */
+  backgroundFixed?: boolean;
   fontDisplay: string;
   fontEditorial: string;
   fontBody: string;
@@ -446,6 +452,10 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     getTheme: async (id: string) => (await call<{ theme: RemoteTheme }>("GET", `/themes/${seg(id)}`)).theme,
     createTheme: async (body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("POST", "/themes", body)).theme,
     updateTheme: async (id: string, body: Record<string, unknown>) => (await call<{ theme: RemoteTheme }>("PATCH", `/themes/${seg(id)}`, body)).theme,
+    /** Delete a theme no room uses. Webinar Rooms builds without theme delete answer 404/405. */
+    deleteTheme: async (id: string) => {
+      await call<unknown>("DELETE", `/themes/${seg(id)}`);
+    },
 
     createCta: async (roomId: string, body: Record<string, unknown>) => (await call<{ cta: RemoteCta }>("POST", `/rooms/${seg(roomId)}/ctas`, body)).cta,
     updateCta: async (id: string, body: Record<string, unknown>) => (await call<{ cta: RemoteCta }>("PATCH", `/ctas/${seg(id)}`, body)).cta,

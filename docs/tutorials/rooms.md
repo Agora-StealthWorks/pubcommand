@@ -4,7 +4,7 @@ app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live, evergreen and community rooms for your brand, brand them, decide who gets in, set up the sign-up page, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, give viewers badges, put rooms on your own domain, read the chat log, run the show with live controls and chat moderation, and see each room's stats.
+summary: Set up live, evergreen and community rooms for your brand, brand them with shared themes, decide who gets in, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, give viewers badges, put rooms on your own domain, read the chat log, run the show with live controls and moderation, and see stats.
 ---
 
 # Run Live Rooms
@@ -149,11 +149,24 @@ Community rooms have no countdown and no schedule.
 
 ## Change the look
 
-1. In the room, open **Branding**.
-2. To add or change a logo or the square icon, press the file button under it and pick an image from your computer (PNG, JPG, WebP, GIF or SVG, up to 5 MB). Tick **Remove** to take one away.
-3. Change any color (click the swatch, or type a hex code such as #1D4ED8 in the box next to it), font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
-4. To make the logo bigger or smaller, type a number in **Logo size** (in pixels, from 24 to 160; the normal size is 56), then press **Save theme**. The preview at the top shows the new size.
-5. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56.
+A room's look is its **theme**: logo, colours, background picture, fonts and disclosure. Several rooms can use the same theme.
+
+1. In the room, open **Branding**. It edits the theme this room uses. The tag at the top says how many rooms use it (**Used by 3 rooms**): saving changes all of them.
+2. The **Live preview** on the right shows a sample room with your changes as you type, before you save. Press **Desktop** or **Phone** to see it at that width.
+3. **Logo:** press the file button under a logo or the square icon and pick an image (PNG, JPG, WebP, GIF or SVG, up to 5 MB). Tick **Remove** to take one away. Type a number in **Logo size** (24 to 160 pixels; normal is 56).
+4. **Colours:** press **Navy and gold**, **Light** or **Dark** to start from a ready-made set, then change any colour (click the swatch, or type a hex code such as #1D4ED8). Open **Advanced colours** for the rest (cards, page behind the stage, muted text, LIVE badge and more).
+5. **Background:** paste an https:// link to a picture, or upload one. **Colour over the picture** is how much of the page colour covers the picture so text stays readable: 0 shows the picture as it is, 95 almost hides it (normal is 70). Tick **Keep the picture still while the page scrolls** if you want it fixed. Empty the link box to remove the picture.
+6. **Fonts** and **Disclosure:** type a Google Fonts name, and the compliance text for the footer.
+7. Press **Save theme**. Rooms that are open repaint right away. New uploads show in the preview after you save.
+8. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56 and removes the background picture.
+
+## Use several themes
+
+1. Open **Live Rooms → Themes**. Each card shows the theme's colours and **Used by N rooms**.
+2. Under **New theme**, type a **Name** and press **New theme**. It starts in your brand's look; change it in the editor that opens.
+3. On a card, press **Duplicate** to copy a theme, **Rename** to change its name (then **Save name**), or **Edit** to open the editor.
+4. **Delete** shows only for a theme no room uses (then press **Delete theme**). To delete a theme rooms use, pick another theme for those rooms first.
+5. To change which theme a room uses, open the room's **Settings**, pick it under **General → Theme** and press **Save room**.
 
 ## Make calls-to-action
 
@@ -199,7 +212,7 @@ Folders keep a room's offers tidy, for example one folder per webinar or per off
 
 ## Top bar
 
-1. In a room, open **Branding** and find **Top bar**. These links show at the top of every room of this brand.
+1. In a room, open **Branding** (or open any theme in **Live Rooms → Themes**) and find **Top bar**. These links show at the top of every room of this brand, whichever theme it uses.
 2. Fill a blank row to add a link: a label, the link, and **Who sees it** (Everyone, Signed-in viewers or Paid members only). Add **Drop-down menu** items under a link if you want. Use ↑ and ↓ to reorder.
 3. Add an optional **Button on the right**, and choose whether to **Show the viewer's profile menu**. Press **Save top bar**.
 4. For one room only, open the room's **Settings → Top bar** and pick **The brand's top bar**, **This room's own links** or **No links**, then **Save top bar**.
