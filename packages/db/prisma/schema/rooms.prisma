@@ -1,0 +1,19 @@
+/// Live Rooms: the bot key a brand's AI agents post with (Live Rooms → Bots → "Use with AI agents").
+/// One per brand. The key is a Webinar Rooms bot key (wrb_…), encrypted at rest with AUTH_SECRET
+/// (AES-256-GCM, purpose "rooms-bot-key", @pubcommand/auth secret-box); only its last four characters
+/// are kept in the clear (key_hint) to show "key saved (wrb_…1234)". The bot itself lives in Webinar
+/// Rooms: bot_id is its id there (its name is read from Webinar Rooms, never copied here).
+model RoomsBotKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  brandId        String   @unique @map("brand_id") @db.Uuid
+  botId          String   @map("bot_id")
+  keyEnc         String   @map("key_enc")
+  keyHint        String   @map("key_hint")
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([organizationId])
+  @@map("rooms_bot_keys")
+}
