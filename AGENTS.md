@@ -89,6 +89,7 @@ Every real-world thing has **exactly one canonical record** and **one place admi
 | Sales | Reporting `sales_records` | Reporting |
 | Promo results | `promo_pulls` | computed (Promo Model) |
 | Promo project, draft copy, big idea, copy platform | `promo_projects` (one per promo), `promo_drafts`, `copy_ideas`, `copy_platforms` (`docs/DATA-MODEL.md` "Promo projects, drafts and Copy tools") | Calendar → Promo projects; Copy tools |
+| ChartBuilder app-wide template | `chart_platform_templates` (organizations hold linked copies in `chart_templates.platform_template_id`, rewritten on every change) | Console → Admin Settings → **ChartBuilder templates** |
 | Staff and users | `users` (+ `platform_staff`, memberships) | Console → Users; organization Settings |
 
 ## Keep the Brain's knowledge of the app current (required)

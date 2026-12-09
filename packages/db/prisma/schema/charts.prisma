@@ -17,10 +17,37 @@ model ChartTemplate {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
+  /// Set when this row is an organization's copy of an app-wide template (Console → ChartBuilder templates).
+  /// The copy's name, description, category, look and order are rewritten whenever the console changes the
+  /// app-wide template, so it is never edited in the organization. deleted_at on the copy = the org hid it.
+  platformTemplateId String?   @map("platform_template_id") @db.Uuid
+  platformTemplate   ChartPlatformTemplate? @relation(fields: [platformTemplateId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, slug])
+  @@unique([organizationId, platformTemplateId])
   @@index([organizationId, deletedAt])
   @@map("chart_templates")
+}
+
+/// An app-wide ChartBuilder template, owned by the platform and edited in Console → ChartBuilder templates.
+/// Every organization gets a linked copy in chart_templates (platform_template_id). Templates aimed at one
+/// organization (code starters with `orgs`) and an organization's own templates are not listed here.
+model ChartPlatformTemplate {
+  id          String          @id @default(uuid()) @db.Uuid
+  /// The code starter it was seeded from (create-only), or null for one made in the console.
+  slug        String?         @unique
+  name        String
+  description String          @default("")
+  category    String          @default("PROMO")
+  style       Json
+  sortOrder   Int             @default(100) @map("sort_order")
+  createdById String?         @map("created_by_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  deletedAt   DateTime?       @map("deleted_at")
+  copies      ChartTemplate[]
+
+  @@map("chart_platform_templates")
 }
 
 /// A shared folder of saved charts for one brand.

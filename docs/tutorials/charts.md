@@ -20,7 +20,7 @@ It's for making charts, not for trading.
 2. Under **Data**, type a **Ticker**. It can be a stock (AAPL), crypto (BTC-USD), a ratio (CPER/GLD), an economic series (FRED:DGS10), or **CSV** to paste your own data.
 3. Pick the **Period**, **Timeframe** and **Prices**. **1D (last session)** shows the last trading day in 5-minute bars; **5D** shows the last five days.
 4. Optional: under **Compare**, add up to 4 tickers to draw against it. Tick **Name each line at its end (drag to move)** to label each line on the chart.
-5. Above the chart, pick a template: choose the **Promo**, **Publication** or **Mine** tab, then click a preview (or use ◀ ▶). Under **Design**, pick a **Size** (for example a social post). For any other size, pick **Custom size** and type the **Width (px)** and **Height (px)**.
+5. Above the chart, pick a template: choose the **Promo**, **Publication**, **Team** or **Mine** tab, then click a preview (or use ◀ ▶). **Promo** and **Publication** hold the ready-made (predefined) templates, **Team** holds templates other people on your team saved, and **Mine** holds yours. Under **Design**, pick a **Size** (for example a social post). For any other size, pick **Custom size** and type the **Width (px)** and **Height (px)**.
 6. Check the **Headline** numbers. *You'll see:* "Data says:" with the total gain, a rounded-down version and the yearly rate.
 7. Add text, callouts, arrows, dots, highlights, headlines or images under **Annotations** and drag them into place.
 8. Click **Download**: PNG, JPG, SVG, SVG + fonts, PDF or AI.
@@ -44,7 +44,7 @@ Under **Design**, click a section name to open it:
 1. Open **Headline**, then click **Headline style, box and sub-line**.
 2. Pick the font and style, the alignment and line spacing.
 3. Optional: turn on the **Box behind the headline** and set its color, corners, padding and shadow.
-4. Optional: turn on **Color by performance** so the headline uses your Up or Down color.
+4. Optional: turn on **Color by performance** so the headline uses your Up or Down color. The **Up color** and **Down color** boxes are right under the switch.
 5. Optional: add a **Sub-line** (a second, smaller line). Tick **Its own box (two-tier)** to give it a separate box.
 
 Put `**two stars**` around words to make them bolder. These codes fill in numbers for you:
@@ -60,8 +60,29 @@ Click a **+** button under **Annotations**, then drag the item on the chart:
 - **+ Highlight**: shade a date range behind the line. Set **From** and **To**, and turn on **Edge lines** if you want lines at each end.
 - **+ Headline**: add another headline.
 - **+ Callout**: **Text in a box** or **Plain text**. Tick **Point at a bar** to point at the first, last, highest or lowest bar, a number of bars from the end, or a date, with a **Line and dot** or an **Arrow**.
-- **+ Arrow**: **Curve** or **Straight**, a **Filled**, **Open** or no head, **Head size**, **Tapered (thin at the tail)**, and **Color by performance** (it points down on a loss).
+- **+ Arrow**: **Curve** or **Straight**, a **Filled**, **Open** or no head, **Head size**, **Tapered (thin at the tail)**, and **Color by performance** (it points down on a loss). For a curved arrow, **Swoop** sets the shape: **Hockey stick (OxfordHub)** starts flat and turns up sharply at the end, like the old OxfordHub arrows; **Arc** is an even curve.
 - **+ Dot**: make it **Hollow**, add a **Halo**, or give it its **Own center color**.
+- **+ Image**: add a logo or picture (see below).
+
+Callouts, arrows and dots also have **Color by performance**, with the **Up color** and **Down color** boxes right under it. There is one Up color and one Down color per chart, so changing it in one place changes it everywhere on that chart (it is also under **Design**).
+
+## Add a logo or image
+
+1. Click **+ Image** under **Annotations** and pick a file. Or drag the file straight onto the chart, or copy an image and paste it onto the chart.
+2. Drag it into place. Click it and drag the square corner handle to resize it.
+3. To use a logo someone on your team already added, open **Your team's images and logos** and click it.
+
+- PNG, JPG, SVG, WebP and GIF all work, up to 5 MB. Other types are turned into a PNG for you, and see-through backgrounds stay see-through.
+
+## Templates: predefined, team and yours
+
+On the **Templates** page each template has a tag:
+
+- **App-wide**: a ready-made template every organization gets from PubCommand. It can't be changed in your organization. To make your own version, open it, change it and click **Save as new template**.
+- **Your organization's**: a predefined template your organization chose. Only a ChartBuilder admin can change it.
+- **Team**: a template anyone on the team saved with **Save as template**.
+
+In the editor, **Promo** and **Publication** show the App-wide and Your organization's templates. Team templates are under **Team**, and your own under **Mine**.
 
 ## Edit a template
 
@@ -76,8 +97,20 @@ Tips:
 - You can download the example as PNG, JPG, SVG, PDF or AI with the **Download** buttons above the chart. That saves a chart too; the template only changes when you click **Save template**.
 - The template's small preview above the chart updates as soon as you save it.
 - New charts made from the template use the new look. Charts you already made keep theirs.
-- Anyone who uses ChartBuilder can edit the team's templates. Starter templates (the built-in and OxfordHub ones) can only be edited by a ChartBuilder admin.
-- This is how to put a logo back on an OxfordHub template: **Edit** it, add the logo with **+ Image**, then **Save template**.
+- Anyone who uses ChartBuilder can edit **Team** templates. **Your organization's** templates can only be edited by a ChartBuilder admin. **App-wide** templates are changed by PubCommand staff; use **Save as new template** to keep your own version.
+- This is how to put a logo on a template: **Edit** it, add the logo with **+ Image**, then **Save template**. For an App-wide template, click **Save as new template** instead.
+
+## Choose your organization's predefined templates (ChartBuilder admins)
+
+1. Open **ChartBuilder** and click **Templates**.
+2. On a **Team** template, click **Make predefined**. It now shows under **Promo** or **Publication** for everyone, and only admins can change it.
+3. To undo it, click **Make a team template** on it. It moves back to the **Team** tab.
+
+## Hide an app-wide template (ChartBuilder admins)
+
+1. Open **ChartBuilder** and click **Templates**.
+2. On an **App-wide** template you don't want, click **Hide**. Nobody in your organization sees it any more.
+3. To bring it back, open **Deleted and hidden templates** at the bottom and click **Show again**.
 
 ## Show the pre-market or after-hours price
 
@@ -97,22 +130,23 @@ Tips:
 
 - Save it as a template and every chart made from that template hides the source too.
 
-## Put a starter template back the way it was
+## Put a built-in template back the way it was
 
 1. Open **ChartBuilder** and click **Templates**.
-2. On the starter template (it has a **Starter** tag), click **Reset**.
+2. On a built-in template made for your organization (tagged **Your organization's**), click **Reset**.
 3. Its name, description and look go back to the original design. Charts you already made keep their look.
 
-- Only a ChartBuilder admin can reset a starter.
+- Only a ChartBuilder admin can reset one.
+- App-wide templates have no **Reset**: they always match PubCommand's current version.
 
 ## Bring back a deleted template
 
 1. Open **ChartBuilder** and click **Templates**.
-2. At the bottom, click **Deleted templates**.
-3. Click **Restore** next to the template you want back (for example **Promo · Midnight**).
-4. It shows up again in the Promo or Publication list and above the chart in the editor.
+2. At the bottom, click **Deleted and hidden templates**.
+3. Click **Restore** next to the template you want back. For a hidden **App-wide** template (for example **Promo · Midnight**), click **Show again**.
+4. It shows up again on the Templates page and above the chart in the editor.
 
-- You can restore your own templates. Starter templates can only be restored by a ChartBuilder admin.
+- You can restore your own templates. **Your organization's** templates, and hidden App-wide ones, can only be brought back by a ChartBuilder admin.
 
 ## Good to know
 
@@ -133,6 +167,12 @@ Tips:
 
 **Can I save a look and reuse it?** Yes. Save it as one of your **Templates**.
 
-**Where are the templates from the old OxfordHub Chart Builder?** In the **Template** menu under **Design**. Everyone has the promo looks (Midnight Navy, Black Arrow, Two-Tier Gold and more). The Oxford Group also has Oxford Club Clean, and Monument Traders Alliance has its own (MTA Light, MTA Dark, XAI Template, First Move Template and the others). Logos from the old templates did not come across: click **Edit** on the template, add yours with **+ Image**, and click **Save template**.
+**Where are the templates from the old OxfordHub Chart Builder?** Under the **Promo** and **Publication** tabs above the chart. Everyone has the promo looks (Midnight Navy, Black Arrow, Two-Tier Gold and more) as App-wide templates. The Oxford Group also has Oxford Club Clean, and Monument Traders Alliance has its own (MTA Light, MTA Dark, XAI Template, First Move Template and the others). Logos from the old templates did not come across: open the template, add yours with **+ Image**, and save it (**Save as new template** for an App-wide one).
+
+**A template now has "(team version)" at the end of its name. Why?** Your organization had changed that built-in template before it became App-wide. Your changed version is kept under that name, next to the App-wide original.
+
+**My logo is an SVG or WebP file. Will it work?** Yes. ChartBuilder turns it into a PNG as you add it and keeps a see-through background see-through.
+
+**Why can't I edit an App-wide template?** It is shared by every organization, so PubCommand staff look after it. Click **Save as new template** to keep your own version, or ask a ChartBuilder admin to **Hide** it.
 
 **Why does my line fill the whole chart now?** In **Y axis · prices**, **Range** has two "Fit the data" choices. **Fit the data (tight)** hugs the high and low, like the old OxfordHub charts. **Fit the data (round numbers)** rounds the axis out to round numbers.

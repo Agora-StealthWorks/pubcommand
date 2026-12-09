@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Denied } from "@/components/ui";
-import { createProjectAction, fetchSeriesAction, saveChartAction, saveTemplateAction, searchTickersAction, updateTemplateAction, uploadImageAction } from "@/features/charts/actions";
+import { createProjectAction, fetchSeriesAction, listImagesAction, saveChartAction, saveTemplateAction, searchTickersAction, updateTemplateAction, uploadImageAction } from "@/features/charts/actions";
 import { canEditTemplate, chartsAccess } from "@/features/charts/context";
 import { listProjects } from "@/features/charts/data";
 import { ChartEditor } from "@/features/charts/editor";
@@ -25,7 +25,8 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
 
   // ?editTemplate=<id>: the editor in template mode, saving the look back over that template.
   const editing = query.editTemplate ? (templates.find((item) => item.id === query.editTemplate) ?? null) : null;
-  if (editing && !canEditTemplate(editing, access)) return <Denied title="Only a ChartBuilder admin (charts.write) can edit a starter template." />;
+  if (editing && editing.kind === "app") return <Denied title="This is an app-wide template: it is changed in the platform console. Open it with Use and choose “Save as template” to keep your own version." />;
+  if (editing && !canEditTemplate(editing, access)) return <Denied title="Only a ChartBuilder admin (charts.write) can edit a predefined template." />;
   const stored = !editing && query.chart ? await loadChart(organizationId, brandId, query.chart) : null;
   let spec;
   if (stored) {
@@ -53,14 +54,14 @@ export default async function ChartsEditorPage({ params, searchParams }: { param
       chartId={stored?.id ?? null}
       chartName={stored?.name ?? ""}
       projectId={stored?.projectId ?? null}
-      templates={templates.map((t) => ({ id: t.id, name: t.name, category: t.category, style: t.style, locked: t.locked, mine: Boolean(t.createdById) && t.createdById === access.scope.actorId }))}
+      templates={templates.map((t) => ({ id: t.id, name: t.name, category: t.category, style: t.style, locked: t.locked, kind: t.kind, mine: Boolean(t.createdById) && t.createdById === access.scope.actorId }))}
       projects={projects.map((p) => ({ id: p.id, name: p.name }))}
       marketNote={
         connected
           ? null
           : "Market data is not connected yet: MASSIVE_API_KEY and TIINGO_API_KEY are not set, so tickers cannot load. FRED series (FRED:DGS10) and pasted CSV work now. The chart below uses example CSV data."
       }
-      actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, updateTemplate: updateTemplateAction, uploadImage: uploadImageAction, searchTickers: searchTickersAction }}
+      actions={{ fetchSeries: fetchSeriesAction, save: saveChartAction, createProject: createProjectAction, saveTemplate: saveTemplateAction, updateTemplate: updateTemplateAction, uploadImage: uploadImageAction, listImages: listImagesAction, searchTickers: searchTickersAction }}
     />
   );
 }

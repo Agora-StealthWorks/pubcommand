@@ -64,9 +64,20 @@ JPG, SVG (optionally with embedded subset fonts), vector PDF or AI (Illustrator-
   templates as they were live on 2026-12-02. Promo ones go to every organization; org-only ones carry `orgs`
   (`templates.ts` `ORG_TARGETS`: `oxford-group` = organization name or slug "Oxford"; `mta` = organization or a brand
   named Monument Traders Alliance / MTA). `startersFor()` picks an organization's starters; seeding stays create-only.
-  Old logos are not carried over. `theme.yAxis.fit = "tight"` is the old app's tight "Fit the data".
-- **Template bar** (`template-bar.tsx`): Promo / Publication / Mine tabs, ◀ ▶ and previews above the chart; starters list
-  in code order (OxfordHub's for the imported ones). Downloads sit above the chart.
+  Old logos are not carried over. `theme.yAxis.fit = "tight"` is the old app's tight "Fit the data". Their arrows
+  keep the old look (`curve: "hockey"`): the bend pulls the curve toward the corner under the tip (flat start, steep
+  finish), the head is width × head size, and a filled head covers the shaft's end, exactly as the old app drew them.
+  An arrow without `curve` is an even sideways bow (`"arc"`). New arrows from the editor, and Promo · Midnight, use
+  the hockey stick; the arrow settings have **Swoop** (Hockey stick / Arc).
+- **Template bar** (`template-bar.tsx`): Promo / Publication list the predefined templates (app-wide, then the
+  organization's own); Team lists everyone's other templates and Mine your own (Team and Mine show only when they have
+  any). ◀ ▶ and previews above the chart. Downloads sit above the chart.
+- **Up / Down colors** (`theme.candle`): set in Design (Up color / Down color) and, for convenience, right under every
+  "Color by performance" switch (headline, callout, arrow, dot). One pair per chart.
+- **Images and logos:** **+ Image**, or drop or paste an image onto the chart. PNG and JPEG are stored as they are; SVG,
+  WebP, GIF, AVIF and BMP are turned into a PNG in the browser first (`image-upload.ts`, SVG drawn 2000 px wide, transparency
+  kept), so the server and every export only ever handle PNG/JPEG. 5 MB limit. Uploads are logged (`chart.asset.uploaded`).
+  **Your team's images and logos** lists the organization's uploads (`listImagesAction`) to add one again without uploading.
 - **Editor handles:** a selected overlay gets an outline and a corner handle that scales it (images, headline/text/callout
   sizes, dots); arrows have end handles; the selected item's settings show under the preview.
 - **Sizes:** the presets or a custom width × height (200-4000 px).
@@ -92,6 +103,25 @@ in the brand (like a person); platform agents name the organization and save onl
 ## Permissions
 `charts.read` (seeded for editors) makes, saves, exports and organizes charts. `charts.write` also deletes
 locked starter templates and anyone's projects.
+
+## Templates: app-wide, organization, team
+- **App-wide** (`chart_platform_templates`, `platform-templates.ts`): owned by the platform, edited in Console → Admin
+  Settings → **ChartBuilder templates** (`/chart-templates`, staff with platform.modules.manage): the same editor (no
+  downloads or images: images belong to one organization), New template, reorder (↑ ↓), Remove / Restore. Seeded once,
+  create-only by slug, from the shared code starters (the ones without `orgs`). Every organization holds a linked copy in
+  `chart_templates` (`platform_template_id`); a console save rewrites every copy in the same transaction (`syncCopies`), so
+  the copy is a cache of the owner and is never edited in the organization (Edit and Reset are refused; "Save as new
+  template" makes the organization's own version). An organization's admins can **Hide** a copy for themselves (soft delete;
+  **Show again** restores it). A removed app-wide template is hidden everywhere; Restore shows it again except where the
+  organization had hidden it first. Console actions log `chart.platform_template.*` with `appendPlatformAudit`.
+- **Organization predefined** (`locked = true`, no platform link): ChartBuilder admins (charts.write) use **Make predefined**
+  / **Make a team template** on the Templates page (`setTemplatePredefinedForm`, audit `chart.template.predefined` /
+  `.unpredefined`). Only admins edit or delete them. Code starters aimed at one organization (`orgs`) are of this kind; one
+  nobody in the organization edited (no `chart.template.updated`) follows the code's current design.
+- **Team** (`locked = false`): saved by anyone with "Save as template".
+- `ensureStarterTemplates()` (every template list, at most every 5 minutes per organization per process) makes the copies.
+  A starter row seeded before app-wide templates existed becomes the copy, unless the organization edited it: then it is
+  kept as the organization's predefined "<name> (team version)" and a fresh copy is made.
 
 Template deletes are soft. The Templates page lists **Deleted templates** with **Restore**
 (`restoreTemplateForm`, audit `chart.template.restored`): the same people who may delete a template may restore it.

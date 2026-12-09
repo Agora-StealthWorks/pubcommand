@@ -10,6 +10,7 @@ import { canEditTemplate, chartsAccess } from "./context";
 import { STARTER_TEMPLATES } from "../../../../../modules/charts/templates";
 import { imageSize } from "./export";
 import { loadSeries, searchSymbols, todayIso, type SeriesResult } from "./market";
+import { getPlatformTemplate } from "./platform-templates";
 import { listTemplates, runBulk, saveChart } from "./server";
 import { clampRateLimit, generateApiKey, normalizeScopes } from "../../../../../modules/charts/api-keys";
 
@@ -127,7 +128,8 @@ export async function updateTemplateAction(input: { templateId: string; name: st
   const db = tenantDb(access.scope.organizationId);
   const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: null } }) : null;
   if (!row) return { ok: false, error: "That template no longer exists." };
-  if (!canEditTemplate(row, access)) return { ok: false, error: "Only a ChartBuilder admin (charts.write) can edit a starter template." };
+  if (row.platformTemplateId) return { ok: false, error: "This is an app-wide template: it is changed in the platform console. Use “Save as new template” to keep your version." };
+  if (!canEditTemplate(row, access)) return { ok: false, error: "Only a ChartBuilder admin (charts.write) can edit a predefined template." };
   const name = input.name.trim().slice(0, 120);
   if (!name) return { ok: false, error: "Name the template." };
   const category = (TEMPLATE_CATEGORIES as readonly string[]).includes(input.category) ? input.category : row.category;
@@ -157,8 +159,38 @@ export async function deleteTemplateForm(formData: FormData) {
   const mine = row.createdById === access.scope.actorId;
   if (row.locked ? !access.canManage : !(mine || access.canManage)) redirect("/charts/templates?error=Only a ChartBuilder admin (charts.write) can delete that template.");
   await db.chartTemplate.updateMany({ where: { id }, data: { deletedAt: new Date() } });
-  await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.deleted", targetType: "chart_template", targetId: id });
-  redirect("/charts/templates?notice=Template deleted.");
+  await appendOrgAudit(access.scope.organizationId, {
+    actorId: access.scope.actorId,
+    action: row.platformTemplateId ? "chart.template.hidden" : "chart.template.deleted",
+    targetType: "chart_template",
+    targetId: id,
+  });
+  redirect(`/charts/templates?notice=${encodeURIComponent(row.platformTemplateId ? `${row.name} is hidden for your organization.` : "Template deleted.")}`);
+}
+
+/**
+ * Make a team template one of the organization's predefined templates (listed under Promo / Publication for
+ * everyone, edited and deleted only by ChartBuilder admins), or turn one back into an ordinary team template.
+ */
+export async function setTemplatePredefinedForm(formData: FormData) {
+  await assertAgentMay("write", "charts");
+  const access = await chartsAccess();
+  if (!access.ok) redirect(`/charts/templates?error=${encodeURIComponent(access.error)}`);
+  if (!access.canManage) redirect("/charts/templates?error=Only a ChartBuilder admin (charts.write) can choose the predefined templates.");
+  const id = field(formData, "templateId", 40);
+  const on = field(formData, "predefined", 5) === "1";
+  const db = tenantDb(access.scope.organizationId);
+  const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: null } }) : null;
+  if (!row) redirect("/charts/templates?error=That template no longer exists.");
+  if (row.platformTemplateId) redirect("/charts/templates?error=App-wide templates are chosen in the platform console.");
+  await db.chartTemplate.updateMany({ where: { id }, data: { locked: on } });
+  await appendOrgAudit(access.scope.organizationId, {
+    actorId: access.scope.actorId,
+    action: on ? "chart.template.predefined" : "chart.template.unpredefined",
+    targetType: "chart_template",
+    targetId: id,
+  });
+  redirect(`/charts/templates?notice=${encodeURIComponent(on ? `${row.name} is now one of your organization's templates.` : `${row.name} is now a team template.`)}`);
 }
 
 /** Put a starter template (e.g. Promo · Midnight) back to the design in code: name, description, type and look. Admins only. */
@@ -170,8 +202,8 @@ export async function resetStarterTemplateForm(formData: FormData) {
   const id = field(formData, "templateId", 40);
   const db = tenantDb(access.scope.organizationId);
   const row = UUID.test(id) ? await db.chartTemplate.findFirst({ where: { id, deletedAt: null } }) : null;
-  const starter = row?.slug ? STARTER_TEMPLATES.find((candidate) => candidate.slug === row.slug) : undefined;
-  if (!row || !starter) redirect("/charts/templates?error=Only starter templates can be reset.");
+  const starter = row?.slug && !row.platformTemplateId ? STARTER_TEMPLATES.find((candidate) => candidate.slug === row.slug) : undefined;
+  if (!row || !starter) redirect("/charts/templates?error=Only starter templates made for your organization can be reset.");
   await db.chartTemplate.updateMany({
     where: { id },
     data: { name: starter.name, description: starter.description, category: starter.category, style: starter.style as unknown as Prisma.InputJsonValue },
@@ -191,6 +223,10 @@ export async function restoreTemplateForm(formData: FormData) {
   if (!row) redirect("/charts/templates?error=That template is not deleted.");
   const mine = row.createdById === access.scope.actorId;
   if (row.locked ? !access.canManage : !(mine || access.canManage)) redirect("/charts/templates?error=Only a ChartBuilder admin (charts.write) can restore that template.");
+  if (row.platformTemplateId) {
+    const platform = await getPlatformTemplate(row.platformTemplateId);
+    if (!platform || platform.deletedAt) redirect("/charts/templates?error=That app-wide template was removed in the platform console.");
+  }
   await db.chartTemplate.updateMany({ where: { id }, data: { deletedAt: null } });
   await appendOrgAudit(access.scope.organizationId, { actorId: access.scope.actorId, action: "chart.template.restored", targetType: "chart_template", targetId: id });
   redirect(`/charts/templates?notice=${encodeURIComponent(`${row.name} restored.`)}`);
@@ -204,7 +240,7 @@ export async function uploadImageAction(formData: FormData): Promise<{ ok: true;
   if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "Images must be 5 MB or smaller." };
   const data = new Uint8Array(await file.arrayBuffer());
   const size = imageSize(data);
-  if (!size || size.width < 1 || size.height < 1) return { ok: false, error: "Use a PNG or JPEG image." };
+  if (!size || size.width < 1 || size.height < 1) return { ok: false, error: "That image could not be read. Use a PNG, JPG, SVG, WebP or GIF." };
   const row = await tenantDb(access.scope.organizationId).chartAsset.create({
     data: {
       organizationId: access.scope.organizationId,
@@ -218,7 +254,26 @@ export async function uploadImageAction(formData: FormData): Promise<{ ok: true;
       createdById: access.scope.actorId,
     },
   });
+  await appendOrgAudit(access.scope.organizationId, {
+    actorId: access.scope.actorId,
+    action: "chart.asset.uploaded",
+    targetType: "chart_asset",
+    targetId: row.id,
+    metadata: { mimeType: size.mime, width: size.width, height: size.height, bytes: data.length },
+  });
   return { ok: true, id: row.id, aspect: size.width / size.height };
+}
+
+/** The organization's uploaded chart images (logos), newest first, so the team can add one again without uploading. */
+export async function listImagesAction(): Promise<{ id: string; filename: string; aspect: number }[]> {
+  const access = await chartsAccess();
+  if (!access.ok) return [];
+  const rows = await tenantDb(access.scope.organizationId).chartAsset.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 60,
+    select: { id: true, filename: true, width: true, height: true },
+  });
+  return rows.map((row) => ({ id: row.id, filename: row.filename, aspect: row.height > 0 ? row.width / row.height : 1 }));
 }
 
 export async function startBulkForm(formData: FormData) {
