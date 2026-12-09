@@ -45,6 +45,10 @@ Live Rooms (module id `rooms`) is the admin for **Webinar Rooms**, the standalon
 - **Unsaved changes:** the Settings and Entry pages warn before a Save would leave another section's changes unsaved (only the pressed form is sent), and before leaving the page with changes (`UnsavedGuard`).
 - **Mode switch warning:** in Live controls, a mode whose video isn't set up yet (a Live mode with no stream or no link, Evergreen with no recording; `modeVideoGap`) opens a short warning with **Switch to … anyway** instead of switching at once.
 
+## Duplicate a room
+
+Rooms list → **Duplicate** on a room's row opens a small form with **Name** ("<title> (copy)") and **Address** ("<slug>-copy"); **Duplicate room** calls Webinar Rooms `POST /api/admin/rooms/<id>/duplicate {title, slug}` (`rooms.write`). The copy has every setting, the calls-to-action and their folders (not showing, clicks reset), the pre-loaded chat and the channels with their locks and bots. Not copied: sign-ups, questions, messages, event chats, bans, the short link and the PubCommand link. It starts off air. PubCommand then gives the copy its own theme (a copy of the original's look, top bar and chat rules), so changing one room's look never changes the other, and opens the copy's Settings. A taken address (409) says so. Audited as `rooms.room.duplicated` (target `room`, `from` = the original).
+
 ## Entry (`/rooms/<id>/entry`)
 
 - **Who gets in** (`gate`), as four cards: **Open** (anyone; guests type a name to chat), **Watch first** (`WATCH`: anyone watches; a "Join the conversation" box in the chat asks for name and email, just email in Live only rooms), **Free sign-up** (ticks the brand's free publications the sign-up subscribes them to) and **Members only** (ticks the paid publications that unlock the room; none = any paying member; members sign in with their website account and Webinar Rooms stores only their member id). Free sign-up keeps only its free list and Members only only its paid list. Open and Watch first save just the gate and the fine print: the sign-up page and publication ticks stay as they were, so switching back restores them.

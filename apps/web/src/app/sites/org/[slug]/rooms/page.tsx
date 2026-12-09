@@ -6,6 +6,7 @@ import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
 import type { RemoteRoom } from "@/features/rooms/client";
+import { duplicateRoomAction } from "@/features/rooms/actions";
 import { GATE_LABELS, roomModeNow, roomUrl } from "../../../../../../../../modules/rooms/rooms";
 
 export default async function RoomsListPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -70,12 +71,31 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
                   </td>
                   <td className="px-3 py-3 text-muted">{GATE_LABELS[room.gate]}</td>
                   <td className="px-3 py-3 text-muted">{room.stream?.name ?? "None"}</td>
-                  <td className="px-3 py-3 text-right">
-                    {access.can.live ? (
-                      <Link href={`/rooms/${room.id}/live`} className="text-sm font-semibold text-accent hover:underline">
-                        Live controls
-                      </Link>
-                    ) : null}
+                  <td className="px-3 py-3 text-right align-top">
+                    <div className="flex flex-col items-end gap-1">
+                      {access.can.live ? (
+                        <Link href={`/rooms/${room.id}/live`} className="text-sm font-semibold text-accent hover:underline">
+                          Live controls
+                        </Link>
+                      ) : null}
+                      {access.can.write ? (
+                        <details className="group text-left">
+                          <summary className="cursor-pointer list-none text-right text-sm font-semibold text-accent hover:underline">Duplicate</summary>
+                          <form action={duplicateRoomAction} className="mt-2 w-64 space-y-2 rounded-lg border border-line bg-white p-3 shadow-sm">
+                            <input type="hidden" name="roomId" value={room.id} />
+                            <label className="block text-xs font-semibold text-ink" htmlFor={`dup-title-${room.id}`}>Name</label>
+                            <input id={`dup-title-${room.id}`} name="title" required maxLength={200} defaultValue={`${room.title} (copy)`.slice(0, 200)} className="w-full rounded-md border border-line px-2 py-1.5 text-sm" />
+                            <label className="block text-xs font-semibold text-ink" htmlFor={`dup-slug-${room.id}`}>Address</label>
+                            <div className="flex items-center gap-1 text-xs text-muted">
+                              /r/
+                              <input id={`dup-slug-${room.id}`} name="slug" required maxLength={80} pattern="[a-z0-9\-]{2,80}" defaultValue={`${room.slug.slice(0, 75)}-copy`} className="w-full rounded-md border border-line px-2 py-1.5 text-sm text-ink" />
+                            </div>
+                            <p className="text-xs text-muted">Copies every setting, the calls-to-action, pre-loaded chat and channels. Not sign-ups, questions or messages. The copy starts off air.</p>
+                            <button className="min-h-9 w-full rounded-md border border-accent bg-accent px-3 text-sm font-semibold text-white hover:bg-[#1e40af]">Duplicate room</button>
+                          </form>
+                        </details>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}

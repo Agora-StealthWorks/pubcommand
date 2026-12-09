@@ -27,6 +27,14 @@ Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch
 3. Pick a **Mode**: **Live only**, **Live + chat**, **Evergreen** (a recording that plays like a live show) or **Community** (chat channels, no video). Pick a **Stream** if the video comes from your own stream.
 4. Press **Create room**. The room starts in your brand's colors, fonts and logo, with a free sign-up.
 
+## Duplicate a room
+
+1. Open **Live Rooms**. On the room's row, click **Duplicate**.
+2. Check the **Name** and the **Address** (the part after /r/). They start as "… (copy)" and "…-copy".
+3. Press **Duplicate room**. The copy opens on its Settings page.
+
+The copy keeps every setting, the calls-to-action, the pre-loaded chat and the channels. Sign-ups, questions and chat messages are not copied, and the copy starts off air. If the address is already used, pick another.
+
 ## Room settings follow the mode
 
 A room's **Settings** tab starts with the settings its current mode uses. The top says which mode the room is in and what it plays, with a **Change mode** link to **Live controls**.

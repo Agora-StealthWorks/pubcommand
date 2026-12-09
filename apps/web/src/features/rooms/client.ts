@@ -345,6 +345,8 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
     register: async (roomId: string, body: RegistrationInput) => call<{ joinLink: string; sessionStartsAt: string | null }>("POST", `/rooms/${seg(roomId)}/registrations`, body),
     sessions: async (roomId: string, count = 5) => (await call<{ sessions: string[] }>("GET", `/rooms/${seg(roomId)}/sessions?count=${Math.max(1, Math.min(10, Math.trunc(count)))}`)).sessions,
     getRoom: async (id: string) => (await call<{ room: RemoteRoom }>("GET", `/rooms/${seg(id)}`)).room,
+    /** A copy of the room (settings, CTAs and folders, pre-loaded chat, channels), off air. 409 when the slug is taken. */
+    duplicateRoom: async (id: string, body: { title?: string; slug?: string }) => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/duplicate`, body)).room,
     createRoom: async (body: Record<string, unknown>) => (await call<{ room: RemoteRoom }>("POST", "/rooms", body)).room,
     updateRoom: async (id: string, body: Record<string, unknown>) => (await call<{ room: RemoteRoom }>("PATCH", `/rooms/${seg(id)}`, body)).room,
     setStatus: async (id: string, status: "LIVE" | "OFFLINE") => (await call<{ room: RemoteRoom }>("POST", `/rooms/${seg(id)}/status`, { status })).room,

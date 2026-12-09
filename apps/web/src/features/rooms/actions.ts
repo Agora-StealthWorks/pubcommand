@@ -67,6 +67,7 @@ import {
   brandThemes,
   roomsSiteDomain,
   saveBrandShared,
+  themeCopyBody,
   unlessOlder,
 } from "./server";
 
@@ -181,6 +182,52 @@ export async function createRoomAction(formData: FormData) {
       `/rooms/${room.id}`,
       "notice",
       "Room created in the brand's look. Set who may enter, then go live from Live controls.",
+    ),
+  );
+}
+
+/** Rooms list → Duplicate: a copy of the room with its own theme, off air, then its Settings. */
+export async function duplicateRoomAction(formData: FormData) {
+  const back = "/rooms";
+  const ctx = await roomsAction("rooms.write", back);
+  const roomId = text(formData, "roomId", 64);
+  const title = text(formData, "title", 200);
+  const slug = slugify(text(formData, "slug", 80));
+  if (!title) redirect(withMessage(back, "error", "Give the copy a name."));
+  if (!SLUG.test(slug)) redirect(withMessage(back, "error", "The address needs at least two letters or numbers."));
+  let source: Awaited<ReturnType<typeof brandRoom>>;
+  let copy: Awaited<ReturnType<typeof brandRoom>>;
+  try {
+    source = await brandRoom(ctx.api, roomId, ctx.brand.id);
+    copy = await ctx.api.duplicateRoom(source.id, { title, slug });
+  } catch (error) {
+    if (error instanceof RoomsApiError && error.status === 409) redirect(withMessage(back, "error", `The address "${slug}" is already used by another room. Pick another.`));
+    if (error instanceof RoomsApiError && error.status === 404 && error.code !== "not_found") redirect(withMessage(back, "error", "Duplicating rooms needs the latest Webinar Rooms update."));
+    redirect(withMessage(back, "error", apiErrorMessage(error)));
+  }
+  // The copy points at the original's theme; every room has its own, so changing one look never changes the other.
+  let themeId: string | null = null;
+  if (copy.themeId) {
+    const own = await attempt(async () => {
+      const theme = await ctx.api.getTheme(copy.themeId);
+      const made = await ctx.api.createTheme({
+        ...themeCopyBody({ ...theme, name: `${title} look`.slice(0, 120) }, ctx.brand.id),
+        ...(theme.topBar ? { topBar: theme.topBar } : {}),
+        ...(theme.chatRules ? { chatRules: theme.chatRules } : {}),
+      });
+      await ctx.api.updateRoom(copy.id, { themeId: made.id });
+      return made.id;
+    });
+    if (own.ok) themeId = own.value;
+  }
+  await audit(ctx, "rooms.room.duplicated", "room", copy.id, { from: source.id, slug: copy.slug, themeId });
+  redirect(
+    withMessage(
+      `/rooms/${copy.id}`,
+      "notice",
+      themeId || !copy.themeId
+        ? `Copied from "${source.title}". It is off air; sign-ups, questions and chat messages were not copied.`
+        : `Copied from "${source.title}", but it still shares that room's look: saving Branding here gives it its own.`,
     ),
   );
 }
