@@ -199,6 +199,12 @@ export type RemoteRoom = {
   gateText?: string;
   gateButton?: string;
   questionsEnabled: boolean;
+  /** The question box heading; "" = "Ask A Question!". Missing on older Webinar Rooms builds. */
+  questionTitle?: string;
+  /** A line under the question box heading; "" = none. */
+  questionText?: string;
+  /** The moderator chat above the room chat (default on). */
+  modChat?: boolean;
   offlineMessage: string;
   externalRef: string | null;
   /** Header links: the theme's (BRAND), the room's own topBar (OWN), or none. Webinar Rooms sends capitals. */
@@ -237,7 +243,19 @@ export type RoomReport = {
 };
 
 /** staffOnly = locked: only admins, moderators, hosts and the channel's bots (botIds) post. */
-export type RemoteChannel = { id: string; roomId: string; name: string; staffOnly: boolean; botIds?: string[]; sortOrder: number; createdAt: string };
+export type RemoteChannel = {
+  id: string;
+  roomId: string;
+  name: string;
+  staffOnly: boolean;
+  botIds?: string[];
+  sortOrder: number;
+  createdAt: string;
+  /** CHANNEL, EVENT or STAFF (the room's moderator chat). Missing on older Webinar Rooms builds. */
+  kind?: "CHANNEL" | "EVENT" | "STAFF";
+  /** The message pinned at the top of this channel. */
+  pinnedMessageId?: string | null;
+};
 /** A brand's bot: posts into locked channels with its key (shown once, when it is made). */
 export type RemoteBot = { id: string; brandRef: string; name: string; avatarUrl: string | null; createdAt: string; revokedAt?: string | null };
 /** One event's own chat in a Live + chat or Evergreen room. */
@@ -418,7 +436,51 @@ export function roomsClient(actor: string, config: RoomsConfig, fetchImpl: Fetch
       (await call<{ questions: RemoteQuestion[] }>("GET", `/rooms/${seg(roomId)}/questions${status ? `?status=${status}` : ""}`)).questions,
     updateQuestion: async (id: string, body: { status?: RemoteQuestion["status"]; rank?: number }) =>
       (await call<{ question: RemoteQuestion }>("PATCH", `/questions/${seg(id)}`, body)).question,
+
+    /** The brand's user badges, in order (404 on Webinar Rooms builds before badges). */
+    listBadges: async (brandRef: string) => (await call<{ badges: RemoteBadge[] }>("GET", `/badges${q(brandRef)}`)).badges.filter((b) => b.brandRef === brandRef),
+    createBadge: async (body: BadgeBody & { brandRef: string; name: string }) => (await call<{ badge: RemoteBadge }>("POST", "/badges", body)).badge,
+    updateBadge: async (id: string, body: BadgeBody) => (await call<{ badge: RemoteBadge }>("PATCH", `/badges/${seg(id)}`, body)).badge,
+    /** Old messages keep the id; they simply stop showing the badge. */
+    deleteBadge: async (id: string) => call<{ ok: true }>("DELETE", `/badges/${seg(id)}`),
+    /** The chat as moderators see it: the latest 200 messages, newest first, hidden and held ones included; one channel when channelId is given. */
+    listChatLog: async (roomId: string, channelId?: string) =>
+      (await call<{ messages: RemoteChatMessage[] }>("GET", `/rooms/${seg(roomId)}/messages${channelId ? `?channel=${seg(channelId)}` : ""}`)).messages,
   };
 }
+
+/** A brand's user badge, shown next to names in chat. Rules: PRODUCT (owns one of publicationIds), PAID (any paid member), MANUAL (memberIds). */
+export type RemoteBadge = {
+  id: string;
+  brandRef: string;
+  name: string;
+  color: string;
+  icon: string;
+  rule: "PRODUCT" | "PAID" | "MANUAL";
+  /** calendar_publications ids (the ids a website member's access holds). */
+  publicationIds: string[];
+  /** Website member ids (web_members). */
+  memberIds: string[];
+  showInChat: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+export type BadgeBody = Partial<Pick<RemoteBadge, "name" | "color" | "icon" | "rule" | "publicationIds" | "memberIds" | "showInChat" | "sortOrder">>;
+
+/** A chat message as the room chat draws it, plus what moderators also see (held, hidden, reports). Older builds send only the RemoteMessage parts. */
+export type RemoteChatMessage = RemoteMessage & {
+  role?: "MODERATOR" | "HOST" | "ADMIN" | "EXPERT" | "BOT" | null;
+  /** Staff: their chat label from PubCommand (e.g. "Publisher"). */
+  roleLabel?: string | null;
+  /** Badge ids earned when posted; names, colors and icons come from the brand's badges. */
+  badgeIds?: string[];
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  replyTo?: { id: string; name: string; body: string } | null;
+  held?: boolean;
+  heldReason?: string | null;
+  reportCount?: number;
+};
 
 export type RoomsClient = ReturnType<typeof roomsClient>;

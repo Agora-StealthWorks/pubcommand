@@ -11,6 +11,7 @@ import {
   uploadRecordingAction,
 } from "@/features/rooms/actions";
 import { FormSwitches } from "@/features/rooms/form-switches";
+import { QUESTION_TEXT_MAX, QUESTION_TITLE_DEFAULT, QUESTION_TITLE_MAX } from "../../../../../../../../../modules/rooms/badges";
 import { TopBarFields } from "@/features/rooms/top-bar-form";
 import { roomsPage } from "@/features/rooms/guard";
 import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
@@ -223,6 +224,31 @@ export default async function RoomSettingsPage({
             />
             Viewers can send questions
           </label>
+          <div className="grid gap-4 rounded-lg bg-canvas p-3 sm:grid-cols-2">
+            <p className="text-xs text-muted sm:col-span-2">The question box viewers type into.</p>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-qtitle">Question box title</Label>
+              <Input
+                id="s-qtitle"
+                name="questionTitle"
+                maxLength={QUESTION_TITLE_MAX}
+                placeholder={QUESTION_TITLE_DEFAULT}
+                defaultValue={room.questionTitle ?? ""}
+              />
+              <p className="text-xs text-muted">Empty shows &quot;{QUESTION_TITLE_DEFAULT}&quot;.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-qtext">Line under the title</Label>
+              <Input
+                id="s-qtext"
+                name="questionText"
+                maxLength={QUESTION_TEXT_MAX}
+                placeholder="Our team answers during the show."
+                defaultValue={room.questionText ?? ""}
+              />
+              <p className="text-xs text-muted">Empty shows no line.</p>
+            </div>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="s-offline">Message while offline</Label>
             <Input

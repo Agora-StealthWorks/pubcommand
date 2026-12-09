@@ -4,7 +4,7 @@ app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live, evergreen and community rooms for your brand, brand them, decide who gets in, set up the sign-up page, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, run the show with live controls and chat moderation, and see each room's stats.
+summary: Set up live, evergreen and community rooms for your brand, brand them, decide who gets in, set up the sign-up page, share room links and see who signed up, count down to the show, schedule evergreen sessions, design offers as cards in folders, give viewers badges, read the chat log, run the show with live controls and chat moderation, and see each room's stats.
 ---
 
 # Run Live Rooms
@@ -98,6 +98,13 @@ This setting is only there for **Live + chat** and **Evergreen** rooms.
 2. In a Live + chat room, pick **Chat** or **Q&A box**. In an Evergreen room, pick **Pre-loaded chat** (the chat messages you wrote appear at their times in the recording) or **Q&A box** (viewers send you private questions).
 3. Press **Save room**.
 
+## Word the question box
+
+1. In the room's **Settings**, under **General**, find **Viewers can send questions**.
+2. Type a **Question box title**. Leave it empty to show "Ask A Question!".
+3. Type a **Line under the title** if you want one, like "Our team answers during the show." Leave it empty for no line.
+4. Press **Save room**.
+
 ## Add resources under the video
 
 Resources are small cards under the video, like a free report or a sign-up page. They show in **Live + chat**, **Live only** and **Evergreen** rooms.
@@ -182,9 +189,13 @@ Folders keep a room's offers tidy, for example one folder per webinar or per off
 
 ## Chat
 
-1. In the room, open **Chat**.
-2. **Chat channels:** type a name under **New channel** and press **Add channel**. Tick **Staff only** for an announcements channel that viewers can read but only staff post in. Change a name or **Order** and press **Save**. To delete a channel, tick **Delete its messages too** and press **Delete**. A room always keeps at least one channel.
-3. **Evergreen chat script:** type one message per line as `time, name, message` (like `2:05, Host, Welcome everyone`), or paste three columns from a spreadsheet. Press **Save script**. Saving replaces the whole script. To remove it all, empty the box, tick **Clear the whole script** and save.
+1. In the room, open **Chat**. The **Chat log** comes first: it shows the chat the way viewers see it, with pictures or initials, names, staff labels (like "Publisher" or "Moderator"), badges, replies and the pinned message on top. Messages waiting for a moderator say **Held**, and ones taken down say **Hidden**; only staff see those.
+2. Press a channel's name above the log to read that channel. **Moderator chat** is the private chat for hosts and moderators.
+3. To hide a message or post as the host, use the **Hide messages or post as the host in Live controls** link.
+4. The settings are next to the log under **Chat settings**. Press **Channels**, **Moderator chat**, **Event chats**, **Rules** or **Evergreen script** to jump to one.
+5. **Moderator chat:** tick or untick **Moderator chat above the room chat** and press **Save moderator chat**.
+6. **Chat channels:** type a name under **New channel** and press **Add channel**. Tick **Staff only** for an announcements channel that viewers can read but only staff post in. Change a name or **Order** and press **Save**. To delete a channel, tick **Delete its messages too** and press **Delete**. A room always keeps at least one channel.
+7. **Evergreen chat script:** type one message per line as `time, name, message` (like `2:05, Host, Welcome everyone`), or paste three columns from a spreadsheet. Press **Save script**. Saving replaces the whole script. To remove it all, empty the box, tick **Clear the whole script** and save.
 
 ## Top bar
 
@@ -207,6 +218,22 @@ In Live + chat rooms, the **Chat** tab has **Event chats**. Tick **A new chat fo
 1. Open **Live Rooms → Bots**, type a name (and add a picture if you like) and press **Add bot**. Copy the key straight away: it is shown only once.
 2. In a room's **Chat** tab, tick **Locked: admins, moderators and bots** on a channel and tick the bot. Only staff and that bot can post there; viewers can read.
 3. To stop a bot, tick **Its key stops working** and press **Delete bot**.
+
+## Give viewers badges
+
+Badges show next to people's names in the chat, like "⭐ Alpha member".
+
+1. Open **Live Rooms → User badges**.
+2. Under **Add a badge**, type a **Name**, pick a **Color** and, if you like, an **Icon (emoji)**. The **Preview** shows how it will look in the chat.
+3. Under **Who gets it**, pick one:
+   - **Owns a product**: tick the publications. Anyone who owns one of them gets the badge.
+   - **Paying member**: everyone with a paid membership gets it.
+   - **Given by hand**: type a name or email under **Find a member**, press **Search members**, then tick the people who should have it.
+4. Leave **Show it next to names in chat** ticked, and set the **Order** if you have several badges (lower shows first).
+5. Press **Add badge**. To change one later, press **Edit** next to it, make your changes and press **Save badge**.
+6. To remove a badge, tick **Sure** next to it and press **Delete badge**. Old messages simply stop showing it.
+
+Searching for members reloads the page, so save your other changes to the badge first.
 
 ## Let an AI agent post as a bot
 
@@ -244,7 +271,7 @@ Moderators, hosts, admins and guest experts sign in to rooms with their PubComma
 7. With a folder picked, **Fire whole folder** shows every offer in it. **Hide all** takes everything down.
 8. **What viewers see now** shows the room with what is on screen, and the **On air** list names each one.
 9. Under **Private questions**, press **Answered** or **Archive** as you go. Only staff see questions.
-10. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back.
+10. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back. Messages look the way they do in the room, newest first, with the channel under each one.
 
 ## See the stats
 
@@ -277,6 +304,8 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 **My recording won't upload.** Uploads are MP4 only, up to 55 MB. For longer recordings, put the file on a video host and paste the link in **Recording link**.
 
 **Why don't I see Before the show or Evergreen schedule?** Before the show is for live rooms and Evergreen schedule is for Evergreen rooms. Community rooms have neither.
+
+**User badges says it needs the latest Webinar Rooms.** Webinar Rooms has not been updated yet. Ask a platform admin; your other room settings keep working.
 
 **My countdown video won't save.** When it plays once, give its **Video length** so it can end right at the start time. Or pick **Loop until the start**.
 
