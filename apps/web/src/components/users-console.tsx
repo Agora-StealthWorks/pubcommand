@@ -269,6 +269,7 @@ export type UserMembership = {
   roles: { id: string; name: string }[];
   /** Live Rooms chat role in this organization (none, moderator, host, admin, guest_expert). */
   chatroomRole: string;
+  chatroomLabel: string;
 };
 
 export type UserPlacement = {
@@ -402,7 +403,7 @@ export function UserDetail({
             <MemberRow
               key={membership.id}
               title={membership.organizationName}
-              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"} · Live Rooms chat: ${chatroomRoleLabel(membership.chatroomRole)}`}
+              detail={`${membership.roleName} · ${membership.status === "ACTIVE" ? "Active" : membership.status === "INVITED" ? "Invited" : "Removed"} · Live Rooms chat: ${chatroomRoleLabel(membership.chatroomRole)}${membership.chatroomLabel ? ` ("${membership.chatroomLabel}")` : ""}`}
               organizationId={membership.organizationId}
               membershipId={membership.id}
               roleId={membership.roleId}
@@ -411,6 +412,7 @@ export function UserDetail({
               next={`/users/${user.id}`}
               editable={canEdit && membership.status !== "DISABLED"}
               chatroomRole={membership.chatroomRole}
+              chatroomLabel={membership.chatroomLabel}
               actions={{ changeRole: actions?.changeRole, removeMember: actions?.removeMember, changeChatroomRole: actions?.changeChatroomRole }}
             />
           ))}

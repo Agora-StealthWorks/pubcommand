@@ -20,7 +20,7 @@ import { getOrgContext } from "@/lib/org";
 import { agentLabels } from "@/features/agents/data";
 import { LevelBadge } from "@/features/agents/level-badge";
 import { changeMemberChatroomRole, changeMemberRole, setMemberAppAccess, setMemberPasswordAction } from "@/server/org-actions";
-import { CHATROOM_ROLES, CHATROOM_ROLE_LABELS, chatroomRoleLabel } from "@/features/live-rooms-sso/roles";
+import { CHATROOM_LABEL_HELP, CHATROOM_LABEL_MAX, CHATROOM_ROLES, CHATROOM_ROLE_LABELS, chatroomRoleLabel } from "@/features/live-rooms-sso/roles";
 
 const LEVEL_LABEL: Record<MemberAppLevel, string> = { NONE: "No access", VIEW: "View", EDIT: "Edit" };
 const LEVEL_TONE: Record<MemberAppLevel, string> = {
@@ -121,6 +121,7 @@ export default async function MemberPage({
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Live Rooms chat role</h2>
         <p className="mt-2 text-sm">
           <span className="font-semibold">{chatroomRoleLabel(member.chatroomRole)}</span>
+          {member.chatroomLabel ? <span className="text-muted"> · shown as &ldquo;{member.chatroomLabel}&rdquo;</span> : null}
         </p>
         <p className="mt-1 text-sm text-muted">
           What they can do in Live Rooms chat when they use staff sign-in. None means they join rooms like any viewer.
@@ -137,6 +138,7 @@ export default async function MemberPage({
                 </option>
               ))}
             </select>
+            <input name="chatroomLabel" aria-label="Chat label" placeholder="Chat label, e.g. Publisher" maxLength={CHATROOM_LABEL_MAX} defaultValue={member.chatroomLabel} title={CHATROOM_LABEL_HELP} className="pc-control w-full sm:w-56" />
             <Button type="submit" variant="secondary" className="w-full sm:w-auto">
               Save chat role
             </Button>
