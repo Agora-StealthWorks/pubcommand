@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptAdChoice, adChoiceOptions, parseAdChoice, resolveAd, resolvedAdLinks } from "./ads";
-import { DEFAULT_AD_STYLE, customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
+import { DEFAULT_AD_STYLE, adTextParagraphs, customAdImages, customAdLinks, customAdSummary, hasContent, libraryAdStats, newLibraryId, parseAdLibrary, parseBottomPosition, parseCustomAd, type LibraryAd } from "./custom-ads";
 
 const IMG = "11111111-2222-4333-8444-555555555555";
 const CODES = [{ id: "taboola", name: "Taboola", network: "taboola" as const, code: "<div></div>" }];
@@ -10,6 +10,7 @@ describe("custom ads", () => {
     expect(parseCustomAd({ type: "space", headline: "  Just 15   days ", imageId: IMG, text: "Read\r\nthis", link: "javascript:alert(1)", button: " Watch " })).toEqual({
       type: "space",
       headline: "Just 15 days",
+      subhead: "",
       imageId: IMG,
       text: "Read\nthis",
       link: null,
@@ -26,6 +27,36 @@ describe("custom ads", () => {
     expect(parseCustomAd([])).toBeNull();
   });
 
+  it("parses the subheadline, the left layout, button color and border thickness", () => {
+    expect(parseCustomAd({ type: "space", headline: "x", subhead: "  (It's   So Easy) ", layout: "left", buttonColor: "#2F6F55", borderWidth: "5", border: "#2f6f55" })).toMatchObject({
+      subhead: "(It's So Easy)",
+      layout: "left",
+      buttonColor: "#2f6f55",
+      borderWidth: 4,
+    });
+    expect(parseCustomAd({ type: "space", headline: "x", layout: "diagonal", buttonColor: "green", borderWidth: "thick" })).toMatchObject({ layout: "top", buttonColor: null, borderWidth: null });
+  });
+
+  it("reads bold, italic and [link] markup in ad text, never HTML", () => {
+    const runs = (text: string) => adTextParagraphs(text).map((p) => p.map((r) => [r.text, r.bold ? "b" : "", r.italic ? "i" : "", r.link ? "a" : ""].join("|")));
+    expect(runs("Find **the one protein** *almost no woman* eats.\n\nNow, at 54")).toEqual([["Find |||", "the one protein|b||", " |||", "almost no woman||i|", " eats.|||"], ["Now, at 54|||"]]);
+    expect(runs("Watch the [**eye-opening** video] now")).toEqual([["Watch the |||", "eye-opening|b||a", " video|||a", " now|||"]]);
+    expect(runs("2 * 3 = 6 and [unclosed")).toEqual([["2 * 3 = 6 and [unclosed|||"]]);
+    // Footnote and math stars stay as typed.
+    expect(runs("Gained 312%* in 2024. *Results not typical.")).toEqual([["Gained 312%* in 2024. *Results not typical.|||"]]);
+    expect(runs("5 * 3 * 2")).toEqual([["5 * 3 * 2|||"]]);
+    // Bold and italic inside each other, and both at once.
+    expect(runs("**bold *it* bold**")).toEqual([["bold |b||", "it|b|i|", " bold|b||"]]);
+    expect(runs("*italic **bold** more*")).toEqual([["italic ||i|", "bold|b|i|", " more||i|"]]);
+    expect(runs("***both***")).toEqual([["both|b|i|"]]);
+    expect(runs("**[the one protein]** and *x\ny*")).toEqual([["the one protein|b||a", " and |||", "x\ny||i|"]]);
+    // A Markdown-style url after [words] is dropped: every ad link goes to the ad's link.
+    expect(runs("See [the video](https://evil.test/x) now")).toEqual([["See |||", "the video|||a", " now|||"]]);
+    expect(runs("<b>hi</b>")).toEqual([["<b>hi</b>|||"]]);
+    expect(adTextParagraphs("  \n\n ")).toEqual([]);
+    expect(customAdLinks({ type: "space", headline: "", subhead: "", imageId: null, text: "Find **[the one protein]** now", link: "https://x.test", button: null, layout: "top", ...DEFAULT_AD_STYLE })[0]?.label).toBe("Find the one protein now");
+  });
+
   it("keeps up to four non-empty stack items", () => {
     const item = (n: number) => ({ headline: `H${n}`, imageId: null, text: "", link: `https://x.test/${n}` });
     const ad = parseCustomAd({ type: "stack", header: "Further reading", items: [item(1), {}, item(2), item(3), item(4), item(5)] });
@@ -37,7 +68,7 @@ describe("custom ads", () => {
     expect(hasContent({ type: "text", text: "", link: null })).toBe(false);
     expect(hasContent({ type: "stack", header: "x", items: [], ...DEFAULT_AD_STYLE })).toBe(false);
     expect(customAdImages({ type: "stack", header: "", items: [{ headline: "a", imageId: IMG, text: "", link: null }], ...DEFAULT_AD_STYLE })).toEqual([IMG]);
-    expect(customAdSummary({ type: "space", headline: "Big news", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE })).toBe("Space ad · Big news");
+    expect(customAdSummary({ type: "space", headline: "Big news", subhead: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE })).toBe("Space ad · Big news");
   });
 
   it("parses the library: valid, unique entries only", () => {
