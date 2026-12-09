@@ -210,7 +210,7 @@ In Live + chat rooms, the **Chat** tab has **Event chats**. Tick **A new chat fo
 
 ## Staff in the chat
 
-Moderators, hosts, admins and guest experts sign in to rooms with their PubCommand account. An organization admin sets each person's role in **Settings → Users → the person → Live Rooms chat role** and presses **Save chat role**. Staff then open the room's staff sign-in link. If they are not signed in to PubCommand they log in first. People with no chat role see "You don't have a Live Rooms chat role".
+Moderators, hosts, admins and guest experts sign in to rooms with their PubCommand account. An organization admin sets each person's role in **Settings → Users → the person → Live Rooms chat role** and presses **Save chat role**. Staff who are signed in to PubCommand are signed in to the room automatically when they open it from PubCommand (the room address in the Rooms list, Settings, or **Open room** in Live controls). People without a chat role just see the room like any viewer.
 
 ## Run the show
 

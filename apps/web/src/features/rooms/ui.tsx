@@ -1,5 +1,30 @@
 import Link from "next/link";
+import { formatZoned } from "../../../../../modules/miniblog/time";
 import { MODE_LABELS, type RoomMode } from "../../../../../modules/rooms/rooms";
+
+const MODE_ICONS: Record<RoomMode, string> = { LIVE_ONLY: "🎥", LIVE_CHAT: "💬", EVERGREEN: "🔁", COMMUNITY: "👥" };
+
+/**
+ * The room's type at the top of Settings and Live controls: the mode with its icon, and a
+ * pending switch with its time ("Live + chat → Evergreen at 2:30 PM").
+ */
+export function RoomTypeBadge({ room, zone, now = Date.now() }: { room: { mode: RoomMode; pendingMode: RoomMode | null; transitionAt: string | null }; zone: string; now?: number }) {
+  const at = room.transitionAt ? new Date(room.transitionAt) : null;
+  const pending = room.pendingMode && at && at.getTime() > now && room.pendingMode !== room.mode ? room.pendingMode : null;
+  const mode = room.pendingMode && at && at.getTime() <= now ? room.pendingMode : room.mode;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-accent/30 bg-[#eff4ff] px-2.5 py-1 text-sm font-semibold text-ink" title="Room type">
+      <span aria-hidden>{MODE_ICONS[mode]}</span>
+      <span className="sr-only">Room type: </span>
+      {MODE_LABELS[mode]}
+      {pending ? (
+        <span className="font-normal text-muted">
+          → <span aria-hidden>{MODE_ICONS[pending]}</span> {MODE_LABELS[pending]} at {formatZoned(at!, zone)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 /** Shown when ROOMS_API_URL / ROOMS_API_TOKEN are not set on this server. */
 export function NotConnected() {

@@ -1,4 +1,5 @@
 import { Button, Input, Label } from "@pubcommand/ui";
+import { staffRoomHref } from "@/features/live-rooms-sso/token";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -23,7 +24,7 @@ import {
 } from "@/features/rooms/server";
 import {
   ApiProblem,
-  ModeBadge,
+  RoomTypeBadge,
   NotConnected,
   StatusBadge,
 } from "@/features/rooms/ui";
@@ -107,13 +108,10 @@ export default async function RoomSettingsPage({
             {room.title}
           </h2>
           <StatusBadge status={room.status} />
-          <ModeBadge
-            mode={roomModeNow(room).mode}
-            pending={roomModeNow(room).switchingTo}
-          />
+          <RoomTypeBadge room={room} zone={zone} />
         </div>
         <a
-          href={url}
+          href={staffRoomHref(url)}
           target="_blank"
           rel="noreferrer"
           className="mt-1 block break-all text-sm text-accent hover:underline"

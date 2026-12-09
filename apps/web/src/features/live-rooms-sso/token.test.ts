@@ -100,3 +100,12 @@ function base64Edit(body: string): string {
   json.sub = "someone-else";
   return Buffer.from(JSON.stringify(json)).toString("base64url");
 }
+
+describe("silent sign-in helpers", () => {
+  it("sends non-staff back with staff=none and builds silent room links", async () => {
+    const { withStaffNone, staffRoomHref } = await import("./token");
+    expect(withStaffNone("https://watch.example.org/r/outlook")).toBe("https://watch.example.org/r/outlook?staff=none");
+    expect(withStaffNone("https://watch.example.org/r/outlook?ref=x")).toBe("https://watch.example.org/r/outlook?ref=x&staff=none");
+    expect(staffRoomHref("https://watch.example.org/r/a b")).toBe("/api/live-rooms/staff-sign-in?silent=1&return=https%3A%2F%2Fwatch.example.org%2Fr%2Fa%20b");
+  });
+});

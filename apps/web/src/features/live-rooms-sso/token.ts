@@ -109,3 +109,15 @@ export function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+/** The room address with `staff=none`, so Webinar Rooms stops sending this person here. */
+export function withStaffNone(url: string): string {
+  const next = new URL(url);
+  next.searchParams.set("staff", "none");
+  return next.toString();
+}
+
+/** PubCommand's links into a room go through staff sign-in (silently: non-staff just open the room). */
+export function staffRoomHref(roomUrl: string): string {
+  return `/api/live-rooms/staff-sign-in?silent=1&return=${encodeURIComponent(roomUrl)}`;
+}
