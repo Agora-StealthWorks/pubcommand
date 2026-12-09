@@ -29,7 +29,7 @@ export async function saveAgentBotKeyAction(formData: FormData) {
   if (!BOT_KEY.test(key)) redirect(withMessage(BACK, "error", "Paste a bot key: it starts with wrb_. Lost it? Delete the bot and add it again."));
   let botId: string;
   try {
-    const { bot } = await roomsBotClient(ctx.api.config.publicUrl, key).channels();
+    const { bot } = await roomsBotClient(ctx.api.config.baseUrl, key).channels();
     const brandBots = await ctx.api.listBots(ctx.brand.id);
     if (!brandBots.some((b) => b.id === bot.id)) throw new RoomsBotError(403, "other_brand", `That key belongs to a bot of another brand. Switch to that brand, or paste a key of one of ${ctx.brand.name}'s bots.`);
     botId = bot.id;

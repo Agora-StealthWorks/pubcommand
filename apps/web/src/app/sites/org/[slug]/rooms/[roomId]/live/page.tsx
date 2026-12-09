@@ -13,6 +13,7 @@ import {
   setSidebarAction,
   showCtasAction,
 } from "@/features/rooms/actions";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import {
   apiErrorMessage,
@@ -66,6 +67,7 @@ export default async function LiveControlsPage({
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   const showDone = query.questions === "done";
   let data;
   try {
@@ -115,7 +117,7 @@ export default async function LiveControlsPage({
               </h2>
               <StatusBadge status={room.status} />
               <RoomTypeBadge room={room} zone={zone} />
-              <a href={staffRoomHref(roomUrl(api.config.publicUrl, room.slug))} target="_blank" rel="noreferrer" className="text-sm font-semibold text-accent hover:underline">
+              <a href={staffRoomHref(roomUrl(roomsOrigin, room.slug))} target="_blank" rel="noreferrer" className="text-sm font-semibold text-accent hover:underline">
                 Open room ↗
               </a>
             </div>
@@ -517,7 +519,7 @@ export default async function LiveControlsPage({
         <ChatLog
           messages={messages}
           badges={badges}
-          publicUrl={api.config.publicUrl}
+          publicUrl={roomsOrigin}
           zone={zone}
           channelName={(id) => channelName.get(id) ?? "Channel"}
           actions={(m) => (

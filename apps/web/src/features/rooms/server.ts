@@ -228,10 +228,10 @@ export async function saveBrandShared(api: RoomsClient, brandId: string, patch: 
   return owned.size;
 }
 
-/** The address of the rooms site, for the chat rules' default list of allowed link sites. */
-export function roomsSiteDomain(api: RoomsClient): string | null {
+/** The host of the brand's room address (brandRoomsOrigin), for the chat rules' default list of allowed link sites. */
+export function roomsSiteDomain(roomsOrigin: string): string | null {
   try {
-    return new URL(api.config.publicUrl).hostname;
+    return new URL(roomsOrigin).hostname;
   } catch {
     return null;
   }

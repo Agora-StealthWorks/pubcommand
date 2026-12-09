@@ -515,16 +515,16 @@ organization admin stored on Live Rooms → Bots → **Use with AI agents** (`ro
 `AUTH_SECRET`: AES-256-GCM, purpose `rooms-bot-key`):
 
 - `list_room_bot_channels` (read): the bot and the channels it may read and post in (its brand's channels it is ticked
-  on, with each channel's room, locked and closed). `GET <rooms site>/api/bot/channels`.
+  on, with each channel's room, locked and closed). `GET <ROOMS_API_URL>/api/bot/channels`.
 - `read_room_chat` (read): `channelId`, optional `since` (ISO time): up to 100 visible messages, oldest first, and
-  `latest` to pass as the next `since`. `GET <rooms site>/api/bot/messages?channel=&since=`.
+  `latest` to pass as the next `since`. `GET <ROOMS_API_URL>/api/bot/messages?channel=&since=`.
 - `post_room_message` (write): `channelId`, `body` (up to 2,000 characters), posted under the bot's name.
-  `POST <rooms site>/api/bot/messages`. Audited as `rooms.bot.agent_posted` (target `room_message`, no chat text).
+  `POST <ROOMS_API_URL>/api/bot/messages`. Audited as `rooms.bot.agent_posted` (target `room_message`, no chat text).
 
 Each takes an optional `brand` (id, slug or name); without it the agent's default brand is used when it has a key,
 else the only brand with one (several: the agent must name one). Reading needs `rooms.read` in the brand (Viewer),
-posting `rooms.live` (Editor and up). The key goes only into the `Authorization: Bearer` header to the rooms site
-(`roomsConfig().publicUrl`), never into a URL, a result, an error or a log, and Webinar Rooms' own error text is not
+posting `rooms.live` (Editor and up). The key goes only into the `Authorization: Bearer` header to Webinar Rooms (`ROOMS_API_URL`)
+(`roomsConfig().baseUrl`), never into a URL, a result, an error or a log, and Webinar Rooms' own error text is not
 repeated. Webinar Rooms still limits the bot to its own brand's channels it is ticked on. Details:
 `modules/rooms/README.md`.
 

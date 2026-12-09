@@ -64,7 +64,7 @@ async function botFor(ctx: AgentContext, brand: { id: string; name: string }, de
     throw new ToolError(error instanceof Error ? error.message : "The stored bot key cannot be read.");
   }
   if (!stored) throw new ToolError(`${brand.name} has no room bot for AI agents. An organization admin stores one on Live Rooms → Bots → Use with AI agents.`);
-  return { botId: stored.botId, client: roomsBotClient(config.publicUrl, stored.key, deps.fetch) };
+  return { botId: stored.botId, client: roomsBotClient(config.baseUrl, stored.key, deps.fetch) };
 }
 
 /** Webinar Rooms errors become tool errors (their messages never carry the key). */

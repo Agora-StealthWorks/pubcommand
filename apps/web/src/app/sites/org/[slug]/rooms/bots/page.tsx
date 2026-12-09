@@ -6,6 +6,7 @@ import { BotAgentsSection } from "@/features/rooms/bot-agents";
 import { BotCreator } from "@/features/rooms/bot-form";
 import { botKeyStatus } from "@/features/rooms/bot-key";
 import type { RemoteBot } from "@/features/rooms/client";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, unlessOlder } from "@/features/rooms/server";
 import { ApiProblem, NotConnected } from "@/features/rooms/ui";
@@ -22,6 +23,7 @@ export default async function BotsPage({ params, searchParams }: { params: Promi
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let bots: RemoteBot[] | null;
   try {
     bots = await unlessOlder(api.listBots(ctx.brand.id));
@@ -30,8 +32,8 @@ export default async function BotsPage({ params, searchParams }: { params: Promi
   }
   if (!bots) return <ApiProblem message="Webinar Rooms needs its latest update before bots can be added here." />;
   const agentKey = await botKeyStatus(ctx.resolved.id, ctx.brand.id);
-  const image = (url: string) => (url.startsWith("/") ? `${api.config.publicUrl}${url}` : url);
-  const endpoint = `${api.config.publicUrl}/api/bot/messages`;
+  const image = (url: string) => (url.startsWith("/") ? `${roomsOrigin}${url}` : url);
+  const endpoint = `${roomsOrigin}/api/bot/messages`;
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />

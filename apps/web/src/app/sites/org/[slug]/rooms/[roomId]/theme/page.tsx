@@ -3,6 +3,7 @@ import { HexColorInput } from "@/components/hex-color-input";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { saveBrandTopBarAction, saveThemeAction } from "@/features/rooms/actions";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage, brandRoom, brandShared, brandTheme, brandThemes } from "@/features/rooms/server";
 import { TopBarFields } from "@/features/rooms/top-bar-form";
@@ -18,6 +19,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
   if (access.kind === "denied") return <Denied title={access.title} />;
   if (!access.api) return <NotConnected />;
   const { ctx, api } = access;
+  const roomsOrigin = await brandRoomsOrigin(api, ctx.brand.id);
   let data;
   try {
     const room = await brandRoom(api, roomId, ctx.brand.id);
@@ -33,7 +35,7 @@ export default async function RoomThemePage({ params, searchParams }: { params: 
     return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
   };
   // Logos saved as a /path are served by Webinar Rooms itself.
-  const image = (key: string) => (value(key).startsWith("/") ? `${api.config.publicUrl}${value(key)}` : value(key));
+  const image = (key: string) => (value(key).startsWith("/") ? `${roomsOrigin}${value(key)}` : value(key));
   const logoHeight = Number(value("logoHeight")) || LOGO_HEIGHT.fallback;
   const disabled = !access.can.write;
   const groups = [

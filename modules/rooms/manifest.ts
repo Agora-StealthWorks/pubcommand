@@ -1,7 +1,7 @@
 import { defineModule } from "@pubcommand/core";
 
 /**
- * Live Rooms: the admin for Webinar Rooms, the standalone live-room app (watch.freemarketsociety.org).
+ * Live Rooms: the admin for Webinar Rooms, the standalone live-room app (each brand's own domain, or live.pubcommand.com).
  * Rooms and streams live in that app; this module edits them through its admin API, per brand.
  */
 export const manifest = defineModule({
@@ -16,6 +16,7 @@ export const manifest = defineModule({
     { label: "User badges", href: "/rooms/badges", permission: "rooms.read" },
     { label: "Bots", href: "/rooms/bots", permission: "rooms.manage" },
     { label: "Moderators", href: "/rooms/moderators", permission: "rooms.manage" },
+    { label: "Room address", href: "/rooms/address", permission: "rooms.manage" },
   ],
   routes: [
     { path: "/rooms", title: "Live Rooms" },
@@ -25,6 +26,7 @@ export const manifest = defineModule({
     { path: "/rooms/badges", title: "User badges" },
     { path: "/rooms/bots", title: "Bots" },
     { path: "/rooms/moderators", title: "Moderators" },
+    { path: "/rooms/address", title: "Room address" },
     { path: "/rooms/:id", title: "Room settings" },
     { path: "/rooms/:id/live", title: "Live controls" },
     { path: "/rooms/:id/theme", title: "Room branding" },
@@ -37,7 +39,7 @@ export const manifest = defineModule({
     { key: "rooms.read", description: "See rooms, streams and attendance reports" },
     { key: "rooms.write", description: "Create and edit rooms, their branding, sign-up gates and calls-to-action" },
     { key: "rooms.live", description: "Run a show: go live or offline, change mode, switch chat and Q&A, fire calls-to-action, read private questions" },
-    { key: "rooms.manage", description: "Add, edit and delete streams (Amazon IVS channels) and chat bots", access: "admin" },
+    { key: "rooms.manage", description: "Add, edit and delete streams (Amazon IVS channels) and chat bots, and set the brand's room address (its own domain)", access: "admin" },
   ],
   events: [],
   jobs: [{ name: "rooms.calendar-sync", description: "Copy Calendar event start times into the Webinar Rooms whose countdown follows them" }],

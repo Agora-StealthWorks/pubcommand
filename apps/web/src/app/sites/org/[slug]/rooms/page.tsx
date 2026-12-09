@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Denied, Flash } from "@/components/ui";
 import { TableScroll } from "@/components/table-scroll";
+import { brandRoomsOrigin } from "@/features/rooms/brand-host";
 import { roomsPage } from "@/features/rooms/guard";
 import { apiErrorMessage } from "@/features/rooms/server";
 import { ApiProblem, ModeBadge, NotConnected, StatusBadge } from "@/features/rooms/ui";
@@ -24,7 +25,7 @@ export default async function RoomsListPage({ params, searchParams }: { params: 
   } catch (error) {
     problem = apiErrorMessage(error);
   }
-  const base = access.api.config.publicUrl;
+  const base = await brandRoomsOrigin(access.api, access.ctx.brand.id);
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
