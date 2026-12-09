@@ -34,8 +34,12 @@ export const MAX_LIBRARY_ADS = 100;
 
 export type SpaceItem = { headline: string; imageId: string | null; text: string; link: string | null };
 export type TextAdContent = { type: "text"; text: string; link: string | null };
-/** top: headline, then the image, then the text and link/button. side: the image on the right of the text (like a stack item). */
-export const SPACE_LAYOUTS = ["top", "side"] as const;
+/**
+ * top: headline, then the image, then the text and link/button. side: the image on the right
+ * of the text (like a stack item). left: headline across the top, then the image on the left
+ * with the text wrapping around it, then the button.
+ */
+export const SPACE_LAYOUTS = ["top", "side", "left"] as const;
 export type SpaceLayout = (typeof SPACE_LAYOUTS)[number];
 export const AD_ALIGNS = ["left", "center", "right"] as const;
 export type AdAlign = (typeof AD_ALIGNS)[number];
@@ -51,12 +55,26 @@ export const DEFAULT_TEXT_SIZE = 15;
  * The headline's (and stack header's) alignment, and the headline and text sizes.
  * null = the page's own look.
  */
-export type AdBox = { bg: string | null; border: string | null; linkColor: string | null; align: AdAlign; headlineSize: number | null; textSize: number | null };
-export const DEFAULT_AD_STYLE: AdBox = { bg: null, border: null, linkColor: null, align: "left", headlineSize: null, textSize: null };
+export type AdBox = {
+  bg: string | null;
+  border: string | null;
+  /** Border thickness in px (1–6); null = 2. */
+  borderWidth: number | null;
+  linkColor: string | null;
+  /** The space ad's button color; null = the page's button color. */
+  buttonColor: string | null;
+  /** Headline, subheadline and button (body text stays left). */
+  align: AdAlign;
+  headlineSize: number | null;
+  textSize: number | null;
+};
+export const DEFAULT_AD_STYLE: AdBox = { bg: null, border: null, borderWidth: null, linkColor: null, buttonColor: null, align: "left", headlineSize: null, textSize: null };
+export const BORDER_WIDTHS = [1, 2, 3, 4, 6] as const;
+export const DEFAULT_BORDER_WIDTH = 2;
 
 /** The style part of a space ad or stack (to carry it over when the type changes). */
 export function adStyle(ad: AdBox): AdBox {
-  return { bg: ad.bg, border: ad.border, linkColor: ad.linkColor, align: ad.align, headlineSize: ad.headlineSize, textSize: ad.textSize };
+  return { bg: ad.bg, border: ad.border, borderWidth: ad.borderWidth, linkColor: ad.linkColor, buttonColor: ad.buttonColor, align: ad.align, headlineSize: ad.headlineSize, textSize: ad.textSize };
 }
 
 function size(value: unknown, min: number, max: number): number | null {
@@ -64,7 +82,7 @@ function size(value: unknown, min: number, max: number): number | null {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : null;
 }
 /** button: null = a "Details here" link after the text; text = a button under it. */
-export type SpaceAdContent = { type: "space"; headline: string; imageId: string | null; text: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
+export type SpaceAdContent = { type: "space"; headline: string; subhead: string; imageId: string | null; text: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
 export type StackAdContent = { type: "stack"; header: string; items: SpaceItem[] } & AdBox;
 export type CustomAd = TextAdContent | SpaceAdContent | StackAdContent;
 
@@ -101,11 +119,19 @@ function box(ad: Record<string, unknown>): AdBox {
   return {
     bg: cleanColor(ad.bg),
     border: cleanColor(ad.border),
+    borderWidth: borderWidth(ad.borderWidth),
     linkColor: cleanColor(ad.linkColor),
+    buttonColor: cleanColor(ad.buttonColor),
     align: (AD_ALIGNS as readonly unknown[]).includes(ad.align) ? (ad.align as AdAlign) : "left",
     headlineSize: size(ad.headlineSize, 12, 48),
     textSize: size(ad.textSize, 11, 28),
   };
+}
+
+/** The nearest offered thickness (BORDER_WIDTHS), or null. */
+function borderWidth(value: unknown): number | null {
+  const n = size(value, 1, 6);
+  return n === null ? null : BORDER_WIDTHS.reduce((best, width) => (Math.abs(width - n) < Math.abs(best - n) ? width : best), BORDER_WIDTHS[0]);
 }
 
 function imageId(value: unknown): string | null {
@@ -126,13 +152,119 @@ export function parseCustomAd(raw: unknown): CustomAd | null {
   if (ad.type === "text") return { type: "text", text: block(ad.text, 400), link: cleanLink(ad.link) };
   if (ad.type === "space") {
     const item = spaceItem(ad);
-    return { type: "space", headline: item?.headline ?? "", imageId: item?.imageId ?? null, text: item?.text ?? "", link: item?.link ?? null, button: line(ad.button, 60) || null, layout: ad.layout === "side" ? "side" : "top", ...box(ad) };
+    const layout = (SPACE_LAYOUTS as readonly unknown[]).includes(ad.layout) ? (ad.layout as SpaceLayout) : "top";
+    return { type: "space", headline: item?.headline ?? "", subhead: line(ad.subhead, 200), imageId: item?.imageId ?? null, text: item?.text ?? "", link: item?.link ?? null, button: line(ad.button, 60) || null, layout, ...box(ad) };
   }
   if (ad.type === "stack") {
     const items = (Array.isArray(ad.items) ? ad.items : []).map(spaceItem).filter((item): item is SpaceItem => Boolean(item)).slice(0, MAX_STACK_ITEMS);
     return { type: "stack", header: line(ad.header, 80), items, ...box(ad) };
   }
   return null;
+}
+
+/** A piece of ad text: plain, **bold**, *italic*, or [words] linking to the ad's link. */
+export type AdTextRun = { text: string; bold: boolean; italic: boolean; link: boolean };
+
+/**
+ * Ad text → paragraphs of runs. A blank line starts a new paragraph; a single line
+ * break stays a line break ("\n" inside a run). Light markup only, never HTML:
+ * `**bold**`, `*italic*`, `***both***` (bold and italic can sit inside each other)
+ * and `[words]`, which links those words to the ad's own link (tracked like the
+ * headline; a Markdown-style `(https://…)` right after it is dropped, since every
+ * link in an ad goes to the ad's link).
+ *
+ * Stars only format when they hug the words: an opening star is followed by a
+ * non-space and a closing one follows a non-space, so footnote stars ("312%* in
+ * 2024", "*Results not typical") and "5 * 3" stay as typed, as does any marker
+ * without a partner.
+ */
+export function adTextParagraphs(text: string): AdTextRun[][] {
+  return text
+    .split(/\n[ \t]*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean)
+    .map(paragraphRuns);
+}
+
+type Token = { kind: "text"; text: string } | { kind: "star"; text: string; len: number; open: boolean; close: boolean; role: "open" | "close" | null } | { kind: "bracket"; text: string; role: "open" | "close" | null };
+
+function paragraphRuns(paragraph: string): AdTextRun[] {
+  const tokens: Token[] = [];
+  const pattern = /\*+|\[|\](?:\(https?:\/\/[^\s)]*\))?/g;
+  let last = 0;
+  for (let match = pattern.exec(paragraph); match; match = pattern.exec(paragraph)) {
+    if (match.index > last) tokens.push({ kind: "text", text: paragraph.slice(last, match.index) });
+    const value = match[0];
+    if (value[0] === "*") {
+      const before = paragraph[match.index - 1];
+      const after = paragraph[match.index + value.length];
+      tokens.push({ kind: "star", text: value, len: value.length, open: after !== undefined && !/\s/.test(after), close: before !== undefined && !/\s/.test(before), role: null });
+    } else tokens.push({ kind: "bracket", text: value, role: null });
+    last = match.index + value.length;
+  }
+  if (last < paragraph.length) tokens.push({ kind: "text", text: paragraph.slice(last) });
+
+  // Pair the stars (same length, innermost first) and the brackets; anything left over is plain text.
+  const stars: number[] = [];
+  let bracket = -1;
+  tokens.forEach((token, index) => {
+    if (token.kind === "bracket") {
+      if (token.text === "[") bracket = index;
+      else if (bracket >= 0) {
+        (tokens[bracket] as { role: "open" | "close" | null }).role = "open";
+        token.role = "close";
+        bracket = -1;
+      }
+      return;
+    }
+    if (token.kind !== "star" || token.len > 3) return;
+    if (token.close) {
+      let at = stars.length - 1;
+      while (at >= 0 && (tokens[stars[at]!] as { len: number }).len !== token.len) at -= 1;
+      if (at >= 0) {
+        (tokens[stars[at]!] as { role: "open" | "close" | null }).role = "open";
+        token.role = "close";
+        stars.length = at;
+        return;
+      }
+    }
+    if (token.open) stars.push(index);
+  });
+
+  const runs: AdTextRun[] = [];
+  let bold = 0;
+  let italic = 0;
+  let link = false;
+  const push = (value: string) => {
+    if (!value) return;
+    const flags = { bold: bold > 0, italic: italic > 0, link };
+    const prev = runs[runs.length - 1];
+    if (prev && prev.bold === flags.bold && prev.italic === flags.italic && prev.link === flags.link) prev.text += value;
+    else runs.push({ text: value, ...flags });
+  };
+  for (const token of tokens) {
+    if (token.kind === "text" || token.role === null) {
+      push(token.text);
+      continue;
+    }
+    if (token.kind === "bracket") {
+      link = token.role === "open";
+      continue;
+    }
+    const step = token.role === "open" ? 1 : -1;
+    if (token.len !== 1) bold += step;
+    if (token.len !== 2) italic += step;
+  }
+  return runs;
+}
+
+/** Ad text without its markup, for labels and summaries. */
+export function adPlainText(text: string): string {
+  return adTextParagraphs(text)
+    .map((runs) => runs.map((run) => run.text).join(""))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Does this ad show anything? (An empty one renders nothing.) */
@@ -147,8 +279,8 @@ export function hasContent(ad: CustomAd | null | undefined): ad is CustomAd {
 export function customAdLinks(ad: CustomAd | null | undefined): { url: string; label: string }[] {
   if (!ad) return [];
   if (ad.type === "text") return ad.link ? [{ url: ad.link, label: ad.text.slice(0, 200) || "Custom ad" }] : [];
-  if (ad.type === "space") return ad.link ? [{ url: ad.link, label: ad.headline || ad.text.slice(0, 120) || "Space ad" }] : [];
-  return ad.items.filter((item) => item.link).map((item) => ({ url: item.link!, label: item.headline || item.text.slice(0, 120) || "Space ad" }));
+  if (ad.type === "space") return ad.link ? [{ url: ad.link, label: ad.headline || adPlainText(ad.text).slice(0, 120) || "Space ad" }] : [];
+  return ad.items.filter((item) => item.link).map((item) => ({ url: item.link!, label: item.headline || adPlainText(item.text).slice(0, 120) || "Space ad" }));
 }
 
 /** Image ids an ad uses (to check they belong to the Mini-Blog). */
@@ -161,14 +293,14 @@ export function customAdImages(ad: CustomAd | null | undefined): string[] {
 
 /** A short line for lists: "Space ad · Just 15 trading days left". */
 export function customAdSummary(ad: CustomAd): string {
-  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || ad.text : ad.header || ad.items[0]?.headline || "";
+  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || adPlainText(ad.text) : ad.header || ad.items[0]?.headline || "";
   const kind = ad.type === "stack" ? `${CUSTOM_AD_TYPE_LABEL.stack} (${ad.items.length})` : CUSTOM_AD_TYPE_LABEL[ad.type];
   return title ? `${kind} · ${title.slice(0, 80)}` : kind;
 }
 
 export function emptyCustomAd(type: CustomAdType): CustomAd {
   if (type === "text") return { type: "text", text: "", link: null };
-  if (type === "space") return { type: "space", headline: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
+  if (type === "space") return { type: "space", headline: "", subhead: "", imageId: null, text: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
   return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], ...DEFAULT_AD_STYLE };
 }
 

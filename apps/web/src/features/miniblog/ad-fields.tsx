@@ -12,7 +12,9 @@ import {
   emptyCustomAd,
   hasContent,
   parseCustomAd,
+  BORDER_WIDTHS,
   DEFAULT_AD_STYLE,
+  DEFAULT_BORDER_WIDTH,
   DEFAULT_HEADLINE_SIZE,
   DEFAULT_TEXT_SIZE,
   HEADLINE_SIZES,
@@ -90,19 +92,37 @@ function ImagePicker({ siteId, imageId, imageSrc, onChange, disabled }: { siteId
   );
 }
 
-function SpaceItemFields({ item, onChange, siteId, imageSrc, disabled, idPrefix }: { item: SpaceItem; onChange: (item: SpaceItem) => void; siteId: string; imageSrc: (id: string) => string; disabled?: boolean; idPrefix: string }) {
+function SpaceItemFields({
+  item,
+  onChange,
+  siteId,
+  imageSrc,
+  disabled,
+  idPrefix,
+  subhead,
+}: {
+  item: SpaceItem;
+  onChange: (item: SpaceItem) => void;
+  siteId: string;
+  imageSrc: (id: string) => string;
+  disabled?: boolean;
+  idPrefix: string;
+  /** Extra fields after the headline (the space ad's subheadline). */
+  subhead?: React.ReactNode;
+}) {
   return (
     <div className="space-y-3">
       <Field label="Headline" htmlFor={`${idPrefix}-h`}>
         <Input id={`${idPrefix}-h`} value={item.headline} onChange={(event) => onChange({ ...item, headline: event.target.value })} maxLength={200} disabled={disabled} placeholder="There are just 15 trading days left to move your money" />
       </Field>
+      {subhead}
       <Field label="Image" htmlFor={`${idPrefix}-img`}>
         <ImagePicker siteId={siteId} imageId={item.imageId} imageSrc={imageSrc} onChange={(imageId) => onChange({ ...item, imageId })} disabled={disabled} />
       </Field>
-      <Field label="Short text" htmlFor={`${idPrefix}-t`} hint="Two to four sentences.">
+      <Field label="Short text" htmlFor={`${idPrefix}-t`} hint="Two to four sentences. Leave a blank line for a new paragraph. Use **bold**, *italic*, or [brackets] to link words to the Link below.">
         <Textarea id={`${idPrefix}-t`} value={item.text} onChange={(event) => onChange({ ...item, text: event.target.value })} maxLength={600} className="min-h-20" disabled={disabled} />
       </Field>
-      <Field label="Link" htmlFor={`${idPrefix}-l`} hint="Where the headline and image link to. Clicks count as ad clicks.">
+      <Field label="Link" htmlFor={`${idPrefix}-l`} hint="Where the headline, image, button and [bracketed] words go. Clicks count as ad clicks.">
         <Input id={`${idPrefix}-l`} type="url" value={item.link ?? ""} onChange={(event) => onChange({ ...item, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
       </Field>
     </div>
@@ -145,9 +165,11 @@ function OptionalColor({ label, value, fallback, onChange, disabled }: { label: 
 }
 
 const SIZE_NAMES = ["Small", "Normal", "Large", "Extra large", "Huge"];
+/** Names for BORDER_WIDTHS, in the same order. */
+const BORDER_NAMES = ["Thin", "Normal", "Thick", "Thicker", "Thickest"];
 
 /** A space ad's or stack's own style: headline alignment and sizes, link color, and the box behind it. Folded unless something is set. */
-function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix }: { ad: T; onChange: (ad: T) => void; disabled?: boolean; idPrefix: string }) {
+function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix, hasButton = false }: { ad: T; onChange: (ad: T) => void; disabled?: boolean; idPrefix: string; hasButton?: boolean }) {
   const sizeSelect = (id: string, label: string, value: number | null, sizes: readonly number[], fallback: number, set: (value: number | null) => void) => {
     const normalAt = sizes.indexOf(fallback);
     return (
@@ -171,7 +193,7 @@ function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix }: { ad: 
       <div className="mt-3 space-y-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <Choice<AdAlign>
-            label="Align headline"
+            label={hasButton ? "Align headline and button" : "Align headline"}
             value={ad.align}
             onChange={(align) => onChange({ ...ad, align })}
             disabled={disabled}
@@ -189,6 +211,18 @@ function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix }: { ad: 
           <OptionalColor label="Link color" value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
           <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
           <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
+          {ad.border !== null ? (
+            <label htmlFor={`${idPrefix}-bw`} className="inline-flex items-center gap-2 text-sm">
+              <span className="text-xs font-semibold text-muted">Border thickness</span>
+              <select id={`${idPrefix}-bw`} value={ad.borderWidth ?? DEFAULT_BORDER_WIDTH} onChange={(event) => onChange({ ...ad, borderWidth: Number(event.target.value) === DEFAULT_BORDER_WIDTH ? null : Number(event.target.value) })} disabled={disabled} className="pc-control text-sm">
+                {BORDER_WIDTHS.map((n, i) => (
+                  <option key={n} value={n}>
+                    {BORDER_NAMES[i] ?? `${n}px`} ({n}px)
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
       </div>
     </details>
@@ -248,10 +282,23 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
             disabled={disabled}
             options={[
               { value: "top", label: "Headline, image, then text" },
-              { value: "side", label: "Image on the right" },
+              { value: "side", label: "Image right, text beside" },
+              { value: "left", label: "Image left, text wraps" },
             ]}
           />
-          <SpaceItemFields item={ad} onChange={(item) => onChange({ ...ad, ...item })} siteId={siteId} imageSrc={imageSrc} disabled={disabled} idPrefix={idPrefix} />
+          <SpaceItemFields
+            item={ad}
+            onChange={(item) => onChange({ ...ad, ...item })}
+            siteId={siteId}
+            imageSrc={imageSrc}
+            disabled={disabled}
+            idPrefix={idPrefix}
+            subhead={
+              <Field label="Subheadline (optional)" htmlFor={`${idPrefix}-sub`} hint="A short italic line under the headline.">
+                <Input id={`${idPrefix}-sub`} value={ad.subhead} onChange={(event) => onChange({ ...ad, subhead: event.target.value })} maxLength={200} disabled={disabled} placeholder="(It's so easy)" />
+              </Field>
+            }
+          />
           <Choice<"link" | "button">
             label="Under the text"
             value={ad.button === null ? "link" : "button"}
@@ -267,7 +314,10 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
               <Input id={`${idPrefix}-btn`} value={ad.button} onChange={(event) => onChange({ ...ad, button: event.target.value })} maxLength={60} disabled={disabled} placeholder="Watch the briefing" />
             </Field>
           ) : null}
-          <BoxFields ad={ad} onChange={onChange} disabled={disabled} idPrefix={idPrefix} />
+          {ad.button !== null ? (
+            <OptionalColor label="Button color" value={ad.buttonColor} fallback="#2f6f55" onChange={(buttonColor) => onChange({ ...ad, buttonColor })} disabled={disabled} />
+          ) : null}
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} idPrefix={idPrefix} hasButton={ad.button !== null} />
         </>
       ) : null}
       {ad.type === "stack" ? (
