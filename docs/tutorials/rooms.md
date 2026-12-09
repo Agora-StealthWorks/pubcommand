@@ -288,7 +288,24 @@ Rooms have been opening on `watch.freemarketsociety.org`? If that is your brand'
 
 ## See the stats
 
-Admins can open **Stats** in a room: who is watching now, how many came, paid members and free viewers, average minutes watched, how many stayed 10 and 30 minutes, offer clicks and the click rate, clicks for each call-to-action, questions, chat activity and joins per hour for the last two days. Stats show numbers only, never names or emails.
+Admins can open **Stats** in a room. Stats show numbers only, never names or emails.
+
+1. Open the room and press **Stats**.
+2. Pick a time: **Live now** (the last 3 hours), **Today**, **Yesterday**, **Last 7 days**, **Last 30 days** or **All time**.
+3. For your own dates, fill in the start and end date and time under **Custom** and press **Show range**. Times are in your organization's time zone. Leave a time empty to use the whole day.
+4. To see the chart in smaller or bigger steps, pick a **Timeline step** and press **Apply**.
+
+You see:
+
+- **Audience:** who is watching now, how many came, paid members and free viewers, the most people watching at once (and when), average minutes watched, total watch hours, and how many stayed 10, 30 and 60 minutes.
+- **Over time:** a chart with people watching as a line, and joins and offer clicks as bars. Point at a bar to see its numbers.
+- **Offers:** clicks, people who clicked and the click rate, and for each call-to-action its clicks and how many different people clicked.
+- **Where viewers came from:** the top sources from your links (for example `utm_source=facebook`).
+- **Questions and chat.**
+
+The address in your browser keeps the range, so you can copy it and send the same view to a colleague.
+
+**Reset stats (PubCommand platform admins only).** To start counting again, for example after a test run, a platform admin ticks **Sure** and presses **Reset stats**. Nothing is deleted: the page then says "Stats since <date>", and **Undo reset** brings everything back. Organization admins don't see this button.
 
 ## Streams
 
@@ -313,6 +330,10 @@ A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Strea
 **I can see rooms but not Live controls.** Running a show needs the live permission. Ask your organization admin.
 
 **I can look but not change anything.** Editing needs write access to Live Rooms. Ask your organization admin.
+
+**Stats show "—" for some numbers.** Webinar Rooms needs its latest update to send those numbers. Everything else still shows.
+
+**Stats say watch time only exists from a date.** Minute-by-minute watch time and timed offer clicks started being recorded on that date. Sign-ups, questions and chat from before it still count.
 
 **Can viewers see other people's questions?** No. A viewer sees only their own question; staff see them all here.
 
