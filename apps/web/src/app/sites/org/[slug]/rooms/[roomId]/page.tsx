@@ -9,6 +9,7 @@ import {
   uploadRecordingAction,
 } from "@/features/rooms/actions";
 import { roomsPage } from "@/features/rooms/guard";
+import { UnsavedGuard } from "@/features/rooms/unsaved-guard";
 import { ResourcesForm } from "@/features/rooms/resources-form";
 import { ScheduleForm } from "@/features/rooms/schedule-form";
 import {
@@ -92,6 +93,7 @@ export default async function RoomSettingsPage({
   return (
     <div className="space-y-4">
       <Flash error={query.error} notice={query.notice} />
+      <UnsavedGuard />
       <div className="rounded-xl border border-line bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">

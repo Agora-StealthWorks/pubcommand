@@ -200,6 +200,7 @@ Admins can open **Stats** in a room: who is watching now, how many came, paid me
 A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Streams** with the playback URL, ingest server and ARNs from the IVS console. Several rooms can share a stream. A stream that a room still uses cannot be deleted.
 
 ## Tips
+- Each part of a room's Settings has its own **Save** button and saves only that part. If you press one while another part has changes, you are asked first.
 
 - One broadcast can feed two rooms: a free room and a members room on the same stream.
 - Link a live room to its Calendar event, so a new time in the Calendar moves the countdown too.
