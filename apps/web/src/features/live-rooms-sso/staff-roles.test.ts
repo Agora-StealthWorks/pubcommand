@@ -36,7 +36,7 @@ beforeAll(async () => {
   const scoped = await org("scoped");
   const keep = await scoped.brand("keep");
   await scoped.brand("other");
-  await db.membership.create({ data: { organizationId: scoped.id, userId: ids.user, roleId: scoped.roleId, brandId: keep, chatroomRole: "moderator" } });
+  await db.membership.create({ data: { organizationId: scoped.id, userId: ids.user, roleId: scoped.roleId, brandId: keep, chatroomRole: "moderator", chatroomLabel: "Publisher" } });
 
   // Left out: role none, removed membership, suspended and deleted organizations.
   for (const [name, membership, extra] of [
@@ -70,6 +70,12 @@ describe("loadStaffRoles", () => {
         .map(key)
         .sort(),
     );
+  });
+
+  it("sends the chat label with the role, and leaves it out when empty", async () => {
+    const roles = flattenStaffRoles(await loadStaffRoles(ids.user));
+    expect(roles.filter((role) => role.role === "moderator").every((role) => role.label === "Publisher")).toBe(true);
+    expect(roles.filter((role) => role.role === "host").every((role) => !("label" in role))).toBe(true);
   });
 
   it("gives nothing to someone without a chat role", async () => {
