@@ -40,7 +40,7 @@ export default async function RoomLinksPage({ params, searchParams }: { params: 
           <div className="min-w-[12rem] flex-1 space-y-1.5">
             <Label htmlFor="lk-code">Short word</Label>
             <p className="text-xs text-muted">{`${api.config.publicUrl.replace(/\/+$/, "")}/s/…`}</p>
-            <Input id="lk-code" name="shortCode" maxLength={24} pattern="[A-Za-z0-9-]{2,24}" placeholder="outlook" defaultValue={room.shortCode ?? ""} />
+            <Input id="lk-code" name="shortCode" maxLength={24} pattern="[A-Za-z0-9\-]{2,24}" placeholder="outlook" defaultValue={room.shortCode ?? ""} />
           </div>
           <Button type="submit" variant="secondary">
             Save short link

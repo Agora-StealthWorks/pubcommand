@@ -348,9 +348,9 @@ export function ScheduleForm({ room, mode, zone, events, sessions, disabled }: {
       <FormSwitches />
       <input type="hidden" name="roomId" value={room.id} />
       <div>
-        <h3 className="text-base font-semibold">{evergreen ? "Evergreen schedule" : "Before the show"}</h3>
+        <h3 className="text-base font-semibold">{evergreen ? "Recording and schedule" : "Before the show"}</h3>
         <p className="text-xs text-muted">
-          {evergreen ? "When the recording plays as if it were live, and what viewers see while they wait." : "Viewers who arrive early see a countdown instead of an empty room."}
+          {evergreen ? "The recording, when it plays as if it were live, what viewers see while they wait, and what happens after it ends." : "Viewers who arrive early see a countdown instead of an empty room."}
         </p>
       </div>
       <fieldset disabled={disabled} className="min-w-0 space-y-4">

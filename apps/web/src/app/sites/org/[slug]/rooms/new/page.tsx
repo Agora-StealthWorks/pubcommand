@@ -35,7 +35,7 @@ export default async function NewRoomPage({ params, searchParams }: { params: Pr
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="r-slug">Link name</Label>
-          <Input id="r-slug" name="slug" maxLength={80} placeholder="outlook-2027" pattern="[a-z0-9-]{2,80}" />
+          <Input id="r-slug" name="slug" maxLength={80} placeholder="outlook-2027" pattern="[a-z0-9\-]{2,80}" />
           <p className="text-xs text-muted">The end of the room&apos;s link: {access.api.config.publicUrl}/r/link-name. Leave empty to use the title.</p>
         </div>
         <div className="space-y-1.5">

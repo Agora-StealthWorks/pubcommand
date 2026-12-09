@@ -19,6 +19,29 @@ export const MODE_HELP: Record<RoomMode, string> = {
   EVERGREEN: "A recording that plays like a live show, with a scripted chat.",
   COMMUNITY: "Chat channels only, no video.",
 };
+/** One plain line at the top of Settings: what this mode plays (and what it ignores). */
+export const MODE_PLAYS: Record<RoomMode, string> = {
+  LIVE_CHAT: "Plays the live video (our stream or a YouTube, Vimeo or Wistia link) while the room is live, with chat or the Q&A box beside it. The recording is used only in Evergreen.",
+  LIVE_ONLY: "Plays the live video (our stream or a YouTube, Vimeo or Wistia link) while the room is live, with no chat. The recording is used only in Evergreen.",
+  EVERGREEN: "Plays the recording below on its schedule. YouTube, Vimeo or Wistia links and the live stream are used only in Live modes.",
+  COMMUNITY: "No video: chat channels only (Chat tab). Video settings are kept for when you switch to another mode.",
+};
+/** Modes that play the live video (stream or link). */
+export const MODE_HAS_LIVE_VIDEO: Record<RoomMode, boolean> = { LIVE_ONLY: true, LIVE_CHAT: true, EVERGREEN: false, COMMUNITY: false };
+
+/** Why switching to `mode` would show no video yet (null = ready). Shown before the switch is confirmed. */
+export function modeVideoGap(
+  room: { streamId: string | null; videoSource?: VideoSource; embedUrl?: string | null; recordingUrl?: string | null },
+  mode: RoomMode,
+): string | null {
+  if (MODE_HAS_LIVE_VIDEO[mode]) {
+    if ((room.videoSource ?? "IVS") === "EMBED") return room.embedUrl ? null : "No YouTube, Vimeo or Wistia link is set (Settings → Live video).";
+    return room.streamId ? null : "No stream is picked (Settings → Live video). Viewers would see the off-air screen.";
+  }
+  if (mode === "EVERGREEN") return room.recordingUrl ? null : "No recording is set (Settings → Recording). Viewers would see the off-air screen.";
+  return null;
+}
+
 /** Modes with a sidebar beside the stream (a chat or the private Q&A box). */
 export const MODE_HAS_SIDEBAR: Record<RoomMode, boolean> = { LIVE_ONLY: false, LIVE_CHAT: true, EVERGREEN: true, COMMUNITY: false };
 

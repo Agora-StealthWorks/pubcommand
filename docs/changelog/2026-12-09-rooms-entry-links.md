@@ -1,7 +1,7 @@
 ---
-title: "Live Rooms: Entry page, room links and sign-ups"
+title: "Live Rooms: Entry page, room links, sign-ups and settings by mode"
 date: 2026-12-09
-summary: Each live room has a new Entry tab to choose who gets in, including a new "Watch first" option, and to design its sign-up page. A Links tab gives ready-to-copy room links, one-click join links for your email platform and a short link, and admins can see who signed up.
+summary: Each live room has a new Entry tab to choose who gets in (including "Watch first") and design its sign-up page, and a Links tab with ready-to-copy room, one-click join and short links. Admins can see who signed up. Room Settings now show only what the room's mode uses.
 apps: [rooms]
 ---
 
@@ -12,3 +12,4 @@ apps: [rooms]
 - **Sign-ups** (`/rooms/<id>/signups`, Manage only): the room's registrations from `GET /api/admin/rooms/<id>/registrations`, 50 a page, with name, phone, session, joined, minutes watched, source, answer and personal join link. Contact details stay on this screen; audit entries (`rooms.entry.updated`, `rooms.shortlink.updated`) hold settings only.
 - The client also has `register()` for `POST /api/admin/rooms/<id>/registrations` (landing pages elsewhere; returns the personal `joinLink`).
 - Needs Webinar Rooms commit d0f219b deployed; until then the new settings may be refused and Sign-ups asks for the update.
+- **Settings by mode:** the room's Settings show the current mode, a Change mode link and what the mode plays (`MODE_PLAYS`), then only the sections that mode uses: General, Live video (stream, link, size, Before the show) for Live modes, Recording and schedule for Evergreen, Beside the video for Live + chat and Evergreen, and a Chat pointer for Community and Live + chat. Hidden sections are sent back unchanged, so nothing saved is lost. Live controls warns before switching to a mode whose video isn't set up (`modeVideoGap`).

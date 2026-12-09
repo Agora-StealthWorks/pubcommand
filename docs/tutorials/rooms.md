@@ -27,6 +27,17 @@ Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch
 3. Pick a **Mode**: **Live only**, **Live + chat**, **Evergreen** (a recording that plays like a live show) or **Community** (chat channels, no video). Pick a **Stream** if the video comes from your own stream.
 4. Press **Create room**. The room starts in your brand's colors, fonts and logo, with a free sign-up.
 
+## Room settings follow the mode
+
+A room's **Settings** tab shows only what its current mode uses. The top says which mode the room is in and what it plays, with a **Change mode** link to **Live controls**.
+
+- **Live + chat** and **Live only** show **Live video** (stream or YouTube, Vimeo or Wistia link, video size) and **Before the show**.
+- **Evergreen** shows **Recording and schedule**. A YouTube link or the live stream is not played in Evergreen.
+- **Beside the video** shows for Live + chat and Evergreen.
+- Settings for other modes are hidden, not deleted: switch back and they are still there.
+
+When you switch to a mode whose video isn't set up yet, Live controls warns you first. Press **Switch to … anyway** to go ahead.
+
 ## Decide who gets in
 
 1. Open the room (click its title), then the **Entry** tab.

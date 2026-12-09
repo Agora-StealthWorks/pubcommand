@@ -14,7 +14,7 @@ import {
   sniffRoomFile,
   ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
   parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
-  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
+  ctaOnAir, roomModeNow, parseEntryForm, entryApiBody, modeVideoGap, MODE_PLAYS, entryLayoutOf, entryFieldDefault, roomLinks, SHORT_CODE, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
   return {
@@ -590,5 +590,20 @@ describe("room links", () => {
   it("short codes are 2 to 24 letters, numbers or dashes", () => {
     for (const ok of ["ol", "outlook-2027", "A1"]) expect(SHORT_CODE.test(ok)).toBe(true);
     for (const bad of ["o", "has space", "a".repeat(25), "x_y"]) expect(SHORT_CODE.test(bad)).toBe(false);
+  });
+});
+
+describe("mode video", () => {
+  const room = { streamId: null, videoSource: "IVS" as const, embedUrl: "https://youtu.be/abcd1234", recordingUrl: null };
+  it("warns when the mode's video isn't set up", () => {
+    expect(modeVideoGap(room, "LIVE_CHAT")).toMatch(/No stream/);
+    expect(modeVideoGap({ ...room, videoSource: "EMBED" }, "LIVE_ONLY")).toBeNull();
+    expect(modeVideoGap({ ...room, videoSource: "EMBED", embedUrl: null }, "LIVE_ONLY")).toMatch(/link/);
+    expect(modeVideoGap(room, "EVERGREEN")).toMatch(/No recording/);
+    expect(modeVideoGap({ ...room, recordingUrl: "https://x.example/a.mp4" }, "EVERGREEN")).toBeNull();
+    expect(modeVideoGap(room, "COMMUNITY")).toBeNull();
+  });
+  it("Evergreen says links and the stream are for Live modes", () => {
+    expect(MODE_PLAYS.EVERGREEN).toMatch(/only in Live modes/);
   });
 });

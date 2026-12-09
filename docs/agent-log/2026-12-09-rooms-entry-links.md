@@ -9,10 +9,13 @@
   - **Sign-ups** tab (Manage only): registrations with phone, answer and a Copy button for each personal link (opening a reader's link would sign staff in as them).
   - Client `registrations()` and `register()` for the admin registrations API.
 
+- **Settings by mode** (Stephen found freedom-room, Evergreen, showing a YouTube link that never plays there): a mode header with Change mode and what the mode plays; Live video only in Live modes, Recording and schedule only in Evergreen; hidden values sent back unchanged. Live controls warns before switching to a mode with no video set up. freedom-room's mode was left alone.
+
 ## Still open
 
 - Webinar Rooms d0f219b needs Stephen's Railway approval (963418df); until then Entry saves may be refused and Sign-ups asks for the update.
 - Not built: filling the host photo from a linked guru (rooms don't link a guru yet), a Funnels hook that calls `register()` when a funnel points at a room, and the `{{room.join_link}}` merge field (PubCommand sends no room emails yet).
+- The same invalid `pattern="[a-z0-9-]…"` (browsers now compile patterns with the `v` flag, so the dash must be escaped and the pattern is otherwise ignored) is still in Mini-blog and Funnels slug inputs; fixed only in Live Rooms.
 - UI proposals not done (need Stephen): 9 room tabs is a lot (fold Sign-ups into Stats?), merge the two short-link blocks on Links, deleting replaced hero/host photo files from storage.
 
 ## Lesson
