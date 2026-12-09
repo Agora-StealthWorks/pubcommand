@@ -12,6 +12,8 @@ import {
   percent,
   shareOf,
   sniffRoomFile,
+  ctaGroups, ctaLookOf, folderFilter, parseCtaStyle, parseFolderForm, withOpacity,
+  parseBeforeShow, parseClock, parseCountdownLook, parseEvergreenPlan, parseRecording, parseOffAir, parseResources, sidebarLabel,
   ctaOnAir, roomModeNow, normalizeColor, parseCtaForm, parseRoomForm, parseStreamForm, parseThemeForm, roomUrl, slugify, themeApiBody, themeFromBranding } from "./rooms";
 
 function form(values: Record<string, string | string[]>) {
@@ -90,19 +92,19 @@ describe("theme form", () => {
 
 describe("room form", () => {
   const base = { title: "2027 Outlook", slug: "", sidebar: "QA", gate: "MEMBERS" };
-  it("slugs the title, keeps only the gate's own publication list and converts the start time", () => {
+  it("slugs the title and keeps only the gate's own publication list (the start time is saved in Before the show)", () => {
     const parsed = parseRoomForm(form({ ...base, streamId: "s2", accessPublicationIds: ["p-paid"], signupPublicationIds: ["p-free"], startsAt: "2027-01-05T14:00" }), allowed, toIso);
     expect(parsed).toMatchObject({
       ok: true,
-      values: { slug: "2027-outlook", streamId: "s2", accessPublicationIds: ["p-paid"], signupPublicationIds: [], startsAt: "2027-01-05T14:00:00.000Z", questionsEnabled: false },
+      values: { slug: "2027-outlook", streamId: "s2", accessPublicationIds: ["p-paid"], signupPublicationIds: [], questionsEnabled: false },
     });
+    expect(parsed.ok && "startsAt" in parsed.values).toBe(false);
   });
   it("refuses another brand's stream and publications of the wrong kind", () => {
     expect(parseRoomForm(form({ ...base, streamId: "other" }), allowed, toIso)).toMatchObject({ ok: false });
     expect(parseRoomForm(form({ ...base, accessPublicationIds: ["p-free"] }), allowed, toIso)).toMatchObject({ ok: false });
     expect(parseRoomForm(form({ ...base, gate: "SIGNUP", signupPublicationIds: ["p-paid"] }), allowed, toIso)).toMatchObject({ ok: false });
     expect(parseRoomForm(form({ ...base, sidebar: "BOTH" }), allowed, toIso)).toMatchObject({ ok: false });
-    expect(parseRoomForm(form({ ...base, recordingUrl: "http://x" }), allowed, toIso)).toMatchObject({ ok: false });
   });
   it("slugify keeps only safe characters", () => {
     expect(slugify("  Hello, World! Ünïcode  ")).toBe("hello-world-unicode");
@@ -162,7 +164,7 @@ describe("room video, evergreen and entry screen", () => {
   it("keeps the defaults when the new fields are left alone", () => {
     expect(parseRoomForm(form(base), allowed, toIso)).toMatchObject({
       ok: true,
-      values: { videoSource: "IVS", embedUrl: null, videoWidth: 960, gateStyle: "PAGE", recordingSeconds: null, evergreenEveryMinutes: null, gateHeadline: "" },
+      values: { videoSource: "IVS", embedUrl: null, videoWidth: 960, gateStyle: "PAGE", gateHeadline: "" },
     });
   });
   it("takes a YouTube, Vimeo or Wistia link only, and needs one for EMBED", () => {
@@ -172,16 +174,6 @@ describe("room video, evergreen and entry screen", () => {
     expect(parseRoomForm(form({ ...base, videoSource: "EMBED", embedUrl: "https://evil.example.com/v" }), allowed, toIso).ok).toBe(false);
     expect(parseRoomForm(form({ ...base, videoSource: "FILE" }), allowed, toIso).ok).toBe(false);
     for (const w of ["479", "1921", "800.5"]) expect(parseRoomForm(form({ ...base, videoWidth: w }), allowed, toIso).ok).toBe(false);
-  });
-  it("evergreen: length, one showing or a repeat every 5–1440 minutes", () => {
-    expect(parseRoomForm(form({ ...base, recordingLength: "1:02:30", evergreenRepeat: "yes", evergreenEveryMinutes: "90" }), allowed, toIso)).toMatchObject({
-      ok: true,
-      values: { recordingSeconds: 3750, evergreenEveryMinutes: 90 },
-    });
-    // "Once" ignores the minutes box.
-    expect(parseRoomForm(form({ ...base, evergreenRepeat: "no", evergreenEveryMinutes: "2" }), allowed, toIso)).toMatchObject({ ok: true, values: { evergreenEveryMinutes: null } });
-    expect(parseRoomForm(form({ ...base, evergreenRepeat: "yes", evergreenEveryMinutes: "4" }), allowed, toIso).ok).toBe(false);
-    expect(parseRoomForm(form({ ...base, recordingLength: "soon" }), allowed, toIso).ok).toBe(false);
   });
   it("entry screen style and wording", () => {
     expect(parseRoomForm(form({ ...base, gateStyle: "OVERLAY", gateHeadline: "Join us", gateText: "Free briefing", gateButton: "Let me in" }), allowed, toIso)).toMatchObject({
@@ -211,13 +203,15 @@ describe("room video, evergreen and entry screen", () => {
 
 describe("call-to-action colors", () => {
   const base = { kind: "BANNER", name: "Offer" };
-  it("unticked colors follow the theme (null); ticked ones must be a color", () => {
-    expect(parseCtaForm(form({ ...base, colorBg: "#123456" }), toIso)).toMatchObject({ ok: true, values: { colorBg: null, colorText: null, colorButton: null, colorButtonText: null } });
-    expect(parseCtaForm(form({ ...base, colorBgOwn: "on", colorBg: "#ABC", colorButtonOwn: "on", colorButton: "#00ff00" }), toIso)).toMatchObject({
+  it("reads the kind's colors, drops the ones it doesn't have, refuses non-colors", () => {
+    expect(parseCtaForm(form({ ...base, colorBg: "#ABC", colorText: "#ffffff", colorButton: "#00ff00", colorButtonText: "#000000" }), toIso)).toMatchObject({
       ok: true,
-      values: { colorBg: "#aabbcc", colorButton: "#00ff00", colorText: null },
+      values: { colorBg: "#aabbcc", colorText: "#ffffff", colorButton: "#00ff00", colorButtonText: "#000000" },
     });
-    expect(parseCtaForm(form({ ...base, colorTextOwn: "on", colorText: "red" }), toIso).ok).toBe(false);
+    // A pinned note's link color is colorButton; it has no button text color. A highlight has neither.
+    expect(parseCtaForm(form({ kind: "PINNED", name: "Note", colorButton: "#00ff00", colorButtonText: "#000000" }), toIso)).toMatchObject({ ok: true, values: { colorButton: "#00ff00", colorButtonText: null } });
+    expect(parseCtaForm(form({ kind: "HIGHLIGHT", name: "Hi", colorButton: "#00ff00" }), toIso)).toMatchObject({ ok: true, values: { colorButton: null } });
+    expect(parseCtaForm(form({ ...base, colorText: "red" }), toIso).ok).toBe(false);
   });
 });
 
@@ -283,5 +277,230 @@ describe("stats", () => {
     expect(hours).toHaveLength(48);
     expect(hours.at(-1)).toEqual({ hour: "2026-12-08T10:00:00.000Z", joins: 0 });
     expect(hours.at(-2)).toEqual({ hour: "2026-12-08T09:00:00.000Z", joins: 7 });
+  });
+});
+
+describe("call-to-action look", () => {
+  it("a blank Button takes the defaults, box off unless ticked", () => {
+    const parsed = parseCtaForm(form({ kind: "BUTTON", name: "Offer" }), toIso);
+    expect(parsed).toMatchObject({
+      ok: true,
+      values: {
+        kind: "BUTTON",
+        folderId: null,
+        style: { box: { show: false, opacity: 100, borderStyle: "none" }, button: { fontSize: 18, radius: 8, effect: "none", fullWidth: false }, align: "left", badges: [], image: null },
+      },
+    });
+  });
+  it("reads every Button field", () => {
+    const parsed = parseCtaStyle(
+      form({
+        styleBox: "on",
+        styleOpacity: "40",
+        styleBorder: "dashed",
+        styleBorderColor: "#ABC",
+        styleBorderWidth: "3",
+        styleBoxRadius: "20",
+        styleFontSize: "24",
+        styleButtonRadius: "40",
+        styleFullWidth: "on",
+        styleEffect: "pulse",
+        styleFinePrint: "  Money-back guarantee ",
+        styleBadges: ["secure", "visa", "visa"],
+        styleCenter: "on",
+        imagePosition: "left",
+        countdownOn: "on",
+        countdownLabel: "Ends in",
+        countdownPosition: "below",
+        countdownHide: "on",
+      }),
+      "BUTTON",
+      "https://cdn.example.com/a.png",
+    );
+    expect(parsed).toEqual({
+      ok: true,
+      values: {
+        box: { show: true, opacity: 40, borderStyle: "dashed", borderColor: "#aabbcc", borderWidth: 3, radius: 20 },
+        button: { fontSize: 24, radius: 40, fullWidth: true, effect: "pulse" },
+        align: "center",
+        finePrint: "Money-back guarantee",
+        // In the list's order, no repeats.
+        badges: ["visa", "secure"],
+        image: { url: "https://cdn.example.com/a.png", position: "left" },
+        countdown: { label: "Ends in", position: "below", hideWhenDone: true },
+      },
+    });
+  });
+  it("keeps only what the kind has", () => {
+    const pinned = parseCtaStyle(form({ styleAfterText: " today only", styleFinePrint: "x", styleBadges: ["visa"], styleBox: "on", countdownOn: "on" }), "PINNED");
+    expect(pinned).toEqual({ ok: true, values: { afterText: "today only" } });
+    const banner = parseCtaStyle(form({ countdownOn: "on", countdownPosition: "left", styleFontSize: "20" }), "BANNER");
+    expect(banner).toMatchObject({ ok: true, values: { countdown: { position: "left" }, button: { fontSize: 20 } } });
+    expect(banner.ok && banner.values.box).toBeUndefined();
+    // A Banner's timer can't go "below"; a Button's can't go "left".
+    expect(parseCtaStyle(form({ countdownOn: "on", countdownPosition: "below" }), "BANNER").ok).toBe(false);
+    expect(parseCtaStyle(form({ countdownOn: "on", countdownPosition: "left" }), "BUTTON").ok).toBe(false);
+    const popup = parseCtaStyle(form({ closable: "on" }), "POPUP");
+    expect(popup).toMatchObject({ ok: true, values: { box: { show: true }, closable: true } });
+    expect(parseCtaStyle(form({ styleOpacity: "30", styleFontSize: "30" }), "HIGHLIGHT")).toEqual({ ok: true, values: { box: { opacity: 30 } } });
+  });
+  it("refuses values out of range or not on the lists", () => {
+    expect(parseCtaStyle(form({ styleFontSize: "8" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleOpacity: "101" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorderWidth: "1.5" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorder: "groove" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleEffect: "spin" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBadges: ["bitcoin"] }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ styleBorderColor: "gold" }), "BUTTON").ok).toBe(false);
+    expect(parseCtaStyle(form({ imagePosition: "under" }), "POPUP").ok).toBe(false);
+    expect(parseCtaStyle(form({}), "BUTTON", "http://insecure.example.com/a.png").ok).toBe(false);
+  });
+  it("needs an end time when the countdown is on", () => {
+    expect(parseCtaForm(form({ kind: "BUTTON", name: "Offer", countdownOn: "on" }), toIso).ok).toBe(false);
+  });
+  it("fills a stored partial style", () => {
+    const look = ctaLookOf("BUTTON", { button: { effect: "glow" }, badges: ["amex", "nope" as "amex"] }, null);
+    expect(look.button).toEqual({ fontSize: 18, radius: 8, fullWidth: false, effect: "glow" });
+    expect(look.badges).toEqual(["amex"]);
+    // A stored Button without a box setting is boxed (the editor's starting point).
+    expect(look.box.show).toBe(true);
+    expect(look.countdown.on).toBe(false);
+    expect(ctaLookOf("POPUP", { box: { show: false } }, "2026-12-09T20:00:00Z")).toMatchObject({ box: { show: true }, closable: true, countdown: { on: true, position: "top" } });
+  });
+  it("box background transparency", () => {
+    expect(withOpacity("#18304f", 50)).toBe("rgba(24, 48, 79, 0.5)");
+    expect(withOpacity("nope", 200)).toBe("rgba(0, 0, 0, 1)");
+  });
+});
+
+describe("before the show", () => {
+  it("by hand needs a time; Calendar takes the event's time", () => {
+    expect(parseBeforeShow(form({ countdownSource: "MANUAL" }), toIso, null, null).ok).toBe(false);
+    expect(parseBeforeShow(form({ countdownSource: "MANUAL", startsAt: "2026-12-10T20:00", autoGoLive: "on" }), toIso, null, null)).toMatchObject({
+      ok: true,
+      values: { countdownSource: "MANUAL", startsAt: toIso("2026-12-10T20:00"), calendarEventRef: null, autoGoLive: true, countdownStyle: "TIMER" },
+    });
+    expect(parseBeforeShow(form({ countdownSource: "CALENDAR", calendarEventRef: "ev1" }), toIso, null, null).ok).toBe(false);
+    expect(parseBeforeShow(form({ countdownSource: "CALENDAR", calendarEventRef: "ev1" }), toIso, null, "2026-12-10T01:00:00.000Z")).toMatchObject({
+      ok: true,
+      values: { calendarEventRef: "ev1", startsAt: "2026-12-10T01:00:00.000Z", autoGoLive: false },
+    });
+    expect(parseBeforeShow(form({ countdownSource: "NONE", startsAt: "2026-12-10T20:00" }), toIso, null, null)).toMatchObject({ ok: true, values: { startsAt: null } });
+    expect(parseBeforeShow(form({ countdownSource: "SOON" }), toIso, null, null).ok).toBe(false);
+  });
+  it("a countdown video needs the file and a length unless it loops", () => {
+    expect(parseCountdownLook(form({ countdownStyle: "VIDEO" }), null).ok).toBe(false);
+    expect(parseCountdownLook(form({ countdownStyle: "VIDEO" }), "https://cdn.example.com/c.mp4").ok).toBe(false);
+    expect(parseCountdownLook(form({ countdownStyle: "VIDEO", countdownVideoLoop: "loop" }), "https://cdn.example.com/c.mp4")).toMatchObject({ ok: true, values: { countdownVideoLoop: true } });
+    expect(parseCountdownLook(form({ countdownStyle: "VIDEO", countdownVideoLoop: "loop", countdownVideoLength: "abc" }), "https://cdn.example.com/c.mp4").ok).toBe(false);
+    expect(parseCountdownLook(form({ countdownStyle: "VIDEO", countdownVideoLength: "5:00" }), "https://cdn.example.com/c.mp4")).toMatchObject({ ok: true, values: { countdownVideoSeconds: 300 } });
+  });
+});
+
+describe("evergreen schedule", () => {
+  it("clock times", () => {
+    expect(parseClock("8:30 pm")).toBe("20:30");
+    expect(parseClock("8pm")).toBe("20:00");
+    expect(parseClock("12:00 AM")).toBe("00:00");
+    expect(parseClock("20:30")).toBe("20:30");
+    expect(parseClock("25:00")).toBeNull();
+    expect(parseClock("13 pm")).toBeNull();
+  });
+  it("just in time, with hours", () => {
+    expect(parseEvergreenPlan(form({ planType: "JIT", planEvery: "15", planMinWait: "2", planHours: "between", planFrom: "8 am", planTo: "10:00 PM", planChoices: "3", planLate: "on", planLateMinutes: "10" }), toIso, ["America/New_York"])).toEqual({
+      ok: true,
+      values: { type: "JIT", timeZone: "VIEWER", everyMinutes: 15, minWaitMinutes: 2, activeFrom: "08:00", activeTo: "22:00", choices: 3, watchNow: false, lateJoinMinutes: 10, blackoutDates: [], afterEnd: { kind: "REPLAY", hours: 48 } },
+    });
+  });
+  it("weekly needs days and times", () => {
+    expect(parseEvergreenPlan(form({ planType: "WEEKLY", planTimes: "8pm" }), toIso, []).ok).toBe(false);
+    expect(parseEvergreenPlan(form({ planType: "WEEKLY", planDays: ["1", "3"], planTimes: "nope" }), toIso, []).ok).toBe(false);
+    expect(parseEvergreenPlan(form({ planType: "WEEKLY", planDays: ["3", "1"], planTimes: "8pm, 12:00 PM, 8:00 pm", planZone: "America/New_York", planAfter: "NEXT" }), toIso, ["America/New_York"])).toMatchObject({
+      ok: true,
+      values: { days: [1, 3], times: ["12:00", "20:00"], timeZone: "America/New_York", afterEnd: { kind: "NEXT" }, lateJoinMinutes: 0 },
+    });
+    expect(parseEvergreenPlan(form({ planType: "WEEKLY", planDays: ["1"], planTimes: "8pm", planZone: "Mars/Base" }), toIso, ["America/New_York"]).ok).toBe(false);
+  });
+  it("one time, blackout dates and after it ends", () => {
+    expect(parseEvergreenPlan(form({ planType: "ONCE" }), toIso, []).ok).toBe(false);
+    const once = parseEvergreenPlan(form({ planType: "ONCE", planOnceAt: "2026-12-20T19:00", planBlackout: "2026-12-25, 2026-12-24", planAfter: "REDIRECT", planRedirect: "https://example.com/offer" }), toIso, []);
+    expect(once).toMatchObject({ ok: true, values: { onceAt: toIso("2026-12-20T19:00"), blackoutDates: ["2026-12-24", "2026-12-25"], afterEnd: { kind: "REDIRECT", url: "https://example.com/offer" } } });
+    expect(once.ok && once.values.choices).toBeUndefined();
+    expect(parseEvergreenPlan(form({ planType: "JIT", planBlackout: "Christmas" }), toIso, []).ok).toBe(false);
+    expect(parseEvergreenPlan(form({ planType: "JIT", planBlackout: "2026-02-31" }), toIso, []).ok).toBe(false);
+    expect(parseEvergreenPlan(form({ planType: "JIT", planAfter: "REDIRECT", planRedirect: "http://example.com" }), toIso, []).ok).toBe(false);
+  });
+  it("recording", () => {
+    expect(parseRecording(form({ recordingUrl: "https://cdn.example.com/show.mp4", recordingLength: "1:02:30" }))).toEqual({ ok: true, values: { recordingUrl: "https://cdn.example.com/show.mp4", recordingSeconds: 3750 } });
+    expect(parseRecording(form({ recordingUrl: "http://cdn.example.com/show.mp4" })).ok).toBe(false);
+    expect(parseRecording(form({ recordingLength: "soon" })).ok).toBe(false);
+  });
+});
+
+describe("CTA folders", () => {
+  const folders = [
+    { id: "f2", name: "Wednesday", sortOrder: 1 },
+    { id: "f1", name: "Tuesday", sortOrder: 0 },
+    { id: "f3", name: "Empty", sortOrder: 2 },
+  ];
+  const ctas = [
+    { id: "a", folderId: "f1", sortOrder: 2 },
+    { id: "b", folderId: null, sortOrder: 0 },
+    { id: "c", folderId: "f1", sortOrder: 1 },
+    { id: "d", folderId: "gone", sortOrder: 3 },
+    { id: "e", folderId: "f2", sortOrder: 4 },
+  ];
+  it("groups by folder in order, unknown folders count as No folder", () => {
+    const groups = ctaGroups(ctas, folders);
+    expect(groups.map((g) => [g.folder?.id ?? "none", g.ctas.map((c) => c.id)])).toEqual([
+      ["f1", ["c", "a"]],
+      ["f2", ["e"]],
+      ["f3", []],
+      ["none", ["b", "d"]],
+    ]);
+    expect(ctaGroups(ctas, folders, "f2").map((g) => g.folder?.id)).toEqual(["f2"]);
+    expect(ctaGroups(ctas, folders, "none").map((g) => g.ctas.length)).toEqual([2]);
+    expect(ctaGroups([{ id: "x", folderId: "f1", sortOrder: 0 }], [], "all").map((g) => g.folder)).toEqual([null]);
+  });
+  it("filter falls back to all for an unknown folder", () => {
+    expect(folderFilter("f1", folders)).toBe("f1");
+    expect(folderFilter("none", folders)).toBe("none");
+    expect(folderFilter("zzz", folders)).toBe("all");
+    expect(folderFilter(undefined, folders)).toBe("all");
+  });
+  it("folder form", () => {
+    expect(parseFolderForm(form({ name: " Tuesday " }))).toEqual({ ok: true, values: { name: "Tuesday" } });
+    expect(parseFolderForm(form({ name: "Tue", sortOrder: "3" }))).toEqual({ ok: true, values: { name: "Tue", sortOrder: 3 } });
+    expect(parseFolderForm(form({ name: "" })).ok).toBe(false);
+    expect(parseFolderForm(form({ name: "Tue", sortOrder: "-1" })).ok).toBe(false);
+  });
+});
+
+describe("off-air picture, countdown lead and resources", () => {
+  it("off-air picture and its link", () => {
+    expect(parseOffAir(form({ offlineImageLink: "https://example.com/offer" }), "https://cdn.example.com/p.png")).toEqual({ ok: true, values: { offlineImageUrl: "https://cdn.example.com/p.png", offlineImageLink: "https://example.com/offer" } });
+    // No picture, no link.
+    expect(parseOffAir(form({ offlineImageLink: "https://example.com/offer" }), null)).toEqual({ ok: true, values: { offlineImageUrl: null, offlineImageLink: null } });
+    expect(parseOffAir(form({ offlineImageLink: "http://example.com" }), "https://cdn.example.com/p.png").ok).toBe(false);
+  });
+  it("countdown lead minutes: blank = always", () => {
+    expect(parseCountdownLook(form({}), null)).toMatchObject({ ok: true, values: { countdownLeadMinutes: null } });
+    expect(parseCountdownLook(form({ countdownLeadMinutes: "30" }), null)).toMatchObject({ ok: true, values: { countdownLeadMinutes: 30 } });
+    expect(parseCountdownLook(form({ countdownLeadMinutes: "0" }), null).ok).toBe(false);
+  });
+  it("resources: blank rows dropped, removed rows gone, moves, https only", () => {
+    const rows = { resTitle: ["A", "B", "", "C"], resBody: ["a", "b", "", "c"], resUrl: ["https://a.example", "https://b.example", "", "https://c.example"] };
+    expect(parseResources(form(rows))).toEqual({ ok: true, values: [{ title: "A", body: "a", url: "https://a.example" }, { title: "B", body: "b", url: "https://b.example" }, { title: "C", body: "c", url: "https://c.example" }] });
+    const moved = parseResources(form({ ...rows, resRemove: ["0"], move: "3:up" }));
+    expect(moved.ok && moved.values.map((r) => r.title)).toEqual(["C", "B"]);
+    expect(parseResources(form({ resTitle: ["A"], resBody: [""], resUrl: ["http://a.example"] })).ok).toBe(false);
+    expect(parseResources(form({ resTitle: [""], resBody: ["text"], resUrl: ["https://a.example"] })).ok).toBe(false);
+    const many = Array.from({ length: 13 }, (_, i) => String(i));
+    expect(parseResources(form({ resTitle: many, resBody: many, resUrl: many.map((i) => `https://x.example/${i}`) })).ok).toBe(false);
+  });
+  it("evergreen chat is pre-loaded", () => {
+    expect(sidebarLabel("EVERGREEN", "CHAT")).toBe("Pre-loaded chat");
+    expect(sidebarLabel("LIVE_CHAT", "CHAT")).toBe("Chat");
+    expect(sidebarLabel("EVERGREEN", "QA")).toBe("Q&A box");
   });
 });

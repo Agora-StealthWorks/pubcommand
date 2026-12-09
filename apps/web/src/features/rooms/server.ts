@@ -5,7 +5,8 @@ import { safeZone, utcToZonedLocal, zonedLocalToUtc } from "../../../../../modul
 import { ROOM_FILE_MAX_BYTES, ROOM_FILE_TYPES, sniffRoomFile, themeFromBranding, type ThemeValues } from "../../../../../modules/rooms/rooms";
 import { s3Delete, s3Put } from "@/lib/s3";
 import { sitePublications } from "@/features/websites/data";
-import { RoomsApiError, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
+import { calendarStartIso } from "./calendar-sync";
+import { RoomsApiError, type RemoteCta, type RemoteCtaFolder, type RemoteRoom, type RemoteStream, type RoomsClient } from "./client";
 
 /**
  * Server helpers for Rooms. Webinar Rooms holds the rooms; PubCommand makes sure a person only
@@ -17,6 +18,40 @@ export async function brandRoom(api: RoomsClient, roomId: string, brandId: strin
   const room = await api.getRoom(roomId);
   if (room.brandRef !== brandId) throw new RoomsApiError(404, "not_found", "That room is not in this brand.");
   return room;
+}
+
+/**
+ * A room's CTAs and CTA folders. A Webinar Rooms build from before CTA folders has no such list
+ * (404): then the room's own CTAs and no folders, so the pages keep working until it updates.
+ */
+export async function roomCtas(api: RoomsClient, room: RemoteRoom): Promise<{ ctas: RemoteCta[]; folders: RemoteCtaFolder[] }> {
+  try {
+    return await api.listCtas(room.id);
+  } catch (error) {
+    if (error instanceof RoomsApiError && error.status === 404) return { ctas: room.ctas ?? [], folders: [] };
+    throw error;
+  }
+}
+
+/** A Calendar event of the brand a room's countdown can follow. */
+export type RoomEventOption = { id: string; name: string; startsAt: string | null };
+
+/**
+ * The brand's Calendar events a room can count down to: from yesterday on (and the one already
+ * linked, even if older), soonest first. startsAt = the event's date and start time in the
+ * organization's zone (null without a time).
+ */
+export async function roomEventOptions(organizationId: string, brandId: string, zone: string, linkedId: string | null): Promise<RoomEventOption[]> {
+  const db = tenantDb(organizationId);
+  const since = new Date(Date.now() - 86_400_000);
+  since.setUTCHours(0, 0, 0, 0);
+  const select = { id: true, name: true, eventDate: true, startTime: true } as const;
+  const [rows, linked] = await Promise.all([
+    db.calendarEvent.findMany({ where: { brandId, deletedAt: null, eventDate: { gte: since } }, select, orderBy: [{ eventDate: "asc" }, { startTime: "asc" }], take: 60 }),
+    linkedId && /^[0-9a-f-]{36}$/i.test(linkedId) ? db.calendarEvent.findFirst({ where: { id: linkedId, brandId, deletedAt: null }, select }) : Promise.resolve(null),
+  ]);
+  const all = linked && !rows.some((r) => r.id === linked.id) ? [linked, ...rows] : rows;
+  return all.map((e) => ({ id: e.id, name: e.name, startsAt: calendarStartIso(e.eventDate, e.startTime, zone) }));
 }
 
 export async function brandStream(api: RoomsClient, streamId: string, brandId: string): Promise<RemoteStream> {

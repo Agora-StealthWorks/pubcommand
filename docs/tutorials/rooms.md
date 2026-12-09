@@ -1,27 +1,28 @@
 ---
-title: Run webinar rooms
+title: Run Live Rooms
 app: rooms
 category: Apps
 audience: platform-wide
 order: 115
-summary: Set up live, evergreen and community rooms for your brand, brand them, decide who may enter, run the show with live controls and chat moderation, and see each room's stats.
+summary: Set up live, evergreen and community rooms for your brand, brand them, decide who may enter, count down to the show, schedule evergreen sessions, design offers as cards in folders, run the show with live controls and chat moderation, and see each room's stats.
 ---
 
-# Run webinar rooms
+# Run Live Rooms
 
-**Who it's for:** marketers, show producers, moderators · **Where:** left menu → **Rooms** (`/rooms`)
+**Who it's for:** marketers, show producers, moderators · **Where:** left menu → **Live Rooms** (`/rooms`)
 
-Rooms is where you set up and run your brand's webinar rooms. Viewers watch at the room's own link (for example `watch.freemarketsociety.org/r/outlook-2027`). Everything here is for the brand picked in the brand switcher.
+Live Rooms is where you set up and run your brand's webinar rooms. Viewers watch at the room's own link (for example `watch.freemarketsociety.org/r/outlook-2027`). Everything here is for the brand picked in the brand switcher. People who can edit Live Rooms can change everything below; everyone else with access can look but not change.
 
 ## When to use it
 
 - You are putting on a live webinar, a members' briefing, an evergreen replay or a community chat room.
+- You want early arrivals to see a countdown, or a recording to play on a schedule as if it were live.
 - You want to switch the room between modes while people watch.
 - You want to show an offer at the right moment, or read viewers' questions privately.
 
 ## Make a room
 
-1. Open **Rooms** and press **New room**.
+1. Open **Live Rooms** and press **New room**.
 2. Type a **Title**. The **Link name** is the end of the room's address; leave it empty to use the title.
 3. Pick a **Mode**: **Live only**, **Live + chat**, **Evergreen** (a recording that plays like a live show) or **Community** (chat channels, no video). Pick a **Stream** if the video comes from your own stream.
 4. Press **Create room**. The room starts in your brand's colors, fonts and logo, with a free sign-up.
@@ -49,29 +50,95 @@ Members sign in with their website account, the same one they use on your websit
 3. Set **Video size** in pixels wide (480 to 1920; normal is 960). On small screens the video still shrinks to fit.
 4. Press **Save room**.
 
+## Pick what is beside the video
+
+This setting is only there for **Live + chat** and **Evergreen** rooms.
+
+1. In the room's **Settings**, find **Beside the video**.
+2. In a Live + chat room, pick **Chat** or **Q&A box**. In an Evergreen room, pick **Pre-loaded chat** (the chat messages you wrote appear at their times in the recording) or **Q&A box** (viewers send you private questions).
+3. Press **Save room**.
+
+## Add resources under the video
+
+Resources are small cards under the video, like a free report or a sign-up page. They show in **Live + chat**, **Live only** and **Evergreen** rooms.
+
+1. In the room's **Settings**, find **Resources**.
+2. Fill in a **New card**: a **Title**, a **Short description** and a **Link** (it must start with https://). Press **Save resources**. A room can have up to 12.
+3. To change a card, edit it and press **Save resources**. To take one away, tick **Remove** on it and save. Use the **↑** and **↓** buttons on a card to change the order (this also saves your other changes).
+
+## Count down to a live show
+
+Viewers who arrive early see a countdown instead of an empty room. This is in **Settings → Before the show**, for live rooms only.
+
+1. Under **When does the show start?**, pick one:
+   - **From a Calendar event**, then pick the event. Its date and time are copied, and if the event moves in the Calendar the countdown moves with it (it is also checked every night).
+   - **I'll set the time here**, then pick the date and time.
+   - **No countdown**: viewers see the offline message until you go live.
+2. Under **Countdown look**, pick **Countdown timer** or **Countdown video**. For a video, upload an MP4 and pick **Play once, ending at the start time** (type its **Video length**, like 5:00, so it ends right on time) or **Loop until the start**. Tick **Show the timer until the video starts** if you want the timer first.
+3. Type a **Headline** and **Text**, and keep **Show "Add to calendar"** ticked if you want that button.
+4. To show the countdown only near the start, type a number in **Show the countdown only in the last N minutes**. Leave it blank to show it all the time.
+5. Under **Off-air picture**, upload an image and, if you like, add a link. The picture fills the screen while the room is off air, until the countdown starts.
+6. Under **At the start time**, pick **Wait for me to press Go live** or **Go live on its own**.
+7. Press **Save**.
+
+The Calendar event's page then shows "Webinar room: (room name) · Countdown follows this event".
+
 ## Set up an Evergreen room
 
-1. In the room's **Settings**, find **Evergreen**.
-2. Add the recording: under **Upload a recording**, pick an MP4 (up to 55 MB) and press **Upload recording**. For a bigger file, put it on a video host and paste its MP4 or HLS link into **Recording link**.
-3. Type the **Length** (like 1:02:30) and the **Starts** time.
-4. Under **Showings**, pick **One showing** or **Repeat every** and the number of minutes (5 to 1440).
-5. Press **Save room**. To add chat messages that appear during the recording, see "Chat" below.
+An Evergreen room plays a recording as if it were live. This is in **Settings → Evergreen schedule**, for Evergreen rooms only.
+
+1. Under **Recording**, paste the **Recording link** (MP4 or HLS) and type its **Length** (like 1:02:30). Or use **Upload a recording** lower on the page: pick an MP4 (up to 55 MB) and press **Upload recording**. Bigger files belong on a video host.
+2. Under **Schedule**, pick one:
+   - **Just in time**: a session **Starts every** 15, 30, 60 or 120 minutes, and viewers **Wait at least** a few minutes. Tick **Only between certain hours** to limit it, like 8:00 AM to 10:00 PM.
+   - **Set schedule**: tick the days and type up to 12 times a day, like 12:00 PM, 8:00 PM.
+   - **One time**: pick the date and time.
+3. Under **Times are in**, pick **Each viewer's own time zone** or your organization's time zone.
+4. Under **Options**, pick how many **Sessions viewers can pick from** (1 to 5), tick **Offer "Watch now"** to let people start straight away, tick **Let late arrivals in during the first** and type the minutes, and list any dates under **Skip these dates** (like 2026-12-25).
+5. Under **After it ends**, pick **Show the replay for** a number of hours, **Send them to a page** (paste the link), **Offer the next session** or **Just end**.
+6. Set the **Countdown look**, **Show the countdown only in the last N minutes** and the **Off-air picture**, the same as for a live show (see above).
+7. Press **Save schedule**. **Next sessions** then lists the next few sessions. To add chat messages that appear during the recording, see "Chat" below.
+
+Community rooms have no countdown and no schedule.
 
 ## Change the look
 
 1. In the room, open **Branding**.
 2. To add or change a logo or the square icon, press the file button under it and pick an image from your computer (PNG, JPG, WebP, GIF or SVG, up to 5 MB). Tick **Remove** to take one away.
-3. Change any color, font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
+3. Change any color (click the swatch, or type a hex code such as #1D4ED8 in the box next to it), font or the disclosure, then press **Save theme**. Rooms that are open repaint right away.
 4. To make the logo bigger or smaller, type a number in **Logo size** (in pixels, from 24 to 160; the normal size is 56), then press **Save theme**. The preview at the top shows the new size.
 5. To start over from your brand's look, press **Reset to (brand)'s branding**. This also puts the logo size back to 56.
 
-## Add calls-to-action
+## Make calls-to-action
 
-1. In the room, open **Calls-to-action**.
-2. Fill in **New call-to-action**: a name only staff see, the kind (Banner, Pinned note, Pop-up, Highlight), the headline, text, button and link.
-3. Under **Shows**, pick **By hand** (you fire it during the show) or a trigger: minutes into the show, a clock time, or after a viewer has watched some minutes.
-4. Under **Colors**, tick a color and pick it to give this offer its own background, text, button or button text color. Unticked colors follow the room's Branding.
-5. Press **Add call-to-action**.
+A call-to-action is an offer you show in the room. There are five kinds:
+
+- **Button**: a button below the video.
+- **Banner**: a bar across the top, above the video.
+- **Pop-up**: a card over the video. Tick **Viewers can close it** to let viewers close it; it comes back when you fire it again.
+- **Pinned note**: a note at the top of the chat, with a link and optional **Text after the link**.
+- **Highlight**: a short message on the video.
+
+1. In the room, open **Calls-to-action**. Every offer is a card with a picture of how it looks, its kind, its name, when it shows, its clicks and its folder. The tag on each card says **Showing**, **Armed** (a timed one that is switched on) or **Off**.
+2. Press **New call-to-action**. Pick the kind at the top. The editor shows only the settings that kind has, and the preview beside it changes as you type. Press **Computer** or **Phone** to see it on each.
+3. Under **Basics**, type a **Name (staff only)**, pick a **Folder**, and pick when it **Shows**: **By hand (Fire in Live controls)**, **Minutes into the show**, **At a clock time**, or **After a viewer watched N minutes**.
+4. Under **Words**, type the headline, text, button text and button link. A Button or Pop-up can also have **Fine print under the button** and **Center the words**.
+5. Under **Countdown** (Button, Pop-up and Banner), tick **Show a countdown timer**, type the **Words before the timer**, pick when it **Ends at** and **Where the timer goes**. Tick **Take it down when the timer runs out** if you want it to disappear at zero.
+6. Under **Image** (Button and Pop-up), upload a picture and pick where it goes: **Above the headline**, **On the left of everything else** or **On the right of everything else**.
+7. Pick the colors: **Background**, **Text color**, the button color and **Button text color**. Click a swatch, or type a hex code such as #1D4ED8 (with or without the #) in the box next to it. For a Button, tick **Put it in a box** to frame it (a Pop-up is always in a box), then set the **Background transparency**, **Border style**, **Border color**, **Border width** and **Corner rounding**.
+8. Under **Button**, set the **Font size** (12 to 40), **Corner rounding**, an **Effect** (Pulse, Glow, Shake, Bounce or Shine) and **Full width**.
+9. Under **Card and trust icons** (Button and Pop-up), tick the ones to show: Visa, Mastercard, Amex, Discover, Apple Pay, Google Pay, PayPal or Secure checkout.
+10. Press **Save**. **Cancel** goes back to the cards without saving.
+
+To change one, press **Edit** on its card. To make a copy, press **Copy**: you get "(name) (copy)" in the same folder. A copy of a timed offer starts switched off, so it doesn't show at the same moment as the original; switch it on in **Live controls**. To remove one, open it and press **Delete this call-to-action**.
+
+## Keep offers in folders
+
+Folders keep a room's offers tidy, for example one folder per webinar or per offer.
+
+1. On **Calls-to-action**, press **New folder**, type a **Folder name** and press **Add folder**.
+2. The list on the left shows **All**, each folder with how many offers it has, and **No folder**. Click one to see only those cards.
+3. With a folder picked, press **Rename**, type the new name and press **Save name**, or press **Delete folder**. Deleting a folder keeps its offers: they move to **No folder**.
+4. To move an offer, pick a folder in the **Move to…** box on its card (it moves straight away), or change its **Folder** in the editor.
 
 ## Chat
 
@@ -85,9 +152,12 @@ Members sign in with their website account, the same one they use on your websit
 2. Press **Go live** when the stream starts, and **Go offline** at the end.
 3. To change the layout, press another **Mode**. Viewers see "Transforming room in 3-2-1" and stay in the room.
 4. Under **Beside the stream**, pick **Chat** or **Q&A box**. Viewers see one or the other, never both.
-5. Under **Calls-to-action**, press **Fire now** to show one and **Hide** to take it down.
-6. Under **Private questions**, press **Answered** or **Archive** as you go. Only staff see questions.
-7. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back.
+5. Under **Calls-to-action**, pick a folder at the top (or **All**). Press **Fire** on a card to show it and **Hide** to take it down. A timed one that is off shows **Switch on**.
+6. To show several at once, tick the cards and press **Fire selected**. They appear for viewers at the same moment. **Hide selected** takes the ticked ones down.
+7. With a folder picked, **Fire whole folder** shows every offer in it. **Hide all** takes everything down.
+8. **What viewers see now** shows the room with what is on screen, and the **On air** list names each one.
+9. Under **Private questions**, press **Answered** or **Archive** as you go. Only staff see questions.
+10. Under **Chat**, pick a channel, type a message and press **Post as host**. Press **Hide** on any message to take it down for everyone, and **Restore** to bring it back.
 
 ## See the stats
 
@@ -95,22 +165,37 @@ Admins can open **Stats** in a room: who is watching now, how many came, paid me
 
 ## Streams
 
-A stream is one Amazon IVS channel. Admins add them under **Rooms → Streams** with the playback URL, ingest server and ARNs from the IVS console. Several rooms can share a stream. A stream that a room still uses cannot be deleted.
+A stream is one Amazon IVS channel. Admins add them under **Live Rooms → Streams** with the playback URL, ingest server and ARNs from the IVS console. Several rooms can share a stream. A stream that a room still uses cannot be deleted.
 
 ## Tips
 
 - One broadcast can feed two rooms: a free room and a members room on the same stream.
-- The settings page shows a quick summary: watching now, viewers, paid members, average minutes and offer clicks.
+- Link a live room to its Calendar event, so a new time in the Calendar moves the countdown too.
 - Use the blurred pop-up entry screen to let people see the room before they sign up.
+- Put all the offers for one webinar in a folder, then fire the whole folder at the pitch with one press.
+- A room shows one offer of each kind at a time. If you fire two buttons together, viewers see the first one in order.
+- Use **Copy** to try a second version of an offer without starting from scratch.
 
 ## Common questions
 
-**It says "Rooms is not connected yet".** A platform admin needs to connect PubCommand to Webinar Rooms. Nothing you do is lost.
+**It says "Live Rooms is not connected yet".** A platform admin needs to connect PubCommand to Webinar Rooms. Nothing you do is lost.
 
 **I can see rooms but not Live controls.** Running a show needs the live permission. Ask your organization admin.
+
+**I can look but not change anything.** Editing needs write access to Live Rooms. Ask your organization admin.
 
 **Can viewers see other people's questions?** No. A viewer sees only their own question; staff see them all here.
 
 **My recording won't upload.** Uploads are MP4 only, up to 55 MB. For longer recordings, put the file on a video host and paste the link in **Recording link**.
+
+**Why don't I see Before the show or Evergreen schedule?** Before the show is for live rooms and Evergreen schedule is for Evergreen rooms. Community rooms have neither.
+
+**My countdown video won't save.** When it plays once, give its **Video length** so it can end right at the start time. Or pick **Loop until the start**.
+
+**The Calendar event has no time yet.** Add a date and start time to the event in the Calendar, or pick **I'll set the time here** for now.
+
+**Does deleting a folder delete my offers?** No. They move to No folder.
+
+**I can't save a folder or the new settings.** They need the latest Webinar Rooms update. Ask a platform admin; your other offers keep working meanwhile.
 
 **Why can't I paste a logo link?** Logos are uploaded so they always load in the room. Use the file button under each logo.

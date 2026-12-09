@@ -19,6 +19,7 @@ import { pickEventLinks, pickIssueLinks, registryPublicationOf, reviewedAfterSav
 import { syncCalendarsSoon } from "./sync/soon";
 import { issueRestrictionIds, loadRestrictions, writeIssueRestrictions } from "./restrictions";
 import { syncScheduleFeedSafely } from "./schedule-feed";
+import { pushEventStartLater } from "../rooms/calendar-sync";
 
 /**
  * The calendar's event and issue saves, shared by its server actions (features/calendar/actions.ts,
@@ -129,6 +130,8 @@ async function promoIdFrom(scope: CalendarScope, formData: FormData): Promise<st
 
 export function teachEventsLater(scope: CalendarScope, ids: string[]) {
   syncCalendarsSoon(scope.organizationId, scope.actorId);
+  // Webinar Rooms whose countdown follows these events get their new start.
+  pushEventStartLater(scope.organizationId, ids, scope.actorId);
   after(async () => {
     for (const id of ids.slice(0, 30)) await teachEvent({ organizationId: scope.organizationId, brandId: scope.brandId, eventId: id, actorId: scope.actorId });
   });
@@ -359,6 +362,7 @@ export async function restoreRecord(scope: CalendarScope, kind: TrashKind, id: s
   if ("error" in result) return { ok: false, error: result.error };
   await appendOrgAudit(scope.organizationId, { actorId: scope.actorId, action: `calendar.${kind}.restored`, targetType: `calendar_${kind}`, targetId: id, metadata: { events: result.events.length } });
   syncCalendarsSoon(scope.organizationId, scope.actorId);
+  pushEventStartLater(scope.organizationId, result.events, scope.actorId);
   after(async () => {
     for (const eventId of result.events.slice(0, 30)) await teachEvent({ organizationId: scope.organizationId, brandId: scope.brandId, eventId, actorId: scope.actorId });
     for (const issueId of result.issues) await teachIssue({ organizationId: scope.organizationId, brandId: scope.brandId, issueId, actorId: scope.actorId });

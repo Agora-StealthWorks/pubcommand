@@ -131,7 +131,7 @@ const CARDS: AppCard[] = [
   },
   {
     moduleId: "rooms",
-    name: "Rooms",
+    name: "Live Rooms",
     description: "Webinar rooms for live and evergreen shows: branding, sign-up gates, calls-to-action, live controls and private questions.",
     icon: "🎥",
     category: "Media & Audience",

@@ -1,20 +1,20 @@
 import { defineModule } from "@pubcommand/core";
 
 /**
- * Rooms: the admin for Webinar Rooms, the standalone live-room app (watch.freemarketsociety.org).
+ * Live Rooms: the admin for Webinar Rooms, the standalone live-room app (watch.freemarketsociety.org).
  * Rooms and streams live in that app; this module edits them through its admin API, per brand.
  */
 export const manifest = defineModule({
   id: "rooms",
   slug: "rooms",
-  name: "Rooms",
+  name: "Live Rooms",
   description: "Webinar rooms for each brand: rooms, streams, branding, sign-up gates, calls-to-action, live controls and private questions.",
   nav: [
     { label: "Rooms", href: "/rooms", permission: "rooms.read" },
     { label: "Streams", href: "/rooms/streams", permission: "rooms.read" },
   ],
   routes: [
-    { path: "/rooms", title: "Rooms" },
+    { path: "/rooms", title: "Live Rooms" },
     { path: "/rooms/new", title: "New room" },
     { path: "/rooms/streams", title: "Streams" },
     { path: "/rooms/:id", title: "Room settings" },
@@ -29,7 +29,7 @@ export const manifest = defineModule({
     { key: "rooms.manage", description: "Add, edit and delete streams (Amazon IVS channels)", access: "admin" },
   ],
   events: [],
-  jobs: [],
+  jobs: [{ name: "rooms.calendar-sync", description: "Copy Calendar event start times into the Webinar Rooms whose countdown follows them" }],
   settingsSchema: { type: "object", additionalProperties: false, properties: {} },
   planEntitlement: "rooms",
 });

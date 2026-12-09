@@ -46,6 +46,7 @@ import { performanceWeeklyReport } from "./performance-weekly-report";
 import { performanceWeeklySummary } from "./performance-weekly-summary";
 import { platformOrgPurge } from "./platform-org-purge";
 import { promoBulkReanalyze } from "./promo-bulk-reanalyze";
+import { roomsCalendarSync } from "./rooms-calendar-sync";
 import { promoSheetsSync } from "./promo-sheets-sync";
 import { promoModelBackfill } from "./promo-model-backfill";
 import { promoModelBrain } from "./promo-model-brain";
@@ -147,6 +148,7 @@ export const JOBS: JobDefinition[] = [
   promoModelResultsRecords,
   promoModelFoldPlaceholders,
   promoSheetsSync,
+  roomsCalendarSync,
   reportingMailDateBackfill,
   reportingPubSizes,
   reportingMailings,

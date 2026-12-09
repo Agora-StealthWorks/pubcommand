@@ -11,7 +11,7 @@ import { roomsClient, roomsConfig } from "./client";
 export async function roomsPage(slug: string, permission: RoomsPermission = "rooms.read") {
   const ctx = await getOrgContext(slug);
   if (ctx.kind !== "ok") return { kind: "missing" as const };
-  if (!ctx.subject.entitledModuleIds.includes("rooms")) return { kind: "denied" as const, title: "Rooms is turned off for this organization" };
+  if (!ctx.subject.entitledModuleIds.includes("rooms")) return { kind: "denied" as const, title: "Live Rooms is turned off for this organization" };
   if (!canRooms(ctx.subject, ctx.scope, permission)) return { kind: "denied" as const, title: "You do not have access to Rooms" };
   if (!ctx.brand) return { kind: "denied" as const, title: "Add a brand in Settings → Brands first" };
   const config = roomsConfig();
@@ -46,11 +46,14 @@ export function actorRef(userId: string): string {
   return `pubcommand:${userId}`;
 }
 
+/** Adds ?error= or ?notice= to a path, keeping a #section at the end where browsers read it. */
 export function withMessage(path: string, kind: "error" | "notice", message: string): string {
-  const [base, query = ""] = path.split("?");
+  const hashAt = path.indexOf("#");
+  const hash = hashAt >= 0 ? path.slice(hashAt) : "";
+  const [base, query = ""] = (hashAt >= 0 ? path.slice(0, hashAt) : path).split("?");
   const params = new URLSearchParams(query);
   params.delete("error");
   params.delete("notice");
   params.set(kind, message);
-  return `${base}?${params.toString()}`;
+  return `${base}?${params.toString()}${hash}`;
 }

@@ -79,6 +79,26 @@ describe("rooms client", () => {
     await expect(roomsClient("a", config, fakeFetch(409, { error: "last_channel" })).deleteChannel("c1")).rejects.toMatchObject({ message: expect.stringMatching(/at least one chat channel/) });
   });
 
+  it("CTA folders and firing several at once", async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ ctas: [{ id: "a" }], folders: [{ id: "f1", name: "Tue", sortOrder: 0 }], folder: { id: "f1" }, ok: true }), { status: 200 }));
+    const api = roomsClient("a", config, fetch);
+    expect(await api.listCtas("r1")).toEqual({ ctas: [{ id: "a" }], folders: [{ id: "f1", name: "Tue", sortOrder: 0 }] });
+    await api.showCtas("r1", { show: true, ctaIds: ["a", "b"] });
+    await api.showCtas("r1", { show: false, folderId: "f1" });
+    await api.createCtaFolder("r1", { name: "Tue" });
+    await api.updateCtaFolder("f1", { name: "Wed" });
+    await api.deleteCtaFolder("f1");
+    const calls = fetch.mock.calls.map(([url, init]) => `${init.method} ${url.replace("http://rooms.test/api/admin", "")}`);
+    expect(calls).toEqual(["GET /rooms/r1/ctas", "POST /rooms/r1/ctas/show", "POST /rooms/r1/ctas/show", "POST /rooms/r1/cta-folders", "PATCH /cta-folders/f1", "DELETE /cta-folders/f1"]);
+    expect(JSON.parse(String(fetch.mock.calls[1]![1].body))).toEqual({ show: true, ctaIds: ["a", "b"] });
+    expect(JSON.parse(String(fetch.mock.calls[2]![1].body))).toEqual({ show: false, folderId: "f1" });
+    // An unsafe id in the list never reaches Webinar Rooms.
+    await expect(api.showCtas("r1", { show: true, ctaIds: ["a", "../x"] })).rejects.toBeInstanceOf(RoomsApiError);
+    expect(fetch).toHaveBeenCalledTimes(6);
+    // An older Webinar Rooms without folders.
+    expect(await roomsClient("a", config, fakeFetch(200, { ctas: [] })).listCtas("r1")).toEqual({ ctas: [], folders: [] });
+  });
+
   it("joins validation issues", () => {
     expect(errorMessage(400, { error: "invalid", issues: [{ path: "slug", message: "Lowercase letters" }] }).message).toBe("slug: Lowercase letters");
     expect(errorMessage(401, { error: "unauthorized" }).message).toMatch(/ROOMS_API_TOKEN/);
