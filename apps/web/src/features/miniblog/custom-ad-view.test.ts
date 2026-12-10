@@ -82,3 +82,30 @@ describe("CustomAdView button width", () => {
     expect(html({ ...space({}), button: "Watch", buttonWidth: "wide", buttonSize: "large" } as CustomAd)).toContain('class="mb-space-cta mb-space-cta-wide mb-space-cta-large"');
   });
 });
+
+describe("CustomAdView ribbon and plain text ads", () => {
+  const ribbon = (extra: Partial<Extract<CustomAd, { type: "ribbon" }>> = {}): CustomAd => ({ type: "ribbon", headline: "Luna sounds alarm", text: "She intends to strip it.", source: "Washington Examiner", sourceIconId: "icon-1", imageId: "img-1", link: "https://x.test/r", ...DEFAULT_AD_STYLE, ...extra });
+
+  it("draws the ribbon as one sponsored link with the source line and the image", () => {
+    const out = html(ribbon());
+    expect(out).toMatch(/^<a class="mb-ribbon" data-ad="ribbon" href="https:\/\/x.test\/r" rel="nofollow sponsored noopener"/);
+    expect(out).toContain('<span class="mb-ribbon-h">Luna sounds alarm</span>');
+    expect(out).toContain('<span class="mb-ribbon-src"><img class="mb-ribbon-icon" src="/img/icon-1"');
+    expect(out).toContain("Washington Examiner</span>");
+    expect(out).toContain('<img class="mb-ribbon-img" src="/img/img-1"');
+  });
+
+  it("is a plain card without a link, and takes its colors", () => {
+    const out = html(ribbon({ link: null, bg: "#fafafa", border: "#cccccc", linkColor: "#0a7c2f" }));
+    expect(out).toMatch(/^<div class="mb-ribbon"/);
+    expect(out).toContain("background:#fafafa");
+    expect(out).toContain("border:2px solid #cccccc");
+    expect(out).toContain("--mb-ribbon-h:#0a7c2f");
+  });
+
+  it("draws the plain text ad as a bold link and the sponsor line", () => {
+    const out = html({ type: "text", text: "Why Getting Out of A Chair Gets Harder", link: "https://x.test/t", sponsor: "Daily Health Digital", look: "plain" });
+    expect(out).toBe('<p class="mb-textad-plain" data-ad="text"><a class="mb-textad-link" href="https://x.test/t" rel="nofollow sponsored noopener">Why Getting Out of A Chair Gets Harder</a> <span class="mb-textad-sponsor">[Sponsored by Daily Health Digital]</span></p>');
+    expect(html({ type: "text", text: "Boxed", link: null, sponsor: "Acme" })).toBe('<div class="mb-textad">Boxed <span class="mb-textad-sponsor">[Sponsored by Acme]</span></div>');
+  });
+});

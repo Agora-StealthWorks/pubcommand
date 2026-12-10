@@ -107,7 +107,7 @@ describe("slot choices with the library", () => {
     expect(acceptAdChoice("lib:gone", CODES, library)).toBe("none");
     expect(acceptAdChoice("space", CODES)).toBe("space");
     expect(parseAdChoice("stack")).toEqual({ kind: "custom", type: "stack" });
-    expect(adChoiceOptions(CODES, library).map((option) => option.value)).toEqual(["none", "text", "space", "stack", "lib:nav", "code:taboola"]);
+    expect(adChoiceOptions(CODES, library).map((option) => option.value)).toEqual(["none", "text", "space", "ribbon", "stack", "lib:nav", "code:taboola"]);
   });
 
   it("resolves a library ad and its tracked links", () => {
@@ -129,5 +129,38 @@ describe("slot choices with the library", () => {
       ["p3", { uniqueViews: 50, links: [{ url: "https://x.test/nav", kind: "ad", clicks: 7, unique: 7 }] }],
     ]);
     expect(libraryAdStats(library[0]!, posts, stats)).toEqual({ posts: 2, uniqueViews: 20, clicks: 4, unique: 3, ctr: 0.15 });
+  });
+});
+
+describe("ribbon space ad and text ad sponsor line", () => {
+  const IMG = "11111111-2222-4333-8444-555555555555";
+  const ICON = "66666666-7777-4888-8999-aaaaaaaaaaaa";
+
+  it("parses a ribbon ad with its source line and both images", () => {
+    const ad = parseCustomAd({ type: "ribbon", headline: " Luna sounds alarm ", text: "Rep. Luna intends to strip it.", source: "Washington Examiner", sourceIconId: ICON, imageId: IMG, link: "https://x.test/a", align: "center" });
+    expect(ad).toMatchObject({ type: "ribbon", headline: "Luna sounds alarm", source: "Washington Examiner", sourceIconId: ICON, imageId: IMG, link: "https://x.test/a" });
+    expect(hasContent(ad)).toBe(true);
+    expect(customAdImages(ad)).toEqual([IMG, ICON]);
+    expect(customAdLinks(ad)).toEqual([{ url: "https://x.test/a", label: "Luna sounds alarm" }]);
+    expect(customAdSummary(ad!)).toBe("Ribbon space ad · Luna sounds alarm");
+    expect(hasContent(parseCustomAd({ type: "ribbon", source: "Only a source" }))).toBe(false);
+    expect(parseCustomAd({ type: "ribbon", headline: "H", imageId: "not-an-id", link: "javascript:alert(1)" })).toMatchObject({ imageId: null, link: null });
+  });
+
+  it("offers the ribbon as a custom ad choice", () => {
+    expect(parseAdChoice("ribbon")).toEqual({ kind: "custom", type: "ribbon" });
+    expect(adChoiceOptions(CODES).map((option) => option.label)).toContain("Custom ribbon space ad");
+  });
+
+  it("keeps a text ad's sponsor line and look; older text ads get the grey box", () => {
+    expect(parseCustomAd({ type: "text", text: "Why chairs get harder", link: "https://x.test", sponsor: "Daily Health Digital", look: "plain" })).toEqual({ type: "text", text: "Why chairs get harder", link: "https://x.test", sponsor: "Daily Health Digital", look: "plain" });
+    expect(parseCustomAd({ type: "text", text: "Old ad" })).toMatchObject({ sponsor: "", look: "box" });
+    expect(parseCustomAd({ type: "text", text: "x", look: "fancy" })).toMatchObject({ look: "box" });
+  });
+
+  it("resolves a text ad from the post's columns plus the sponsor line from the slot's JSON", () => {
+    const resolved = resolveAd("text", { text: "Why chairs get harder", link: "https://x.test", custom: { type: "text", sponsor: "Daily Health Digital", look: "plain" } }, CODES);
+    expect(resolved).toEqual({ kind: "custom", libraryId: null, ad: { type: "text", text: "Why chairs get harder", link: "https://x.test", sponsor: "Daily Health Digital", look: "plain" } });
+    expect(resolveAd("text", { text: "Old", link: null }, CODES)).toEqual({ kind: "custom", libraryId: null, ad: { type: "text", text: "Old", link: null } });
   });
 });

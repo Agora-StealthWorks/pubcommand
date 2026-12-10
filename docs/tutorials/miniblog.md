@@ -47,7 +47,8 @@ Every post has three ad spots: the **Top ad** (above the post), the **Content ad
 2. For **Top ad**, pick one:
    - **No ad**.
    - **Custom ad**: write it right there. Pick the type:
-     - **Text ad**: a short line in a grey box, with an optional link.
+     - **Text ad**: a short line in a grey box, with an optional link. Type a name in **Sponsored by** to add “[Sponsored by …]” after it. Under **Look**, pick **Plain bold link (no box)** for a bold, underlined link on its own with no grey box.
+     - **Ribbon space ad**: a news-style card. A bold **Headline**, a short **Text**, a small **Source name** (like a publication's name, with an optional **Source icon**) and an **Image** on the right. The whole card is one link.
      - **Space ad**: an optional **Small label above the headline** (click **+ Add “Sponsored”**, or type your own, like “Advertisement”), a **Headline**, an optional **Subheadline** (a small italic line under it, like “(It's So Easy)”), an image (click **Upload image**), the **Text** and a **Link**. Pick the **Layout** (**Headline, image, then text**, **Image right, text beside**, or **Image left, text wraps**) and what goes **Under the text**: a **“Details here” link** or a **Button** (type its text; pick its **Button width**: **Normal**, **Wide** or **Full width**, and its **Button size**: **Normal** or **Large**; tick **Button color** to give it its own color).
      - **Space ad stack**: a **Header** like “Further reading”, then up to 4 small space ads. Click **+ Add another ad to the stack** for each one.
 

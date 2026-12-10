@@ -12,6 +12,8 @@ import {
   MAX_STACK_ITEMS,
   customAdSummary,
   emptyCustomAd,
+  type TextAdLook,
+  adPlainText,
   MAX_AD_HTML,
   type ButtonWidth,
   adTextToHtml,
@@ -53,7 +55,7 @@ type Mode = "none" | "custom" | "lib" | "code";
 export function initialSlot(choice: string, text: string | null, link: string | null, custom: unknown): SlotState {
   const parsed = parseAdChoice(choice);
   const stored = parseCustomAd(custom);
-  if (parsed.kind === "custom" && parsed.type === "text") return { choice, custom: { type: "text", text: text ?? "", link } };
+  if (parsed.kind === "custom" && parsed.type === "text") return { choice, custom: { type: "text", text: text ?? "", link, sponsor: stored?.type === "text" ? (stored.sponsor ?? "") : "", look: stored?.type === "text" ? (stored.look ?? "box") : "box" } };
   if (parsed.kind === "custom" && stored && stored.type === parsed.type) return { choice, custom: stored };
   return { choice, custom: text ? { type: "text", text, link } : (stored ?? emptyCustomAd("text")) };
 }
@@ -184,7 +186,7 @@ const SIZE_NAMES = ["Small", "Normal", "Large", "Extra large", "Huge"];
 const BORDER_NAMES = ["Thin", "Normal", "Thick", "Thicker", "Thickest"];
 
 /** A space ad's or stack's own style: headline alignment and sizes, link color, and the box behind it. Folded unless something is set. */
-function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix, hasButton = false }: { ad: T; onChange: (ad: T) => void; disabled?: boolean; idPrefix: string; hasButton?: boolean }) {
+function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix, hasButton = false, alignable = true, linkLabel = "Link color" }: { ad: T; onChange: (ad: T) => void; disabled?: boolean; idPrefix: string; hasButton?: boolean; alignable?: boolean; linkLabel?: string }) {
   const sizeSelect = (id: string, label: string, value: number | null, sizes: readonly number[], fallback: number, set: (value: number | null) => void) => {
     const normalAt = sizes.indexOf(fallback);
     return (
@@ -204,26 +206,28 @@ function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix, hasButto
   const styled = ad.align !== "left" || ad.headlineSize !== null || ad.textSize !== null || ad.linkColor !== null || ad.bg !== null || ad.border !== null;
   return (
     <details open={styled} className="rounded-md border border-line px-3 py-2">
-      <summary className="cursor-pointer text-sm font-semibold">Style (alignment, sizes, colors)</summary>
+      <summary className="cursor-pointer text-sm font-semibold">{alignable ? "Style (alignment, sizes, colors)" : "Style (sizes, colors)"}</summary>
       <div className="mt-3 space-y-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Choice<AdAlign>
-            label={hasButton ? "Align headline and button" : "Align headline"}
-            value={ad.align}
-            onChange={(align) => onChange({ ...ad, align })}
-            disabled={disabled}
-            options={[
-              { value: "left", label: "Left" },
-              { value: "center", label: "Center" },
-              { value: "right", label: "Right" },
-            ]}
-          />
+          {alignable ? (
+            <Choice<AdAlign>
+              label={hasButton ? "Align headline and button" : "Align headline"}
+              value={ad.align}
+              onChange={(align) => onChange({ ...ad, align })}
+              disabled={disabled}
+              options={[
+                { value: "left", label: "Left" },
+                { value: "center", label: "Center" },
+                { value: "right", label: "Right" },
+              ]}
+            />
+          ) : null}
           {sizeSelect(`${idPrefix}-hs`, "Headline size", ad.headlineSize, HEADLINE_SIZES, DEFAULT_HEADLINE_SIZE, (headlineSize) => onChange({ ...ad, headlineSize }))}
           {sizeSelect(`${idPrefix}-ts`, "Text size", ad.textSize, TEXT_SIZES, DEFAULT_TEXT_SIZE, (textSize) => onChange({ ...ad, textSize }))}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span className="text-xs font-semibold text-muted">Colors</span>
-          <OptionalColor label="Link color" value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
+          <OptionalColor label={linkLabel} value={ad.linkColor} fallback="#1d4ed8" onChange={(linkColor) => onChange({ ...ad, linkColor })} disabled={disabled} />
           <OptionalColor label="Background" value={ad.bg} fallback="#f5f7fa" onChange={(bg) => onChange({ ...ad, bg })} disabled={disabled} />
           <OptionalColor label="Border" value={ad.border} fallback="#d0d5dd" onChange={(border) => onChange({ ...ad, border })} disabled={disabled} />
           {ad.border !== null ? (
@@ -244,20 +248,24 @@ function BoxFields<T extends AdBox>({ ad, onChange, disabled, idPrefix, hasButto
   );
 }
 
-/** The fields of a custom ad (text ad, space ad or space ad stack). Controlled. */
+/** The fields of a custom ad (text ad, space ad, ribbon space ad or space ad stack). Controlled. */
 export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPrefix }: { ad: CustomAd; onChange: (ad: CustomAd) => void; siteId: string; imageSrc: (id: string) => string; disabled?: boolean; idPrefix: string }) {
   const setType = (type: CustomAdType) => {
     if (type === ad.type) return;
     // Carry the headline/text/link over where it fits, so switching type does not lose the writing.
-    const first: SpaceItem | null = ad.type === "space" ? ad : ad.type === "stack" ? (ad.items[0] ?? null) : null;
-    if (type === "text") onChange({ type: "text", text: ad.type === "text" ? ad.text : (first?.headline ?? ""), link: ad.type === "text" ? ad.link : (first?.link ?? null) });
-    else if (type === "space") {
+    const first: SpaceItem | null = ad.type === "space" ? { ...ad, text: spaceText(ad) } : ad.type === "stack" ? (ad.items[0] ?? null) : ad.type === "ribbon" ? ad : null;
+    if (type === "text") onChange({ type: "text", text: ad.type === "text" ? ad.text : (first?.headline ?? ""), link: ad.type === "text" ? ad.link : (first?.link ?? null), sponsor: "", look: "box" });
+    else if (type === "ribbon") {
+      const empty = emptyCustomAd("ribbon") as Extract<CustomAd, { type: "ribbon" }>;
+      const colors = ad.type === "text" ? {} : adStyle(ad);
+      onChange(first ? { ...empty, headline: first.headline, text: adPlainText(first.text), imageId: first.imageId, link: first.link, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text.slice(0, 200) : "", link: ad.type === "text" ? ad.link : null });
+    } else if (type === "space") {
       const empty = emptyCustomAd("space") as Extract<CustomAd, { type: "space" }>;
-      const colors = ad.type === "stack" ? adStyle(ad) : {};
-      onChange(first ? { ...empty, ...first, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
+      const colors = ad.type === "stack" || ad.type === "ribbon" ? adStyle(ad) : {};
+      onChange(first ? { ...empty, headline: first.headline, imageId: first.imageId, text: first.text, link: first.link, ...colors } : { ...empty, headline: ad.type === "text" ? ad.text : "", link: ad.type === "text" ? ad.link : null });
     } else {
-      const colors = ad.type === "space" ? adStyle(ad) : DEFAULT_AD_STYLE;
-      const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: ad.type === "space" ? spaceText(ad) : first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
+      const colors = ad.type === "space" || ad.type === "ribbon" ? adStyle(ad) : DEFAULT_AD_STYLE;
+      const item: SpaceItem = first ? { headline: first.headline, imageId: first.imageId, text: first.text, link: first.link } : { headline: ad.type === "text" ? ad.text : "", imageId: null, text: "", link: ad.type === "text" ? ad.link : null };
       onChange({ type: "stack", header: "Further reading", items: [item], ...colors });
     }
   };
@@ -286,7 +294,51 @@ export function CustomAdFields({ ad, onChange, siteId, imageSrc, disabled, idPre
           <Field label="Ad link (optional)" htmlFor={`${idPrefix}-link`} hint="Clicks count as ad clicks.">
             <Input id={`${idPrefix}-link`} type="url" value={ad.link ?? ""} onChange={(event) => onChange({ ...ad, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
           </Field>
+          <Field label="Sponsored by (optional)" htmlFor={`${idPrefix}-sponsor`} hint="Shown after the text as “[Sponsored by …]”.">
+            <Input id={`${idPrefix}-sponsor`} value={ad.sponsor ?? ""} onChange={(event) => onChange({ ...ad, sponsor: event.target.value })} maxLength={80} disabled={disabled} placeholder="Daily Health Digital" />
+          </Field>
+          <Choice<TextAdLook>
+            label="Look"
+            value={ad.look ?? "box"}
+            onChange={(look) => onChange({ ...ad, look })}
+            disabled={disabled}
+            options={[
+              { value: "box", label: "Grey box" },
+              { value: "plain", label: "Plain bold link (no box)" },
+            ]}
+          />
         </div>
+      ) : null}
+      {ad.type === "ribbon" ? (
+        <>
+          <Field label="Headline" htmlFor={`${idPrefix}-rh`}>
+            <Input id={`${idPrefix}-rh`} value={ad.headline} onChange={(event) => onChange({ ...ad, headline: event.target.value })} maxLength={200} disabled={disabled} placeholder="Luna sounds alarm on farm bill" />
+          </Field>
+          <Field label="Text (optional)" htmlFor={`${idPrefix}-rt`} hint="One or two short lines under the headline.">
+            <Textarea id={`${idPrefix}-rt`} value={ad.text} onChange={(event) => onChange({ ...ad, text: event.target.value })} className="min-h-16" maxLength={400} disabled={disabled} />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Source name (optional)" htmlFor={`${idPrefix}-rs`} hint="The small line at the bottom, like a publication's name.">
+              <Input id={`${idPrefix}-rs`} value={ad.source} onChange={(event) => onChange({ ...ad, source: event.target.value })} maxLength={80} disabled={disabled} placeholder="Washington Examiner" />
+            </Field>
+            <Field label="Link" htmlFor={`${idPrefix}-rl`} hint="The whole card links here. Clicks count as ad clicks.">
+              <Input id={`${idPrefix}-rl`} type="url" value={ad.link ?? ""} onChange={(event) => onChange({ ...ad, link: event.target.value || null })} placeholder="https://" disabled={disabled} />
+            </Field>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">Image (right side)</p>
+              <p className="text-xs text-muted">Shown as a square with rounded corners.</p>
+              <ImagePicker siteId={siteId} imageId={ad.imageId} imageSrc={imageSrc} onChange={(imageId) => onChange({ ...ad, imageId })} disabled={disabled} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">Source icon (optional)</p>
+              <p className="text-xs text-muted">A small logo shown before the source name.</p>
+              <ImagePicker siteId={siteId} imageId={ad.sourceIconId} imageSrc={imageSrc} onChange={(sourceIconId) => onChange({ ...ad, sourceIconId })} disabled={disabled} />
+            </div>
+          </div>
+          <BoxFields ad={ad} onChange={onChange} disabled={disabled} idPrefix={idPrefix} alignable={false} linkLabel="Headline color" />
+        </>
       ) : null}
       {ad.type === "space" ? (
         <>
@@ -436,10 +488,11 @@ export function SlotPreview({ state, library, codes, imageSrc }: { state: SlotSt
 }
 
 /**
- * One ad slot of a post: No ad, a custom ad written here (text ad, space ad or
- * space ad stack, optionally saved to the ad library), an ad from the library,
- * or an ad zone. Submits `<field>` (the choice), `<field>Text`/`<field>Link`
- * (text ad), `<field>Custom` (space ad / stack JSON), and `<field>SaveLib` /
+ * One ad slot of a post: No ad, a custom ad written here (text ad, space ad,
+ * ribbon space ad or space ad stack, optionally saved to the ad library), an ad
+ * from the library, or an ad zone. Submits `<field>` (the choice), `<field>Text`/
+ * `<field>Link` (text ad), `<field>Custom` (the ad's JSON; for a text ad only its
+ * sponsor line and look), and `<field>SaveLib` /
  * `<field>LibName`.
  */
 export function AdSlotFields({
@@ -519,7 +572,7 @@ export function AdSlotFields({
       <input type="hidden" name={field} value={choice} />
       <input type="hidden" name={`${field}Text`} value={custom.type === "text" ? custom.text : ""} />
       <input type="hidden" name={`${field}Link`} value={custom.type === "text" ? (custom.link ?? "") : ""} />
-      <input type="hidden" name={`${field}Custom`} value={custom.type === "text" ? "" : JSON.stringify(custom)} />
+      <input type="hidden" name={`${field}Custom`} value={custom.type === "text" ? JSON.stringify({ type: "text", sponsor: custom.sponsor ?? "", look: custom.look ?? "box" }) : JSON.stringify(custom)} />
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="radiogroup" aria-label={label}>
         {modes.map((option) => (
           <label key={option.value} className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm ${mode === option.value ? "border-accent bg-accent/5" : "border-line bg-white"}`}>

@@ -67,6 +67,7 @@ async function siteImageIds(organizationId: string, siteId: string, formData: Fo
 function keepOwnImages(ad: CustomAd, images: Set<string>): CustomAd {
   if (ad.type === "space") return { ...ad, imageId: ad.imageId && images.has(ad.imageId) ? ad.imageId : null };
   if (ad.type === "stack") return { ...ad, items: ad.items.map((item) => ({ ...item, imageId: item.imageId && images.has(item.imageId) ? item.imageId : null })) };
+  if (ad.type === "ribbon") return { ...ad, imageId: ad.imageId && images.has(ad.imageId) ? ad.imageId : null, sourceIconId: ad.sourceIconId && images.has(ad.sourceIconId) ? ad.sourceIconId : null };
   return ad;
 }
 
@@ -89,10 +90,17 @@ function readSlot(formData: FormData, slot: AdSlot, codes: readonly AdCode[], li
   const link = url(formData, `${field}Link`);
   // Kept whatever the slot shows now, like the text ad's columns, so switching back does not lose the work.
   const stored = readCustomJson(formData, `${field}Custom`, images);
-  const custom = stored && stored.type !== "text" ? stored : null;
-  const typedCustom = custom && kind.kind === "custom" && custom.type === kind.type ? custom : null;
-  const ad: CustomAd | null = kind.kind === "custom" ? (kind.type === "text" ? { type: "text", text: textValue ?? "", link } : typedCustom) : null;
-  return { choice, text: textValue, link, custom: typedCustom as Prisma.InputJsonValue | null, ad };
+  const typedCustom = stored && kind.kind === "custom" && stored.type === kind.type ? stored : null;
+  if (kind.kind === "custom" && kind.type === "text") {
+    // The text and link are the post's columns; only the sponsor line and look go in the JSON (no second copy of the text).
+    const extras = typedCustom?.type === "text" ? { sponsor: typedCustom.sponsor ?? "", look: typedCustom.look ?? "box" } : { sponsor: "", look: "box" as const };
+    const ad: CustomAd = { type: "text", text: textValue ?? "", link, ...extras };
+    const custom = extras.sponsor || extras.look !== "box" ? ({ type: "text", ...extras } as Prisma.InputJsonValue) : null;
+    return { choice, text: textValue, link, custom, ad };
+  }
+  const custom = typedCustom && typedCustom.type !== "text" ? typedCustom : null;
+  const ad: CustomAd | null = kind.kind === "custom" ? custom : null;
+  return { choice, text: textValue, link, custom: custom as Prisma.InputJsonValue | null, ad };
 }
 
 async function uniqueSiteSlug(organizationId: string, wanted: string, exceptId?: string): Promise<string> {
