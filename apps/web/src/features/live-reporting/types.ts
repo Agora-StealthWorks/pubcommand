@@ -18,6 +18,8 @@ export type PromoRow = {
   /** The PubCommand promo record for this code, when one matches (resolved at read time, never stored). */
   promoId?: string;
   promoTitle?: string;
+  /** Where the viewer opens the promo (own record, shared page or market page). */
+  promoHref?: string;
 };
 
 /** One group's live board (Joe's Oxford "Live Order Tracker" shape). */

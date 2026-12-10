@@ -7,7 +7,7 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
  * VidRipper and Reporting links to the one promo record:
  * - a video's stats come from Reporting's sales, matched on the creative code with spaces and dashes ignored
  *   ("IMCBLACK26-1" finds "IMCBLACK26 - 1"), money only for the organization's own publications;
- * - Reporting's creative codes resolve to their promo (promo_codes) in one read, scoped to an organization or not;
+ * - Reporting's creative codes resolve to their promo (promo_codes) in one read, with where the viewer opens it;
  * - the admin console's list reads every live organization's original videos (copies and deleted organizations left out),
  *   and opens another organization's video where it lives; an organization reads only its own brand's videos.
  * Creates its own organizations, registry rows, sales rows, promos and videos (no seed data), and removes them.
@@ -98,14 +98,15 @@ describe("a video's stats", () => {
 describe("Reporting's creative codes → promo records", () => {
   it("resolve every code of a page in one read, ignoring spaces and dashes", async () => {
     const links = await promosForCreativeCodes([SALES_CODE, `OTH${suffix.toUpperCase()}`, "NOPE-0"], { organizationId: null });
-    expect(links.get(VIDEO_CODE.replace(/[^A-Z0-9]/g, ""))).toEqual({ promoId: ids.promoA, title: `Promo ${VIDEO_CODE}` });
+    expect(links.get(VIDEO_CODE.replace(/[^A-Z0-9]/g, ""))).toEqual({ promoId: ids.promoA, title: `Promo ${VIDEO_CODE}`, href: `/promo-studio/${ids.promoA}` });
     expect(links.get(`OTH${suffix.toUpperCase()}`)?.promoId).toBe(ids.promoB);
     expect(links.size).toBe(2);
   });
 
-  it("respect an organization scope and leave out deleted promos", async () => {
+  it("show other organizations' shared promos on their shared page and leave out deleted promos", async () => {
+    // Every launched promo the viewer can open (Stephen, 2026-12-10): B's own opens the record, A's the shared page.
     const scoped = await promosForCreativeCodes([SALES_CODE, `OTH${suffix.toUpperCase()}`], { organizationId: ids.b });
-    expect([...scoped.values()].map((link) => link.promoId)).toEqual([ids.promoB]);
+    expect([...scoped.values()].map((link) => link.href).sort()).toEqual([`/promo-studio/${ids.promoB}`, `/promo-studio/shared/${ids.promoA}`].sort());
     await tenantDb(ids.b).promo.updateMany({ where: { id: ids.promoB }, data: { deletedAt: new Date() } });
     expect((await promosForCreativeCodes([`OTH${suffix.toUpperCase()}`], { organizationId: null })).size).toBe(0);
   });

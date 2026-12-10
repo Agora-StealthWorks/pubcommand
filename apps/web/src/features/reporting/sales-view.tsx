@@ -35,7 +35,7 @@ export async function SalesReport({ params, viewerOrgId, defaultMarket = "all", 
   const view = parseView(params, new Date(), defaultMarket);
   const [{ rows, totals }, options, status] = await Promise.all([salesReport(view), filterOptions(view.filters), captureStatus()]);
   const creative = view.group === "creative";
-  // Codes put through Promo Analyzer → their promo record, one query for the page. The console sees every organization's; an organization its own.
+  // Codes put through Promo Analyzer → their promo, one query for the page: every launched promo the viewer can open (its own, other organizations' shared ones).
   const linked = creative ? await promosForCreativeCodes(rows.map((row) => row.key), { organizationId: viewerOrgId }) : new Map<string, CodePromoLink>();
   const promoLinks: Record<string, CodePromoLink> = {};
   for (const row of rows) {

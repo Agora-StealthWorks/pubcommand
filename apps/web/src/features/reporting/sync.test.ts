@@ -133,6 +133,18 @@ describe("captureDaily", () => {
     expect(filtered.totals.orders).toBe(3);
   });
 
+  it("shows a creative code's primary pub (most revenue), not the first alphabetically", async () => {
+    // XAI sells $200 over two rows; AAA sells $150 in one row. XAI is the primary pub even though AAA sorts first
+    // and has the single biggest row.
+    const row = (pub: string, name: string, orders: number, sales: string) =>
+      `11/28/2026,Oxford Group,${pub},${name},MIX-1,Email,House file,In-house,Order form A,https://iris.example/p/1,${orders},"${sales}",Front-End,11/03/2026`;
+    daily = [HEAD, row("XAI", "McCall Innovation Report", 1, "$100.00"), row("XAI", "McCall Innovation Report", 1, "$100.00"), row("AAA", "Alpha Letter", 5, "$150.00")].join("\n");
+    await captureDaily({ fetchImpl: fakeFetch, now: NOW });
+    const report = await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30" }));
+    expect(report.rows.map((r) => [r.key, r.pub, r.pubs])).toEqual([["MIX-1", "XAI · McCall Innovation Report", 2]]);
+    expect((await salesReport(parseView({ from: "2026-11-01", to: "2026-11-30", sort: "pub", dir: "asc" }))).rows).toHaveLength(1);
+  });
+
   it("does not save a sheet it already saved, even after a mapping change resets the last read", async () => {
     daily = [HEAD, line("11/28/2026", "XAI-1", "Order form A", "In-house", 2, "$200.00")].join("\n");
     expect((await captureDaily({ fetchImpl: fakeFetch, now: NOW })).status).toBe("SAVED");

@@ -12,7 +12,7 @@ function PromoMark({ link }: { link: CodePromoLink }) {
   const label = `In Promo Analyzer — open promo: ${link.title}`;
   return (
     <Link
-      href={`/promo-studio/${link.promoId}`}
+      href={link.href}
       aria-label={label}
       title={label}
       onClick={(e) => e.stopPropagation()}
