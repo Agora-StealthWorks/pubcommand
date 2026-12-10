@@ -3,8 +3,7 @@
  * PubCommand staff in the console workspace) that every organization may read as a shared swipe library. The list
  * itself is the collection read (collection.ts, `?scope=market`); this file opens one market promo read-only.
  *
- * Visibility (visibility.ts): an external promo's default is "All organizations"; a platform admin can make one
- * "Organization only" or "Platform admins only", and then only the console reads it.
+ * Visibility (visibility.ts): every launched market promo is shown to every organization.
  *
  * Server-only, read-only. Reads cross organizations, so they go through platformTx (bypass RLS) and are always
  * filtered to external promos that are not deleted and not merged into another promo.

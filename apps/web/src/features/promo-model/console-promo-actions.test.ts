@@ -57,7 +57,6 @@ vi.mock("@/lib/org", () => ({
 vi.mock("@pubcommand/core", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), can: () => true }));
 
 const { scoreNow, addDraft, linkPromoRegistryAction, setPromoModelFields, updateBreakdown } = await import("./actions");
-const { savePromoVisibility } = await import("./visibility-actions");
 const { deletePromo, addPromoFile } = await import("../promos/actions");
 const { createPackage } = await import("../packager/actions");
 const { promoScope } = await import("../promos/record-scope");
@@ -93,7 +92,7 @@ beforeAll(async () => {
   const user = await db.user.create({ data: { email: `cpa-${suffix}@example.com`, name: "Console Admin" } });
   const promo = await platformTx((tx) =>
     tx.promo.create({
-      // "Platform admins only": hidden from its own organization, but the console opens it.
+      // An old "Platform admins only" choice: it changes nothing now; the console opens it like any promo.
       data: { organizationId: owner.id, brandId: ownerBrand.id, title: `Owner promo ${suffix}`, inputType: "text", sourceText: "Dear Reader, a small company is about to soar.", analysisStatus: "DONE", visibility: "platform", visibilitySource: "staff" },
     }),
   );
@@ -183,13 +182,6 @@ describe("console: full controls on another organization's promo", () => {
     await expectBothAudits("promo.breakdown.updated", "promo", ids.promo);
   });
 
-  it("changes the visibility (platform admins)", async () => {
-    const to = await redirected(savePromoVisibility(form({ promoId: ids.promo, visibility: "all", returnTo: `/promo-studio/${ids.promo}?tab=more#visibility` })));
-    expect(to).toMatch(/notice=/);
-    expect((await promoRow()).visibility).toBe("all");
-    await expectBothAudits("promo.visibility_set", "promo", ids.promo);
-  });
-
   it("adds a document to the owner's promo", async () => {
     const f = form({ promoId: ids.promo, category: "Email" });
     f.set("file", new File(["hello"], "console-note.txt", { type: "text/plain" }));
@@ -273,9 +265,8 @@ describe("who cannot", () => {
     ]) {
       expect(await redirected(action())).toMatch(/error=.*do%20not%20have%20permission|error=.*do not have permission/);
     }
-    expect(await redirected(savePromoVisibility(form({ promoId: ids.promo, visibility: "organization", returnTo: "/promo-studio" })))).toMatch(/error=/);
     expect(pending).toHaveLength(0);
     const after = await promoRow();
-    expect([after.breakdown, after.visibility]).toEqual([before.breakdown, before.visibility]);
+    expect(after.breakdown).toEqual(before.breakdown);
   });
 });

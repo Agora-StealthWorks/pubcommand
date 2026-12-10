@@ -4,7 +4,7 @@ app: console
 category: Platform staff
 audience: platform-admin
 order: 21
-summary: "How to read the Promo Model page (console: Promos → Promo Model): how the model works, whether predictions match real results, alarms, copy rules, duplicate review, the Playground, Sharing, who sees each promo (Visibility), and the console's complete Promo Directory, where you can open any promo and change anything."
+summary: "How to read the Promo Model page (console: Promos → Promo Model): how the model works, whether predictions match real results, alarms, copy rules, duplicate review, the Playground, who sees each promo, and the console's complete Promo Directory, where you can open any promo and change anything."
 ---
 
 # Promo Model: tracking and rules (staff)
@@ -76,8 +76,8 @@ and brand, plus the market library.
 
 ## Open any promo and change anything
 
-In the console you can open any promo and change anything. It does not matter which organization owns it or who
-it is shown to (even **Platform admins only** and market promos).
+In the console you can open any promo and change anything. It does not matter which organization owns it (market promos
+included).
 
 1. Click **Promos → Promo Directory** and click the promo.
    *You'll see:* the promo's full page. On another organization's promo, a line under the title names the
@@ -85,8 +85,7 @@ it is shown to (even **Platform admins only** and market promos).
 2. Use the same buttons the organization has: **Score now**, **+ Add new draft**, **Analyze** / **Re-analyze**,
    **Scoring details** (front-end or back-end, creative code, mail month), **Edit** on the Breakdown, **Add publisher
    and guru**, and under **More**: Details, Documents, Package, Copy lab and **Delete promo**.
-3. Console-only extras: **Visibility** (platform admins) under **More → Details**, and a link to **Promo model →
-   Duplicates** to merge duplicates.
+3. Console-only extra: a link to **Promo model → Duplicates** to merge duplicates.
 
 Tips:
 - Your change is saved on the organization's own promo. It shows up for them right away.
@@ -98,34 +97,14 @@ Tips:
   **Delete promo**. It is deleted for them too.
 - You need Master Brain access to open the Promo Directory and change promos. Support staff cannot.
 
-## Choose who sees a promo (Visibility)
+## Who sees a promo
 
-Every promo has a **Visibility**. Platform admins (super admin and admin) can change it; nobody else sees the control.
+There is nothing to set. Every launched promo is visible to every organization on PubCommand, read-only, with its
+copy, analysis and grades. Only the organization that owns it (and the console) sees its money: orders, revenue and
+other sales figures. A promo that is not launched yet (a draft in a promo project) stays with its own organization.
 
-- **Organization only**: only the organization that owns it.
-- **All organizations**: every organization, read-only, with no money (and the copy only if the owner shares it).
-- **Platform admins only**: only the console. Even the organization that owns it no longer sees it.
-
-When nobody has chosen, PubCommand picks a **default**: a promo with a creative code, or from a publisher that is not
-on PubCommand (for example Brownstone or another competitor), is **All organizations**; a promo of a PubCommand
-organization's publication without a creative code is **Organization only**. Promos kept in the console follow the
-same rule (they are no longer **Platform admins only** by default); set one to **Platform admins only** yourself if
-it should stay in the console. The default updates by itself when the promo's links or codes change.
-
-Visibility is one of the promo's own settings, not a column in the Promo Directory.
-
-1. Open **Promos → Promo Directory** and click the promo.
-   *You'll see:* a small line under the title, for example **Visibility: All organizations (default) · Change in settings**.
-2. Click **Change in settings** (or open **More** and scroll to **Details**).
-   *You'll see:* the **Visibility** dropdown, on any organization's promo.
-3. Pick **Organization only**, **All organizations** or **Platform admins only**.
-   *You'll see:* the page reloads with **Visibility: …**. It is saved at once; there is no Save button.
-4. To go back to the automatic choice, pick **Reset to default (…)**.
-
-Tips:
-- **(default)** next to a value means PubCommand chose it; no "(default)" means a platform admin did.
-- Every change is recorded in the platform audit log and in the owning organization's **Activity**.
-- **All organizations** still needs the **Sharing** switch on, and the owner may opt out in its Settings.
+A publisher marked to be hidden from other organizations in **Publications** still has its name hidden from them, but
+its promos are shown like any other launched promo.
 
 ## Make a record for every promo with results
 
@@ -171,19 +150,6 @@ To refresh all of them at once, for example after a big clean-up in Publications
 
 It uses the analysis already saved, so it costs nothing (no AI) and does not re-score anything. Notes someone edited
 by hand in the Brain are left as they are. It also runs by itself once a week.
-
-## Turn sharing between organizations on or off
-
-The **Sharing** tab decides whether organizations can see other organizations' promos that are set to **All
-organizations** (listed in their Promo Directory with the owner's name). It is on by default.
-
-1. Click **Promo Model → Sharing**.
-2. Tick or untick **Organizations can see other organizations' promos** and click **Save**. Only platform admins can
-   change it; it is recorded in the audit log.
-
-Each organization can also opt out in its own **Settings → General → Promo sharing**, and choose whether to include
-the copy. A promo is shared only when its visibility is All organizations and both switches are on. Shared promos
-never show revenue or other money.
 
 ## One promo, one record
 
@@ -278,9 +244,7 @@ The **Playground** tab lets you try other AI models (Claude, Gemini, GPT, DeepSe
 
 **Why did Fill promo record skip some promos?** Copies of promos that the console keeps from other organizations are skipped on purpose; they will be joined to their originals later. Promos with no text are skipped too.
 
-**Why does an organization no longer see one of its own promos?** A platform admin set it to **Platform admins only**. Pick another visibility (or **Reset to default**) to show it again.
-
-**Is the old "sent" rule still used?** No. Whether a promo has mailed no longer decides who sees it; its visibility does.
+**Which promos can other organizations see?** Every launched promo, with its copy and analysis, but never its money. Only promos not launched yet (drafts) are hidden.
 
 **Will scoring old promos change their existing predictions?** No. Predictions are frozen. The job only scores promos
 that have no prediction for their current copy.

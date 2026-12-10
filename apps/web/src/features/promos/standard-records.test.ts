@@ -61,7 +61,7 @@ describe("standard records and promo names (database)", async () => {
 
   const sfx = randomBytes(4).toString("hex");
   const db = rawPrisma();
-  const ids = { plan: "", org: "", other: "", brand: "", publisher: "", hidden: "", foreignHidden: "", editor: "", contributor: "", linked: "", unlinked: "" };
+  const ids = { plan: "", org: "", other: "", brand: "", publisher: "", hidden: "", foreignHidden: "", editor: "", contributor: "", linked: "", unlinked: "", platform: "" };
   const guruIds: string[] = [];
 
   beforeAll(async () => {
@@ -88,9 +88,9 @@ describe("standard records and promo names (database)", async () => {
     const linked = await t.promo.create({ data: { ...base, title: `Linked ${sfx}`, publisher: "Old House Name", gurus: ["Old Guru"], publisherRefId: ids.publisher } });
     await t.promoGuru.create({ data: { organizationId: org.id, promoId: linked.id, guruId: ids.editor } });
     const unlinked = await t.promo.create({ data: { ...base, title: `Unlinked ${sfx}`, publisher: "Legacy House", gurus: ["Legacy Guru"] } });
-    // Left out of the counts: deleted, and "Platform admins only".
+    // Left out of the counts: deleted. An old "Platform admins only" choice no longer hides a promo (Stephen, 2026-12-10).
     await t.promo.create({ data: { ...base, title: `Deleted ${sfx}`, publisherRefId: ids.publisher, deletedAt: new Date() } });
-    await t.promo.create({ data: { ...base, title: `Platform ${sfx}`, publisherRefId: ids.publisher, visibility: "platform", visibilitySource: "staff" } });
+    ids.platform = (await t.promo.create({ data: { ...base, title: `Platform ${sfx}`, publisherRefId: ids.publisher, visibility: "platform", visibilitySource: "staff" } })).id;
     // An old per-brand rename (the retired page): it must change nothing any more.
     for (const [kind, fromName, toName] of [["publisher", "Legacy House", "Renamed House"], ["guru", "Legacy Guru", "Renamed Guru"], ["publisher", "Old House Name", "Renamed Old"]] as const) {
       await t.promoEntityOverride.create({ data: { organizationId: org.id, brandId: brand.id, kind, fromKey: fromName.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), fromName, toName } });
@@ -112,7 +112,7 @@ describe("standard records and promo names (database)", async () => {
   it("lists the registry records this organization may see, counted by id from its own live promos", async () => {
     const view = await loadStandardRecords(ids.org);
     const house = view.publishers.find((p) => p.id === ids.publisher);
-    expect(house).toEqual({ id: ids.publisher, name: `SR House ${sfx}`, promoCount: 1 });
+    expect(house).toEqual({ id: ids.publisher, name: `SR House ${sfx}`, promoCount: 2 });
     expect(view.publishers.some((p) => p.id === ids.foreignHidden)).toBe(false);
     expect(view.gurus.find((g) => g.id === ids.editor)).toEqual({ id: ids.editor, name: `SR Editor ${sfx}`, publisherName: `SR House ${sfx}`, promoCount: 1 });
     expect(view.gurus.some((g) => g.id === ids.contributor)).toBe(false);
@@ -140,7 +140,7 @@ describe("standard records and promo names (database)", async () => {
     expect(unlinked).toMatchObject({ publisher: "Legacy House", publisherId: null, gurus: ["Legacy Guru"] });
     // Filtering by registry id groups by the record, not the text.
     const byPublisher = await listDirectory({ organizationId: ids.org, ...parseDirectoryParams({ pid: ids.publisher }) });
-    expect(byPublisher.rows.map((r) => r.id)).toEqual([ids.linked]);
+    expect(byPublisher.rows.map((r) => r.id).sort()).toEqual([ids.linked, ids.platform].sort());
     const byGuru = await listDirectory({ organizationId: ids.org, ...parseDirectoryParams({ guru: ids.editor }) });
     expect(byGuru.rows.map((r) => r.id)).toEqual([ids.linked]);
   });

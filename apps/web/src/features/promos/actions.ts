@@ -148,8 +148,8 @@ export async function suggestReportingCodes(publicationId: string): Promise<stri
 }
 
 /**
- * The promo and the scope it is changed in (record-scope.ts): the organization's own promo (a "Platform admins only"
- * promo is hidden from its organization), or, in the console, any organization's live promo in its owning organization.
+ * The promo and the scope it is changed in (record-scope.ts): the organization's own promo, or, in the console, any
+ * organization's live promo in its owning organization.
  */
 async function ownPromo(ctx: Awaited<ReturnType<typeof promoContext>>, promoId: string) {
   const scope = await promoScope(ctx, promoId);

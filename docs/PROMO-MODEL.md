@@ -188,11 +188,12 @@ A promo is one record for the whole platform, with an **owner organization**. Ea
 by PubCommand staff in the console workspace, `pubcommand-console`) or `affiliate`. A duplicate folded into another
 promo keeps its row with `merged_into_id` set to the surviving promo.
 
-- **Who can read what.** An organization reads its own promos (not those set to Platform admins only). **Market promos** (`external`, not deleted, not merged, visibility All organizations, their default)
+- **Who can read what.** Every organization reads every launched promo (its own and every other organization's; only
+  drafts are hidden, below "Who sees a promo"). **Market promos** (`external`, not deleted, not merged)
   are readable by every organization with Promo Analyzer access (`promo.read`) as a shared swipe library. Only the owner
   organization and the admin console (below, "The console has every control") can edit a promo, add drafts or score it.
 - **Where people see them.** The Promo Directory's filter bar has **Promos** (the organization's own promos, every
-  brand, and other organizations' promos shown to all organizations, in one list; below) and **Market**
+  brand, and every launched promo of other organizations, in one list; below) and **Market**
   (`?scope=market`, with the same search and filters). On an organization site a market row opens
   `/promo-studio/market/<id>`: the promo record, read-only, under the line "Market promo · captured by PubCommand staff ·
   read-only". It shows the headline, the prediction, the breakdown, copy factors and versions; no review, results, files
@@ -209,13 +210,13 @@ promo keeps its row with `merged_into_id` set to the surviving promo.
 ## An organization's Promo Directory: one list
 
 An organization's Promo Directory (`/promo-studio`) shows, by default, **its own promos (every brand it may see) and
-every promo other organizations share with all organizations** in one list (`directory.ts#listDirectory`, scope
+every launched promo of every other organization** in one list (`directory.ts#listDirectory`, scope
 `ours`: two collection reads, the second with `sharedFor`). There is no separate "Shared by other organizations" tab:
 
 - Under each title is one short line, **Brand: <brand name>** (no publisher, no organization; Stephen, 2 Dec 2026),
   then the gurus (the table has no Guru column). When the console's Organization · Brand column is shown, the table
   leaves the brand line out (the column has it); phone cards always show it. Rows from other organizations carry a
-  small **eye icon** right after the title, where the lock goes (tooltip "Another organization's promo: you can view
+  small **eye icon** right after the title (tooltip "Another organization's promo: you can view
   it, not change it"), and open `/promo-studio/shared/<id>`. Own rows open the promo record as before. An
   organization's list has no Organization · Brand column and no Organization or Brand filter (the console keeps both);
   **Ours only** stays.
@@ -226,17 +227,11 @@ every promo other organizations share with all organizations** in one list (`dir
   are not listed in the directory; the promo record still says when it was mailed again.
 - **Tier**: a promo with no Reporting result yet shows a muted **Pending** (tooltip "Tier comes from the first 30 days
   of sales in Reporting"); a Pro or other ungraded type shows **Not graded**.
-- A **lock** marks an own promo no other organization can see (`DirectoryRow.orgOnly`, organization view only): its
-  visibility in effect is not "All organizations", or (for a promo of ours, not market) the platform sharing switch or
-  the organization's own sharing is off. The list computes the default visibility for its own promos for this
-  (`readCollection` `withDefault`). The console never shows the lock (it sees every promo).
 - **Organization** filter (console only now): Organization: all, **Ours**, each organization with shared promos here, and **Other
   organizations** (`?org=ours`, `?org=<id>`, `?org=others`). The **Ours only** button toggles `org=ours`. The Brand
   filter follows the chosen organization. An old `?scope=shared` link opens the list with `org=others`.
-- The platform sharing switch off, or an owner's opt-out, leaves those promos out; "Organization only" and "Platform
-  admins only" promos of other organizations are never listed.
-- A member limited to one brand sees only that brand of its own organization, plus other organizations' shared
-  promos.
+- A member limited to one brand sees only that brand of its own organization, plus every other organization's
+  launched promos.
 
 ## The complete collection (console Promo Directory)
 
@@ -251,8 +246,8 @@ organization or visibility (market promos included), links straight to the full 
 
 ## The console has every control (any organization's promo)
 
-Nothing is held back from the admin console. Opening **any** promo in the console (any organization, any visibility,
-"Platform admins only" and market promos included) shows the **full promo record page** with every control the owning
+Nothing is held back from the admin console. Opening **any** promo in the console (any organization, market promos
+included) shows the **full promo record page** with every control the owning
 organization has, plus the console-only ones:
 
 - **Score now** / **Analyze** / **Re-analyze**, **+ Add new draft** (save, score, or open in Copy lab), versions.
@@ -262,7 +257,7 @@ organization has, plus the console-only ones:
   packager: start, generate, edit, approve, export), Training, History (**Delete promo**), the Word/Markdown export, the
   older analyzer review, the Copy lab (a draft of any organization's promo can be compared; the comparison is saved in
   the console workspace).
-- Console only: **Visibility** (platform admins: super admin, admin) and a link to **Promo model → Duplicates** for merges.
+- Console only: a link to **Promo model → Duplicates** for merges.
 - Money: the console sees all of Reporting's money for the promo (orders and revenue over every sales row of its codes),
   as before.
 
@@ -272,8 +267,7 @@ breakdown, links, files and packages are the owner's rows, never the console wor
 organization's. Who may: platform staff with the console's promo permission, `platform.brain.manage`
 (`CONSOLE_PROMO_PERMISSION`, the same permission that opens the console's Promo Analyzer; super admins, admins and ops),
 checked again by every action. Staff without it (support) are refused with "You do not have permission". On an
-organization site nothing changed: an organization still acts only on its own promos ("Platform admins only" ones stay
-hidden from it) and opens other organizations' shared promos read-only at `/promo-studio/shared/<id>`; that page and
+organization site nothing changed: an organization still acts only on its own promos and opens every other organization's launched promo read-only at `/promo-studio/shared/<id>`; that page and
 `/promo-studio/market/<id>` redirect the console to the full record.
 
 **Audit.** Every console write is logged twice (`auditPromoWrite`): in the owning organization's audit log and in the
@@ -281,7 +275,7 @@ platform audit log, with the same `action`, `targetType` and `targetId` as the o
 `promo_prediction.requested` on `promo`, `promo_version.created` on `promo_version`, `promo.breakdown.updated`,
 `promo.model_fields.updated`, `promo.registry_linked`, `promo.updated`, `promo.deleted`, `promo_file.created` /
 `promo_file.removed` on `promo_file`, `package.*` on `promo_package`), plus `via: "console"` (and the owner's
-`organizationId` on the platform entry). Visibility changes carry `via: "console"` too.
+`organizationId` on the platform entry).
 
 **AI spend from the console.** The platform started it, so AI usage from the console on another organization's promo
 is logged (`logAiUsage`, `ai_usage_logs`) on the **console workspace**, not on the owner: Score now and a draft's score
@@ -301,98 +295,38 @@ score adds a prediction, older ones never change; a post-mail score is a backtes
 
 ## Who sees a promo (visibility)
 
-Every promo has one **visibility** (`features/promo-model/visibility.ts`). It replaced the old "sent" rule on
-1 December 2026: whether a promo has mailed no longer decides who sees it.
+**Every launched promo is shown to every organization** (Stephen, 10 Dec 2026: "The only promos hidden from promo
+directory and analysis should be ones that are not launched yet"). There is no per-promo visibility choice, no platform
+sharing switch and no organization opt-out (`features/promo-model/visibility.ts`).
 
 **Draft promos** (`lifecycle = 'draft'`: a promo project's promo before launch, docs/DATA-MODEL.md "Promo projects,
-drafts and Copy tools") are not in the Promo Model at all: the directory, collection, pipeline, scoring, results, best
-performers, market views and dedupe all leave them out, and nothing from them is taught to the Brain. Their visibility
-is fixed at Organization only (source `draft`) until launch; the console shows it read-only and refuses a change.
+drafts and Copy tools") are the only hidden promos. They are not in the Promo Model at all: the directory, collection,
+pipeline, scoring, results, best performers, market views and dedupe all leave them out (`NOT_DRAFT_PROMO`, or
+`p.lifecycle <> 'draft'` in SQL), and nothing from them is taught to the Brain. `readPromoVisibility` reports a draft as
+Organization only (source `draft`) and every launched promo as All organizations.
 
-- **Organization only** (`organization`): only the owning organization sees it (and the console), plus, for a
-  promo captured by staff (`ownership` external), the organization its publication (else its publisher) is linked to
-  in Publications: a promo of Paradigm Press's publication captured in the console workspace is Paradigm Press's
-  promo too. Another organization's own promo is never shown this way (its sharing settings decide). It is in that
-  organization's Promo Directory list (opening on `/promo-studio/shared/<id>` with its copy) and its wiki, even with
-  the platform sharing switch off (`CollectionRow.linkedToViewer`).
-- **All organizations** (`all`): every organization sees it, read-only, in its Promo Directory's one list (marked
-  with an eye icon) and on
- `/promo-studio/shared/<id>`: no money, and the copy only when the owner shares it (**Include the copy**). Market
-  promos (`ownership` external, captured by staff) are in the one list too, marked market, opening on
-  `/promo-studio/market/<id>`; the **Market** tab shows only them.
-- **Platform admins only** (`platform`): only the console sees it. It is hidden from every organization, **the owner
-  included**: its own directory, the promo's page (and its Word export, files, live analysis and Package pages), the
-  Analyzer list, Publishers & gurus, lessons, the best-performers gallery, Copy lab, the head-to-head group, the wiki's
-  promos box and organization AI agents (including IRIS rows) leave it out (`visibility.ts#ownerWhere`; the console
-  workspace is exempt). Platform agents and the console read it.
+**What another organization sees** of a launched promo, read-only, in its Promo Directory's one list (marked with an
+eye icon) and on `/promo-studio/shared/<id>`: title, the owner organization and brand, publisher, publication, guru,
+creative code, type, Mail date (and re-mailings), the letter grades and results tier, Reporting's results without money
+(grade, percentile, lists, first and last sale), and the copy with its versions, breakdown, copy factors and prediction.
+Never revenue, orders, price or any money, never the owner's files or Brain notes, never draft versions (a draft's
+version id is ignored; no factors or prediction of a draft), and never editing, drafts or scoring. Registry names come
+from the viewer's view of the registry (`loadPromoRegistryFor`): a publisher marked "hide from other organizations" in
+iSpy no longer hides the promo, but its name is not shown to other organizations. Market promos (`ownership`
+external, captured by staff) are in the one list too, marked market, opening on `/promo-studio/market/<id>`; the
+**Market** tab shows only them. A staff capture of an organization's own publication opens for that organization on
+the shared page (`CollectionRow.linkedToViewer`).
 
-**The default** (when no platform admin has chosen), in this order:
-1. a market promo (`ownership` external) → All organizations;
-2. a promo with a creative code (a `promo_codes` creative row) → All organizations;
-3. a linked publication or publisher the reader cannot see (row-level security, deleted, or the publication's
-   publisher missing) → Organization only: the rule fails closed, so a hidden or deleted registry row never makes a
-   promo All organizations. A deleted publication or publisher counts as not linked;
-4. a **captured promo** (`promos.source` starts with `intel-video:` (VidRipper / Intel video), `intel-email:` (Intel
-   email Send to Promo Analyzer) or `ispy-` (iSpy Send to Promo Analyzer)) → All organizations: it already mailed
-   publicly, so it is shared even when its publication belongs to a PubCommand organization (migration
-   `20261202180000_capture_promo_default_visibility`, Stephen, 2 Dec 2026: "VidRipper promos should not be
-   organizational only");
-5. no publication and no publisher → Organization only;
-6. its publication (else its publisher) is linked to a PubCommand organization (registry `linked_organization_id`) →
-   Organization only;
-7. otherwise (Brownstone, competitors and other houses that are not on PubCommand) → All organizations.
+**What is left in the database.** `promos.visibility`, `promos.visibility_source`, the SQL function
+`promo_default_visibility()`, the `org_settings.share_sent_promos` / `share_sent_promo_copy` columns and the
+`platform_settings` key `promo_model.share_sent_promos` are kept (a draft's `visibility_source = 'draft'` is still tied
+to its lifecycle by a CHECK constraint) but no longer read to hide anything. `OWNER_VISIBLE`, `MARKET_VISIBLE` and
+`ownerWhere` stay as the one place readers ask, and hide nothing. The old controls (the console's Promo Model →
+Sharing page, the organization's Settings → General → Promo sharing, the per-promo Visibility dropdown) are removed.
 
-
-Console-workspace promos follow the same rule (migration `20261201230100_console_promo_default_visibility`, Stephen,
-1 Dec 2026: "it doesn't need to be siloed unless those permissions are set that way"). The earlier special default
-that made every console promo "Platform admins only" is gone; a platform admin can still set any promo with the
-dropdown, and a stored staff choice is kept.
-
-**How it is stored.** `promos.visibility` is NULL and `promos.visibility_source` is `default` until a platform admin
-chooses; then `visibility` holds the choice and `visibility_source` is `staff` (a CHECK constraint keeps the two in
-step). The default is **computed at read time** by the SQL function `promo_default_visibility(promo_id)` (migration
-`20261201200000_promo_visibility`), so it follows every change of links, creative codes and a registry publisher's
-organization link at once, with no cached value to recompute and no job to forget. `readPromoVisibility(id)` calls
-the function for one promo. The collection read (`collection.ts#readCollection`, for the directory, the shared profile
-and the market tab) writes the same rules out over its own joins instead, because calling the function once per row
-made the Promo Directory time out with thousands of promos; `collection.test.ts` checks the two agree on every rule,
-so **a change to the function must be made in `readCollection` too**. That read also gets 20 seconds instead of
-Prisma's 5 (`platformTx(fn, { timeout })`). Organization reads of their own promos filter on the stored column
-(`OWNER_VISIBLE`), because only a staff choice can make an organization's promo "Platform admins only".
-
-**Changing it.** Platform admins (super admin, admin: the same people who own the Sharing switch) see a **Visibility**
-dropdown in the promo's own settings in the console, never in the Promo Directory table: on the console's promo record
-(any organization's promo) under **More → Details → Visibility** (`ui/visibility-setting.tsx`). The promo's header shows a small read-only line
-("Visibility: All organizations (default) · Change in settings") that links there. Choosing saves at once
-(`visibility-actions.ts#savePromoVisibility`, re-checked on the server). A computed value shows **(default)**; a staff
-choice offers **Reset to default (…)**. Each change is audited twice as `promo.visibility_set` on target `promo`: in
-the platform audit log and in the owning organization's audit log, with the previous value. Organizations see no new
-control.
-
-**The two sharing switches still apply on top of "All organizations"** (both default on):
-- Platform: **"Organizations can see other organizations' promos"**, console → Promo Model → **Sharing**
-  (`platform_settings` key `promo_model.share_sent_promos`, `{ enabled }`); platform admins only; audited
-  `promo_model.sharing_set`. Off: the directory lists only the organization's own promos and every shared read
-  returns nothing.
-- Per organization: **"Share our promos with other organizations"** (and **"Include the copy"**), organization
-  **Settings → General → Promo sharing** (`org_settings.share_sent_promos`, `share_sent_promo_copy`); org admins
-  (`settings.manage`); audited `org_settings.promo_sharing_set`. Opting out does not stop the organization seeing
-  others' shared promos.
-
-**What another organization sees** of an "All organizations" promo: live, not merged, `internal` or `affiliate`
-(external promos are the Market tab), and naming no registry publisher, publication or guru hidden from the viewer
-(iSpy "hide from other organizations"; names come from the viewer's view of the registry, `loadPromoRegistryFor`).
-Draft versions are never shown to another organization (a draft's version id is ignored; no factors or prediction of
-a draft). Title, the owner organization and brand, publisher, publication, guru, creative code, type, Mail date (and
-re-mailings), the letter grades and results tier, Reporting's results without money (grade, percentile, lists, first
-and last sale), and the copy only when the owner includes it. Never revenue, orders, price or any money, never the
-owner's review, results panels, files or Brain notes, and never editing, drafts or scoring. The owner organization's
-name is shown (Stephen: organizations should see each other's promos; an owner that opts out is not listed at all).
-
-**How it is read:** platform reads (`platformTx`) with the rules written out in SQL (`collection.ts#readCollection`,
-`sharedFor`, `orgView`); row-level security is never widened. `shared.ts#loadSharedPromo` returns null for anything the
-list would not show. The market library (`market.ts`) shows organizations only market promos whose visibility is All
-organizations (their default). The console reads any promo.
+**How it is read:** platform reads (`platformTx`) with explicit filters (`collection.ts#readCollection`, `sharedFor`:
+every launched promo of another organization); row-level security is never widened. The collection read gets 20
+seconds instead of Prisma's 5 (`platformTx(fn, { timeout })`). The console reads any promo.
 
 ## Publisher and guru are required for every new promo
 
@@ -765,6 +699,6 @@ Nothing in the "Promo model" folder, and no result, lesson or Brain note, ever r
 
 - Code: `apps/web/src/features/promo-model` — `overview/` (How the model works), `playground/` (the reader playground), `pull.ts` and `run-pull.ts` (the result), `readers/` (blind readers and the firewall), `rules.ts` (the rules), `tracking.ts` (the report, pure), `brain-notes.ts` (note text), `run-brain.ts` (loading and writing notes), `actions.ts` (Update Brain notes), `artifacts.ts` (the model files and the production version), `versions.ts` (registering versions and experiments at boot).
 - Jobs: `promo-model.playground` (every minute; idle unless a playground run is queued), `promo-model.model-watch` (weekly), `promo-model.pull` (nightly, 11:13 PM Eastern), `promo-model.brain` (monthly, 1st at 6:47 AM Eastern), `promo-model.backfill` (manual only; `backfill.ts`; links the registry after), `promo-model.copy-import` (manual only, with a dry run; `copy-import.ts`), `promo-model.results-records` (manual only, with a dry run; `results-records.ts`), `promo-model.score-unscored` (every 10 minutes, idle unless a manual run started it; dry run; `score-unscored.ts`), `promo-model.link-registry` (nightly; `registry-links.ts`; re-checks the review list at its end), `promo-model.reresolve-reviews` (manual only, with a dry run; `registry-links.ts#recheckOpenReviews`), `promo-model.retitle-captures` (manual only, with a dry run; `retitle-captures.ts`: renames VidRipper / Intel video and Intel email promos still titled by their headline to their creative code, audited `promo.updated`), `promo-model.reteach-notes` (weekly, with a dry run; no AI; `features/promos/reteach.ts`).
-- The complete collection and sharing: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo, the Visibility dropdown's save and audits; `visibility-actions.ts`), `sharing.ts` (the two switches), `shared.ts` (the read-only profile), `sharing-actions.ts`.
+- The complete collection: `collection.ts` (the directory's one read), `visibility.ts` (who sees a promo: every launched promo), `shared.ts` (the read-only profile), `sharing-actions.ts`.
 - Pages: `apps/web/src/app/sites/admin/promo-model` (Tracking with How the model works, Rules, Duplicates, Playground, Sharing), in the console sidebar as **Promo model**; `/promo-studio/shared/<id>` (organization sites) for another organization's promo, read-only; the console opens every promo at `/promo-studio/<id>` with full controls (`features/promos/record-scope.ts`).
 - Tables: `promo_predictions`, `promo_pulls`, `promo_readings`, `promo_model_versions`, `promo_model_experiments` (platform tables, `docs/ARCHITECTURE.md`); notes in `main_brain_notes`.

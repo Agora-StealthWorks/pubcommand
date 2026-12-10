@@ -8,12 +8,8 @@ export const VISIBILITY_LABEL: Record<PromoVisibility, string> = {
   platform: "Platform admins only",
 };
 
-/** The rule in plain words (console Sharing page, organization Settings, docs). */
-export const VISIBILITY_RULE =
-  "By default a promo with a creative code, a promo captured from a public mailing (VidRipper, Intel or iSpy), or a promo from a publisher that is not on PubCommand, is shown to all organizations; a promo of a PubCommand organization's publication without a creative code stays with its organization. Platform admins can change each promo.";
-
-/** Said when someone tries to change a draft promo's visibility. */
-export const DRAFT_VISIBILITY_REFUSAL = "This promo is a draft of a promo project: it stays Organization only until it goes live, so its visibility cannot be changed yet.";
+/** The rule in plain words (docs). */
+export const VISIBILITY_RULE = "Every launched promo is shown to every organization, read-only, with its copy and analysis. Only promos that are not launched yet (drafts) stay with their organization.";
 
 export const isVisibility = (value: unknown): value is PromoVisibility => typeof value === "string" && (PROMO_VISIBILITIES as readonly string[]).includes(value);
 

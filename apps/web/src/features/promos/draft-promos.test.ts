@@ -16,7 +16,7 @@ vi.mock("next/server", () => ({ after: () => undefined }));
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
 const { listPromos, loadPromo } = await import("./data");
-const { readPromoVisibility, setPromoVisibility, DraftVisibilityError } = await import("../promo-model/visibility");
+const { readPromoVisibility } = await import("../promo-model/visibility");
 const { visibilityOf } = await import("../promo-model/collection");
 const { brandDirectoryRows } = await import("../promo-model/directory");
 const { planDedupe, foldPromo, PROJECT_PROMO_REFUSAL } = await import("../promo-model/dedupe");
@@ -121,12 +121,12 @@ describe("draft promos", () => {
     expect(rows).not.toContain(ids.draft);
   });
 
-  it("reports a draft's visibility as draft and refuses to change it", async () => {
+  it("reports a draft as its organization's only, and every launched promo as all organizations'", async () => {
     expect(await readPromoVisibility(ids.draft!)).toMatchObject({ value: "organization", source: "draft" });
-    await expect(setPromoVisibility(ids.draft!, "all", null)).rejects.toBeInstanceOf(DraftVisibilityError);
-    await expect(setPromoVisibility(ids.draft!, null, null)).rejects.toBeInstanceOf(DraftVisibilityError);
-    expect(visibilityOf({ visibility: "organization", staffVisibility: "organization", defaultVisibility: "all", visibilitySource: "draft" })).toEqual({ value: "organization", source: "draft", defaultValue: "all" });
-    expect(visibilityOf({ visibility: "all", staffVisibility: "all", defaultVisibility: "organization", visibilitySource: "staff" }).source).toBe("staff");
+    expect(await readPromoVisibility(ids.live1!)).toMatchObject({ value: "all" });
+    expect(visibilityOf({ visibilitySource: "draft" })).toEqual({ value: "organization", source: "draft", defaultValue: "organization" });
+    // An old staff choice no longer hides a launched promo (Stephen, 2026-12-10).
+    expect(visibilityOf({ visibilitySource: "staff" }).value).toBe("all");
   });
 
   it("never plans a draft, and plans a promo with a project only as a winner", async () => {

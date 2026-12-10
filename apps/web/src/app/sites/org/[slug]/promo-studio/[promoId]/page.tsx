@@ -37,8 +37,6 @@ import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
 import { normalizeCode } from "../../../../../../../../../modules/promo-studio/performance";
 import { readStaff } from "@/lib/auth";
 import { siteUrl } from "@/lib/request";
-import { OWNER_VISIBLE, readPromoVisibility } from "@/features/promo-model/visibility";
-import { VisibilityLine, VisibilitySetting } from "@/features/promo-model/ui/visibility-setting";
 import { ReportingResults } from "@/features/promo-model/ui/reporting-results";
 import { MissingLinksNotice, missingPromoLinks } from "@/features/promo-model/ui/missing-links";
 
@@ -112,12 +110,11 @@ export default async function PromoPage({
   const scope = await promoScope(ctx, promoId);
   const orgId = scope?.organizationId ?? ctx.resolved.id;
   const brand = scope?.brand ?? ctx.brand;
-  // An organization never opens a "Platform admins only" promo, its own included; the console opens every promo.
   const loaded = scope ? await loadPromo(orgId, brand.id, promoId, { console: inConsole }) : null;
   if (!loaded) {
     // A promo of another brand of this organization (Our promos lists every brand): switch to its brand and open it.
     if (!inConsole && /^[0-9a-f-]{36}$/i.test(promoId)) {
-      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, mergedIntoId: null, AND: [OWNER_VISIBLE] }, select: { brandId: true } });
+      const otherBrand = await tenantDb(ctx.resolved.id).promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, mergedIntoId: null }, select: { brandId: true } });
       const limited = "membershipBrandId" in ctx.subject ? ctx.subject.membershipBrandId : null;
       if (otherBrand && otherBrand.brandId !== ctx.brand.id && (!limited || limited === otherBrand.brandId)) redirect(`/promo-studio/${promoId}/brand`);
     }
@@ -140,8 +137,6 @@ export default async function PromoPage({
   const baseSections: readonly (readonly [string, string])[] = busy ? [["live", "Analysis (live)"]] : v2 ? SECTION_TABS : legacy ? LEGACY_TABS : [];
   const reviewSections: readonly (readonly [string, string])[] = !busy && hasOldCub ? [...baseSections, CUB_TAB] : baseSections;
   const section = reviewSections.some(([key]) => key === askedSection) ? askedSection! : (reviewSections[0]?.[0] ?? null);
-  // The console, for platform admins: the Visibility setting (More → Details) and a read-only line in the header.
-  const visibility = inConsole && hasFullPlatformAccess((await readStaff(ctx.auth.user.id))?.role) ? await readPromoVisibility(promo.id) : null;
   // The console on another organization's promo: whose it is (every change here is made in that organization's record).
   const owner = inConsole && orgId !== ctx.resolved.id
     ? await platformTx((tx) => tx.organization.findUnique({ where: { id: orgId }, select: { name: true } }))
@@ -336,7 +331,6 @@ export default async function PromoPage({
               Duplicates and merges: <Link href="/promo-model/duplicates" className="text-accent hover:underline">Promo model → Duplicates</Link>.
             </p>
           ) : null}
-          {visibility ? <VisibilityLine state={visibility} changeHref={`/promo-studio/${promo.id}?tab=more#visibility`} /> : null}
           {view && missingPromoLinks(view.registry) ? <MissingLinksNotice promoId={promo.id} writable={writable} /> : null}
         </>
       }
@@ -465,7 +459,6 @@ export default async function PromoPage({
         ),
         details: (
           <div className="space-y-4">
-          {visibility ? <VisibilitySetting promoId={promo.id} state={visibility} returnTo={`/promo-studio/${promo.id}?tab=more#visibility`} /> : null}
           {writable ? (
             <form action={updatePromoDetails} className="max-w-3xl space-y-4 rounded-xl border border-line bg-white p-5">
               <input type="hidden" name="promoId" value={promo.id} />

@@ -17,7 +17,6 @@ export default async function PromoModelLayout({ children }: { children: React.R
     { href: "/promo-model/rules", label: "Rules" },
     { href: "/promo-model/duplicates", label: "Duplicates" },
     { href: "/promo-model/playground", label: "Playground" },
-    { href: "/promo-model/sharing", label: "Sharing" },
   ];
   return (
     <div className="min-w-0">

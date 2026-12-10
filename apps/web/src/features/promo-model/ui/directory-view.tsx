@@ -19,7 +19,6 @@ export type DirectoryViewResult = {
   page: number;
   pages: number;
   scope?: DirectoryScope;
-  sharing?: boolean;
   options: { publishers: string[]; publications: string[]; registry?: RegistryOptions; organizations?: { id: string; label: string }[]; brands?: { id: string; label: string }[]; types?: { id: string; label: string }[] };
 };
 
@@ -42,8 +41,7 @@ const ICON = { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke
 const OTHER_ORG_TEXT = "Another organization's promo: you can view it, not change it";
 
 /**
- * The small icon right after the title: a lock for "only your organization can see this promo", an eye for another
- * organization's promo (view only). `layered`: lifted above the row-wide link in the table.
+ * The small icon right after the title: an eye for another organization's promo (view only). `layered`: lifted above the row-wide link in the table.
  */
 function TitleIcon({ row, layered = false }: { row: DirectoryRow; layered?: boolean }) {
   const base = `${layered ? "relative z-10 " : ""}ml-1 inline-flex align-middle text-muted`;
@@ -54,12 +52,7 @@ function TitleIcon({ row, layered = false }: { row: DirectoryRow; layered?: bool
       </span>
     );
   }
-  if (!row.orgOnly) return null;
-  return (
-    <span className={base} title="Only your organization can see this promo" aria-label="Only your organization can see this promo" role="img">
-      <svg {...ICON}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-    </span>
-  );
+  return null;
 }
 
 /** The Tier cell when there is no result: "Not graded" for a Pro / ungraded type, else "Pending" (new captures). */
@@ -108,7 +101,6 @@ export function PromoDirectory({
   error,
   notice,
   console: inConsole = false,
-  sharingOn = true,
 }: {
   query: DirectoryQuery;
   result: DirectoryViewResult;
@@ -119,8 +111,6 @@ export function PromoDirectory({
   notice?: string;
   /** The admin console: the complete collection (All promos / Market), with Organization and Brand columns. */
   console?: boolean;
-  /** The platform sharing switch: shows the "Shared by other organizations" tab. */
-  sharingOn?: boolean;
 }) {
   const scope: DirectoryScope = result.scope ?? query.scope;
   const market = scope === "market";
@@ -182,9 +172,7 @@ export function PromoDirectory({
               ? "Market promos captured by PubCommand staff. Read-only: open one to read its review and prediction."
               : inConsole
                 ? "The complete collection: every promo of every organization and brand, and the market library."
-                : sharingOn
-                  ? `Every promo of ${brandName} (all brands) and the promos other organizations share, in one list. Other organizations' promos are marked with an eye icon and open read-only: grades and results, never revenue.`
-                  : `Every promo of ${brandName}, all brands. Open one to see its review, prediction and results.`}
+                : `Every promo of ${brandName} (all brands) and every launched promo of other organizations, in one list. Other organizations' promos are marked with an eye icon and open read-only: grades and results, never revenue.`}
           </p>
         </div>
         {writable && own ? (

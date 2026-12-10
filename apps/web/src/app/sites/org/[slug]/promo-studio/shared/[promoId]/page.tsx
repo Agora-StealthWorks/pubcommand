@@ -10,7 +10,6 @@ import { predictedLabel, resultLabel } from "@/features/promo-model/ui/directory
 import { PromoRecord, resolveRecordTab } from "@/features/promo-model/ui/promo-record";
 import { promoPage } from "@/features/promos/guard";
 import { MissingLinksNotice } from "@/features/promo-model/ui/missing-links";
-import { VisibilityLine, VisibilitySetting } from "@/features/promo-model/ui/visibility-setting";
 import { readStaff } from "@/lib/auth";
 import { capturedVideoFor, VideoPlayer } from "@/features/intel/video-player";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -53,8 +52,6 @@ export default async function SharedPromoPage({
   const staff = inConsole ? await readStaff(ctx.auth.user.id) : null;
   const ownerHref = owner && hasFullPlatformAccess(staff?.role) ? await siteUrl({ kind: "org", slug: owner.organizationSlug }, `/promo-studio/${promoId}`) : null;
   const { tab } = resolveRecordTab(query.tab);
-  // The console, for platform admins: who sees this promo (the Visibility dropdown).
-  const visibility = inConsole && hasFullPlatformAccess(staff?.role) ? (row.visibility ?? null) : null;
 
   const facts: [string, React.ReactNode][] = [
     ["Publisher", row.publisher ?? "—"],
@@ -127,7 +124,6 @@ export default async function SharedPromoPage({
         <Link href={inConsole ? "/promo-studio" : "/promo-studio?org=others"} className="text-accent hover:underline">Back to the directory</Link>
       </p>
       {inConsole ? <Flash error={query.error} notice={query.notice} /> : null}
-      {visibility ? <VisibilityLine state={visibility} changeHref="#settings" /> : null}
       {inConsole && shared.missingLinks ? <MissingLinksNotice promoId={promoId} writable={false} /> : null}
       {video ? (
         <details className="rounded-xl border border-line bg-white p-4">
@@ -156,16 +152,9 @@ export default async function SharedPromoPage({
         <>
           <h1 className="pc-break text-2xl font-semibold tracking-tight">{row.title}</h1>
           {summary}
-          <p className="text-sm text-muted">The organization that sent this promo does not share its copy.</p>
+          <p className="text-sm text-muted">This promo's copy is not available yet.</p>
         </>
       )}
-      {/* The promo's settings (console, platform admins only). */}
-      {visibility ? (
-        <section id="settings" className="scroll-mt-4 space-y-3 pt-3">
-          <h2 className="font-semibold">Settings</h2>
-          <VisibilitySetting promoId={promoId} state={visibility} returnTo={`/promo-studio/shared/${promoId}#settings`} />
-        </section>
-      ) : null}
     </div>
   );
 }

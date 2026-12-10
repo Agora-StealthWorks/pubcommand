@@ -85,29 +85,19 @@ Turning an app off hides it but **keeps its data**.
 
 ## The other tabs
 
-- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo**, **Promo sharing** (see below) and your web address (subdomain).
+- **General**: the organization's name (**Display name**: changing it renames the organization everywhere, including the menus), timezone, support email, your **Organization logo** and your web address (subdomain).
 - **Brands**: add a brand and set its defaults, such as its logo. If your organization is linked to its publisher in the platform's Publications list, a brand you add, rename or remove here is added, renamed or unlinked there too, and a brand the platform team adds for your publisher appears here.
 - **Publications**: Publication Setup (see its own guide).
 - **Domains**: connect your own web address to a website, funnel, form, Mini-Blog or a brand's **Live Rooms** (pick the brand under **Live Rooms** in **Page to show**, for example `live.yourbrand.com`; once the domain is **Active**, that brand's rooms open there).
 - **Email**: your organization's email settings. Click **Sent emails** there to see every email sent for your organization: who it went to, the subject, whether it was delivered, and how many times it was opened and clicked. Search by subject or a full email address. Emails sent through your own Resend account show their opens and clicks in Resend instead.
 - **Activity**: who changed what, and when.
 
-## Share your promos with other organizations
+## Who sees your promos
 
-Other organizations on PubCommand can see your promos that are shown to **all organizations** (in their Promo
-Directory, marked with your organization's name). This is on unless you turn it off.
-
-1. Open **Settings → General**.
-2. Under **Promo sharing**:
-   - **Share our promos with other organizations**: untick it to stop sharing.
-   - **Include the copy**: untick it to share the promo's details and grades but not its copy.
-3. Click **Save promo sharing**.
-
-What other organizations see: the title, publisher, publication, guru, mail date, the grades and results tier, and the
-copy if you include it (never your drafts). They never see your revenue, orders or other money, and they can't change anything. Which
-promos: by default those with a creative code; a promo of your own publication without a creative code stays with
-you. PubCommand's platform admins can change this for any promo. If PubCommand has sharing turned off for everyone, nothing is shared
-whatever you choose. Every change shows in **Settings → Activity**.
+You don't need to set anything. Every promo your organization has launched is visible to the other organizations on
+PubCommand (in their Promo Directory, marked with your organization's name), read-only, with its copy, analysis and
+grades. They never see your revenue, orders or other money, and they can't change anything. Promos you have not
+launched yet (drafts) stay with your organization.
 
 ## Add your organization's logo
 

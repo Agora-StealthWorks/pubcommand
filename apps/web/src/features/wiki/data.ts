@@ -127,7 +127,7 @@ export async function wikiEditor(organizationId: string, brandId: string, ref: s
  * (publication_ref_id null) whose legacy product text the caller matches. Linked promos are this brand's own, or
  * ones PubCommand staff captured (ownership external, e.g. in the admin console) when the registry publication (else
  * its publisher) is linked to this organization: the same rule as the Promo Directory, so every link opens. Those
- * are read across organizations under app.bypass_rls, never a "Platform admins only" one; `organizationId` /
+ * are read across organizations under app.bypass_rls, never a draft; `organizationId` /
  * `brandId` say where each lives.
  */
 export async function publicationPromos(organizationId: string, brandId: string, calendarPublicationId: string) {
