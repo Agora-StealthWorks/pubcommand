@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AdCodeRunner } from "./tracker";
-import { adTextParagraphs, type ButtonWidth, type CustomAd, type SpaceItem, type SpaceLayout } from "../../../../../modules/miniblog/custom-ads";
+import { adTextParagraphs, type ButtonWidth, type CustomAd, type RibbonAdContent, type SpaceItem, type SpaceLayout, type TextAdLook } from "../../../../../modules/miniblog/custom-ads";
 import { contrastText, safeColor } from "../../../../../modules/miniblog/site";
 import { rewriteLinks } from "../../../../../modules/miniblog/links";
 import { FONT_STACKS, themeById, type MiniBlogTheme } from "../../../../../modules/miniblog/themes";
@@ -81,6 +81,21 @@ const CSS = `
 .mb-stack>*+*{margin-top:18px}
 .mb-textad{display:block;background:var(--mb-ad);border:1px solid var(--mb-line);border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.45;text-align:center;color:var(--mb-muted);white-space:pre-line;overflow-wrap:anywhere}
 a.mb-textad{color:var(--mb-accent);text-decoration:underline}
+.mb-textad-plain{margin:0;font-size:16px;line-height:1.5;text-align:left;color:var(--mb-ink);overflow-wrap:anywhere}
+.mb-textad-plain .mb-textad-link{font-weight:700;color:var(--mb-accent);text-decoration:underline}
+.mb-textad-sponsor{display:inline-block;font-weight:400;text-decoration:none;color:var(--mb-ink)}
+.mb-textad .mb-textad-sponsor{color:var(--mb-muted)}
+.mb-textad-plain .mb-textad-sponsor{display:inline}
+.mb-ribbon{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid #d9dde3;border-radius:14px;padding:14px 14px 14px 18px;color:var(--mb-ink);text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+a.mb-ribbon:hover{border-color:#b8bec7}
+.mb-ribbon-body{flex:1;min-width:0}
+.mb-ribbon-h{display:block;font-weight:700;font-size:var(--mb-ad-h,17px);line-height:1.3;color:var(--mb-ribbon-h,var(--mb-ink));margin:0 0 4px;overflow-wrap:anywhere}
+.mb-ribbon-t{display:block;font-size:var(--mb-ad-t,14px);line-height:1.45;color:var(--mb-ink);opacity:.85;margin:0 0 8px;overflow-wrap:anywhere}
+.mb-ribbon-src{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.3;color:var(--mb-muted)}
+.mb-ribbon-icon{width:16px;height:16px;object-fit:contain;border-radius:2px;flex:none}
+.mb-ribbon-img{flex:none;width:104px;height:104px;object-fit:cover;border-radius:10px;display:block}
+@media (max-width:480px){.mb-ribbon{gap:12px;padding:12px}.mb-ribbon-img{width:80px;height:80px}}
+@container (max-width:480px){.mb-ribbon{gap:12px;padding:12px}.mb-ribbon-img{width:80px;height:80px}}
 .mb-adcode{text-align:center;overflow:hidden}
 .mb-adph{border:1px dashed var(--mb-muted);border-radius:10px;padding:14px;text-align:center;font-size:12px;color:var(--mb-muted)}
 .mb-card{background:var(--mb-card);border:1px solid var(--mb-card-line);border-radius:var(--mb-radius);padding:24px 20px 20px}
@@ -224,13 +239,75 @@ export function BlogHeader({ look, logoSrc, name, href }: { look: Look; logoSrc:
   );
 }
 
-export function TextAd({ text, href }: { text: string; href: string | null }) {
+export function TextAd({ text, href, sponsor, look = "box" }: { text: string; href: string | null; sponsor?: string; look?: TextAdLook }) {
+  // The space sits outside the span: in the grey box the span is inline-block (so the link's underline skips it), which would drop a leading space.
+  const credit = sponsor ? (
+    <>
+      {" "}
+      <span className="mb-textad-sponsor">{`[Sponsored by ${sponsor}]`}</span>
+    </>
+  ) : null;
+  if (look === "plain") {
+    // A bold link on its own line, then "[Sponsored by …]" in plain text: no box.
+    return (
+      <p className="mb-textad-plain" data-ad="text">
+        {href ? (
+          <a className="mb-textad-link" href={href} rel="nofollow sponsored noopener">
+            {text}
+          </a>
+        ) : (
+          <strong>{text}</strong>
+        )}
+        {credit}
+      </p>
+    );
+  }
   return href ? (
     <a className="mb-textad" href={href} rel="nofollow sponsored noopener">
       {text}
+      {credit}
     </a>
   ) : (
-    <div className="mb-textad">{text}</div>
+    <div className="mb-textad">
+      {text}
+      {credit}
+    </div>
+  );
+}
+
+/** The ribbon space ad: a news-card link (headline, a line of text, a source line, an image on the right). */
+function RibbonAd({ ad, links }: { ad: RibbonAdContent; links: AdLinks }) {
+  const href = ad.link ? links.href(ad.link) : null;
+  // Colors are validated #rrggbb and sizes clamped numbers (custom-ads.ts).
+  const style: Record<string, string> = {};
+  if (ad.bg) style.background = ad.bg;
+  if (ad.border) style.border = `${ad.borderWidth ?? 2}px solid ${ad.border}`;
+  if (ad.linkColor) style["--mb-ribbon-h"] = ad.linkColor;
+  if (ad.headlineSize) style["--mb-ad-h"] = `${ad.headlineSize}px`;
+  if (ad.textSize) style["--mb-ad-t"] = `${ad.textSize}px`;
+  const inner = (
+    <>
+      <span className="mb-ribbon-body">
+        {ad.headline ? <span className="mb-ribbon-h">{ad.headline}</span> : null}
+        {ad.text ? <span className="mb-ribbon-t">{ad.text}</span> : null}
+        {ad.source || ad.sourceIconId ? (
+          <span className="mb-ribbon-src">
+            {ad.sourceIconId ? <img className="mb-ribbon-icon" src={links.imageSrc(ad.sourceIconId)} alt="" loading="lazy" /> : null}
+            {ad.source}
+          </span>
+        ) : null}
+      </span>
+      {ad.imageId ? <img className="mb-ribbon-img" src={links.imageSrc(ad.imageId)} alt="" loading="lazy" /> : null}
+    </>
+  );
+  return href ? (
+    <a className="mb-ribbon" data-ad="ribbon" href={href} rel="nofollow sponsored noopener" style={style as CSSProperties}>
+      {inner}
+    </a>
+  ) : (
+    <div className="mb-ribbon" data-ad="ribbon" style={style as CSSProperties}>
+      {inner}
+    </div>
   );
 }
 
@@ -351,9 +428,10 @@ function SpaceBody({ item, links, button, layout = "side", subhead, html, eyebro
   );
 }
 
-/** A custom ad: the T-Letter text ad, a space ad (headline, image, text, link or button) or a stack of space ads under a header. */
+/** A custom ad: the T-Letter text ad (grey box or plain link, optional sponsor line), a space ad (headline, image, text, link or button), a ribbon space ad (news card) or a stack of space ads under a header. */
 export function CustomAdView({ ad, links }: { ad: CustomAd; links: AdLinks }) {
-  if (ad.type === "text") return <TextAd text={ad.text} href={ad.link ? links.href(ad.link) : null} />;
+  if (ad.type === "text") return <TextAd text={ad.text} href={ad.link ? links.href(ad.link) : null} sponsor={ad.sponsor} look={ad.look} />;
+  if (ad.type === "ribbon") return <RibbonAd ad={ad} links={links} />;
   const boxed = ad.bg || ad.border;
   // Colors are validated #rrggbb and sizes are clamped numbers (custom-ads.ts). The link color replaces the page's link color inside this ad only.
   const vars: Record<string, string> = {};

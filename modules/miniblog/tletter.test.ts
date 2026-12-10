@@ -27,7 +27,7 @@ describe("ad zones", () => {
     expect(acceptAdChoice("code:gone", CODES)).toBe("none");
     expect(acceptAdChoice("<script>", CODES)).toBe("none");
     expect(parseAdChoice("code:taboola")).toEqual({ kind: "code", id: "taboola" });
-    expect(adChoiceOptions(CODES).map((option) => option.value)).toEqual(["none", "text", "space", "stack", "code:adsense-top", "code:taboola"]);
+    expect(adChoiceOptions(CODES).map((option) => option.value)).toEqual(["none", "text", "space", "ribbon", "stack", "code:adsense-top", "code:taboola"]);
   });
 
   it("resolves what a zone renders", () => {

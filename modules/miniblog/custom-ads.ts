@@ -24,9 +24,9 @@ export type AdSlot = (typeof AD_SLOTS)[number];
 
 export const SLOT_LABEL: Record<AdSlot, string> = { top: "Top ad", content: "Content ad", bottom: "Bottom ad" };
 
-export const CUSTOM_AD_TYPES = ["text", "space", "stack"] as const;
+export const CUSTOM_AD_TYPES = ["text", "space", "ribbon", "stack"] as const;
 export type CustomAdType = (typeof CUSTOM_AD_TYPES)[number];
-export const CUSTOM_AD_TYPE_LABEL: Record<CustomAdType, string> = { text: "Text ad", space: "Space ad", stack: "Space ad stack" };
+export const CUSTOM_AD_TYPE_LABEL: Record<CustomAdType, string> = { text: "Text ad", space: "Space ad", ribbon: "Ribbon space ad", stack: "Space ad stack" };
 
 export const BOTTOM_POSITIONS = ["before", "after"] as const;
 export type BottomPosition = (typeof BOTTOM_POSITIONS)[number];
@@ -35,7 +35,15 @@ export const MAX_STACK_ITEMS = 4;
 export const MAX_LIBRARY_ADS = 100;
 
 export type SpaceItem = { headline: string; imageId: string | null; text: string; link: string | null };
-export type TextAdContent = { type: "text"; text: string; link: string | null };
+/** How a text ad looks: the light-grey box, or a plain bold link on its own line (no box). */
+export const TEXT_AD_LOOKS = ["box", "plain"] as const;
+export type TextAdLook = (typeof TEXT_AD_LOOKS)[number];
+/**
+ * The text ad. Its text and link live in the post's columns; `sponsor` ("Daily Health Digital",
+ * shown as "[Sponsored by …]" after the text) and `look` live in the slot's custom JSON.
+ * Both are optional: older text ads have neither.
+ */
+export type TextAdContent = { type: "text"; text: string; link: string | null; sponsor?: string; look?: TextAdLook };
 /**
  * top: headline, then the image, then the text and link/button. side: the image on the right
  * of the text (like a stack item). left: headline across the top, then the image on the left
@@ -99,7 +107,14 @@ export type ButtonWidth = (typeof BUTTON_WIDTHS)[number];
 export type SpaceAdContent = { type: "space"; eyebrow: string; buttonWidth: ButtonWidth; buttonSize: "normal" | "large"; headline: string; subhead: string; imageId: string | null; text: string; html: string; link: string | null; button: string | null; layout: SpaceLayout } & AdBox;
 export const MAX_AD_HTML = 8000;
 export type StackAdContent = { type: "stack"; header: string; items: SpaceItem[] } & AdBox;
-export type CustomAd = TextAdContent | SpaceAdContent | StackAdContent;
+/**
+ * A ribbon space ad: a news-card style link. Headline and a short line of text on the left,
+ * a small source line under them (optional icon and name, like "Washington Examiner"), and a
+ * square image on the right. The whole card is one link.
+ */
+export type RibbonAdContent = { type: "ribbon"; headline: string; text: string; source: string; sourceIconId: string | null; imageId: string | null; link: string | null } & AdBox;
+
+export type CustomAd = TextAdContent | SpaceAdContent | RibbonAdContent | StackAdContent;
 
 export type LibraryAd = { id: string; name: string; ad: CustomAd };
 
@@ -164,7 +179,10 @@ function spaceItem(raw: unknown): SpaceItem | null {
 export function parseCustomAd(raw: unknown): CustomAd | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const ad = raw as Record<string, unknown>;
-  if (ad.type === "text") return { type: "text", text: block(ad.text, 400), link: cleanLink(ad.link) };
+  if (ad.type === "text") return { type: "text", text: block(ad.text, 400), link: cleanLink(ad.link), sponsor: line(ad.sponsor, 80), look: ad.look === "plain" ? "plain" : "box" };
+  if (ad.type === "ribbon") {
+    return { type: "ribbon", headline: line(ad.headline, 200), text: block(ad.text, 400), source: line(ad.source, 80), sourceIconId: imageId(ad.sourceIconId), imageId: imageId(ad.imageId), link: cleanLink(ad.link), ...box(ad) };
+  }
   if (ad.type === "space") {
     const item = spaceItem(ad);
     const layout = (SPACE_LAYOUTS as readonly unknown[]).includes(ad.layout) ? (ad.layout as SpaceLayout) : "top";
@@ -332,6 +350,7 @@ export function hasContent(ad: CustomAd | null | undefined): ad is CustomAd {
   if (!ad) return false;
   if (ad.type === "text") return Boolean(ad.text);
   if (ad.type === "space") return Boolean(ad.headline || ad.text || htmlText(ad.html) || ad.imageId);
+  if (ad.type === "ribbon") return Boolean(ad.headline || ad.text || ad.imageId);
   return ad.items.length > 0;
 }
 
@@ -339,6 +358,7 @@ export function hasContent(ad: CustomAd | null | undefined): ad is CustomAd {
 export function customAdLinks(ad: CustomAd | null | undefined): { url: string; label: string }[] {
   if (!ad) return [];
   if (ad.type === "text") return ad.link ? [{ url: ad.link, label: ad.text.slice(0, 200) || "Custom ad" }] : [];
+  if (ad.type === "ribbon") return ad.link ? [{ url: ad.link, label: ad.headline || ad.text.slice(0, 120) || "Ribbon ad" }] : [];
   if (ad.type === "space") {
     // The ad's link first (headline, image, button), then any other link written in its text.
     const own = ad.link ? [{ url: ad.link, label: ad.headline || spaceText(ad).slice(0, 120) || "Space ad" }] : [];
@@ -351,19 +371,21 @@ export function customAdLinks(ad: CustomAd | null | undefined): { url: string; l
 export function customAdImages(ad: CustomAd | null | undefined): string[] {
   if (!ad) return [];
   if (ad.type === "space") return ad.imageId ? [ad.imageId] : [];
+  if (ad.type === "ribbon") return [ad.imageId, ad.sourceIconId].filter((id): id is string => Boolean(id));
   if (ad.type === "stack") return ad.items.map((item) => item.imageId).filter((id): id is string => Boolean(id));
   return [];
 }
 
 /** A short line for lists: "Space ad · Just 15 trading days left". */
 export function customAdSummary(ad: CustomAd): string {
-  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || spaceText(ad) : ad.header || ad.items[0]?.headline || "";
+  const title = ad.type === "text" ? ad.text : ad.type === "space" ? ad.headline || spaceText(ad) : ad.type === "ribbon" ? ad.headline || ad.text : ad.header || ad.items[0]?.headline || "";
   const kind = ad.type === "stack" ? `${CUSTOM_AD_TYPE_LABEL.stack} (${ad.items.length})` : CUSTOM_AD_TYPE_LABEL[ad.type];
   return title ? `${kind} · ${title.slice(0, 80)}` : kind;
 }
 
 export function emptyCustomAd(type: CustomAdType): CustomAd {
-  if (type === "text") return { type: "text", text: "", link: null };
+  if (type === "text") return { type: "text", text: "", link: null, sponsor: "", look: "box" };
+  if (type === "ribbon") return { type: "ribbon", headline: "", text: "", source: "", sourceIconId: null, imageId: null, link: null, ...DEFAULT_AD_STYLE };
   if (type === "space") return { type: "space", eyebrow: "", buttonWidth: "auto", buttonSize: "normal", headline: "", subhead: "", imageId: null, text: "", html: "", link: null, button: null, layout: "top", ...DEFAULT_AD_STYLE };
   return { type: "stack", header: "Further reading", items: [{ headline: "", imageId: null, text: "", link: null }], ...DEFAULT_AD_STYLE };
 }

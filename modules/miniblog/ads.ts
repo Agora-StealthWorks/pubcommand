@@ -119,7 +119,10 @@ export type SlotContent = { text?: string | null; link?: string | null; custom?:
 export function resolveAd(choiceValue: string | null | undefined, content: SlotContent, codes: readonly AdCode[], library: readonly LibraryAd[] = []): ResolvedAd {
   const choice = parseAdChoice(choiceValue);
   if (choice.kind === "custom") {
-    const ad: CustomAd | null = choice.type === "text" ? { type: "text", text: (content.text ?? "").trim(), link: isHttpUrl(content.link) ? content.link!.trim() : null } : parseCustomAd(content.custom);
+    const stored = parseCustomAd(content.custom);
+    // A text ad's text and link are the post's columns; its sponsor line and look are in the slot's JSON.
+    const extras = stored?.type === "text" && (stored.sponsor || stored.look === "plain") ? { sponsor: stored.sponsor, look: stored.look } : {};
+    const ad: CustomAd | null = choice.type === "text" ? { type: "text", text: (content.text ?? "").trim(), link: isHttpUrl(content.link) ? content.link!.trim() : null, ...extras } : stored;
     return ad && ad.type === choice.type && hasContent(ad) ? { kind: "custom", ad, libraryId: null } : null;
   }
   if (choice.kind === "lib") {
