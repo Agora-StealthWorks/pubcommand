@@ -143,7 +143,7 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
   const keyColumn = GROUPS.find((g) => g.key === view.group)!.column;
   const order = {
     key: `"key"`,
-    pub: `MIN(item_code)`,
+    pub: `(ARRAY_AGG(code ORDER BY revenue_cents DESC, orders DESC, code))[1]`,
     orders: `SUM(orders)`,
     revenue: `SUM(revenue_cents)`,
     aov: `(SUM(revenue_cents)::numeric / NULLIF(SUM(orders), 0))`,
@@ -154,12 +154,20 @@ export async function salesReport(view: SalesView): Promise<{ rows: SalesGroupRo
   const filter = where(view.filters, values);
   const offset = (view.page - 1) * PAGE_SIZE;
   return platformTx(async (tx) => {
+    // The Pub shown for a row is its primary pub: the one that brought in the most revenue in that row
+    // (then the most orders, then the code), not the first alphabetically. "+N more" counts the others.
     const rows = await tx.$queryRawUnsafe<RawGroup[]>(
-      `SELECT ${keyColumn} AS "key", (ARRAY_AGG(item_code ORDER BY item_code, item_name))[1] AS item_code,
-              (ARRAY_AGG(item_name ORDER BY item_code, item_name))[1] AS item_name,
-              COUNT(DISTINCT item_code) AS pubs, MIN(mail_date) AS mail_date, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
-       FROM ${SALES} WHERE ${filter}
-       GROUP BY ${keyColumn}
+      `WITH per_pub AS (
+         SELECT ${keyColumn} AS "key", item_code AS code, MIN(item_name) AS name, MIN(mail_date) AS mail_date,
+                SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue_cents
+         FROM ${SALES} WHERE ${filter}
+         GROUP BY ${keyColumn}, item_code
+       )
+       SELECT "key", (ARRAY_AGG(code ORDER BY revenue_cents DESC, orders DESC, code))[1] AS item_code,
+              (ARRAY_AGG(name ORDER BY revenue_cents DESC, orders DESC, code))[1] AS item_name,
+              COUNT(DISTINCT code) AS pubs, MIN(mail_date) AS mail_date, SUM(orders)::bigint AS orders, SUM(revenue_cents)::bigint AS revenue
+       FROM per_pub
+       GROUP BY "key"
        ORDER BY ${order} ${dir}, "key" ASC
        LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
       ...values,

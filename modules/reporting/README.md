@@ -16,7 +16,10 @@ switches and role grants); admins change it per role and per person like any app
   to members of its linked organization. Code: `features/live-reporting`; how feeds are read: `docs/REPORTING.md`.
 - **Sales: every organization's sales**, like the console (Stephen, 2026-12-02): the same report (filters, Market and
   Pub type buttons, Group by Creative code / Pub / Affiliate, totals, sortable columns, row breakdowns). The ◆ Promo Analyzer
-  mark links only the organization's own promos (the ones it can open).
+  mark shows for every launched promo the organization can open (Stephen, 2026-12-10): its own open the promo record,
+  other organizations' open the read-only shared page, staff captures the market page. Drafts never show.
+- **The Pub column shows the primary pub** (Stephen, 2026-12-10): grouped by creative code, the Pub shown is the pub with
+  the most revenue in that row (then most orders, then code), with "+N more" for the others. Sorting by Pub uses it too.
 - **Sales opens on the organization's market** (Stephen, 2026-12-03): a finance brand on **Financial**, a health brand on
   **Health** (`reportingAccess()` returns it from the brand's niche), with **All** and the other market one click away.
   The console opens on All. How a row's market is decided: `docs/REPORTING.md`.

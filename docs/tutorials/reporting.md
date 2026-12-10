@@ -37,6 +37,8 @@ The numbers come from PubCommand's daily reports; nobody in your organization ne
 3. Under **Market**, pick **Financial**, **Health** or **All**. It starts on your organization's own market: financial brands see Financial sales, health brands see Health sales. Click **All** to see everything.
 4. Choose **Group by**: Creative code, Pub or Affiliate. Affiliates show by their name in **Publications**: a sheet name that is another name of a publisher or brand (for example a brand that was folded into another) shows under that record.
 5. Click a row to see its breakdown. Click a column name to sort.
+   - Grouped by creative code, the **Pub** column shows the main pub (the one that brought in the most revenue). "+2 more" means it also sold two other pubs.
+   - A green ◆ next to a creative code means the promo is in Promo Analyzer. Click it to open the promo. Your own promos open in full; other organizations' promos open read-only.
 
 ## See how email sends did (Mailings)
 1. Open **Reporting**, then **Mailings** (in the menu under Reporting, below Pub Size). It starts on the last 7 days up to yesterday.

@@ -172,7 +172,7 @@ async function withPromoLinks(board: LiveBoard, scope: { organizationId: string 
     ...board,
     promos: board.promos.map((p) => {
       const link = links.get(normalizeCode(p.code));
-      return link ? { ...p, promoId: link.promoId, promoTitle: link.title } : p;
+      return link ? { ...p, promoId: link.promoId, promoTitle: link.title, promoHref: link.href } : p;
     }),
   };
 }

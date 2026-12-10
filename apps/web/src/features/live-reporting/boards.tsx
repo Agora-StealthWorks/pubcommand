@@ -293,7 +293,7 @@ function PromoTable({ rows, color }: { rows: PromoRow[]; color: string }) {
                 <td className="whitespace-nowrap px-2.5 py-2.5 text-white/80">{p.campaign || "—"}</td>
                 <td className="whitespace-nowrap px-2.5 py-2.5 font-mono text-[12px]" style={{ color }}>
                   {p.promoId ? (
-                    <Link href={`/promo-studio/${p.promoId}`} className="underline decoration-dotted underline-offset-2" title={`Open in Promo Analyzer: ${p.promoTitle ?? ""}`}>
+                    <Link href={p.promoHref ?? `/promo-studio/${p.promoId}`} className="underline decoration-dotted underline-offset-2" title={`Open in Promo Analyzer: ${p.promoTitle ?? ""}`}>
                       {p.code || "—"}
                     </Link>
                   ) : (

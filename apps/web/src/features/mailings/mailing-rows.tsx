@@ -14,7 +14,7 @@ const num = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
 function PromoMark({ link }: { link: CodePromoLink }) {
   const label = `In Promo Analyzer — open promo: ${link.title}`;
   return (
-    <Link href={`/promo-studio/${link.promoId}`} aria-label={label} title={label} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#dcfae6] text-[11px] text-[#067647] hover:bg-[#abefc6]">
+    <Link href={link.href} aria-label={label} title={label} className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#dcfae6] text-[11px] text-[#067647] hover:bg-[#abefc6]">
       <span aria-hidden>◆</span>
     </Link>
   );
