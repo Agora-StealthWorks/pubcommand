@@ -99,7 +99,6 @@ export async function realWorldScores(organizationId: string, brandId: string) {
 export async function brandPromoData(organizationId: string, brandId: string) {
   const db = tenantDb(organizationId);
   const promos = await db.promo.findMany({
-    // "Platform admins only" promos are hidden from their organization (lessons, gallery, training).
     where: { ...NOT_DRAFT_PROMO, brandId, deletedAt: null, mergedIntoId: null, ...(await ownerWhere(organizationId)) },
     select: { id: true, title: true, publisher: true, publisherRefId: true, gurus: true, product: true, promoType: true, promoCode: true, effectivenessScore: true, myScore: true, isBestPerformer: true, analysisStatus: true, createdAt: true, updatedAt: true, bucket: true, codes: REPORTING_CODES.codes },
     orderBy: { createdAt: "desc" },

@@ -62,8 +62,8 @@ export function standardRecordsView(index: RegistryIndex, counts: LinkCounts): S
 }
 
 /**
- * The view for one organization: the registry it may see and its own live promos ("Platform admins only" promos left
- * out; a member limited to brands counts only theirs). `organizationId` null: the admin console, the whole registry
+ * The view for one organization: the registry it may see and its own live promos (drafts left out; a member
+ * limited to brands counts only theirs). `organizationId` null: the admin console, the whole registry
  * and every organization's promos.
  */
 export async function loadStandardRecords(organizationId: string | null, options: { brandIds?: readonly string[] | null } = {}): Promise<StandardRecords> {

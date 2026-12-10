@@ -21,7 +21,6 @@ export async function listPromos(organizationId: string, brandId: string, q: str
       brandId,
       deletedAt: null,
       mergedIntoId: null,
-      // "Platform admins only" promos are hidden from every organization, the owner included.
       AND: [OWNER_VISIBLE],
       ...(query
         ? {
@@ -51,8 +50,7 @@ export async function listPromos(organizationId: string, brandId: string, q: str
 }
 
 /**
- * One promo of the brand with its analyses and files. An organization never opens a "Platform admins only" promo (its
- * own included); `console`: the admin console's workspace, which opens every promo.
+ * One promo of the brand with its analyses and files (never a draft). `console`: the admin console's workspace.
  */
 export async function loadPromo(organizationId: string, brandId: string, promoId: string, options: { console?: boolean } = {}) {
   if (!/^[0-9a-f-]{36}$/i.test(promoId)) return null;

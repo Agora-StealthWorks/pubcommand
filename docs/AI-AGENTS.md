@@ -853,7 +853,7 @@ with a `pca_` key.
     least one guru: `publisher_id` and `guru_ids` are required (`publication_id` optional, it brings its publisher), and
     without them it refuses before creating anything (`docs/PROMO-MODEL.md`, "Publisher and guru are required"). A new promo is named by `creative_code`, else `promo_name` (never the headline); with neither it refuses and creates nothing.
     Promo reads by organization agents (`promo_search`, `promo_get`, `promo_results`, `promo_best_performers`,
-    `promo_model_get`) leave out promos set to **Platform admins only**; platform agents read them. Approving lists, merges and rule edits stay
+    `promo_model_get`) leave out draft promos only (every launched promo is visible). Approving lists, merges and rule edits stay
     with people in Admin → iSpy.
   - Admin changes, only for Platform Admin agents: `suspend_organization` (and resume), `change_organization_plan`,
     `set_organization_app_access`, `add_organization_member` and `run_job`. Each one needs a

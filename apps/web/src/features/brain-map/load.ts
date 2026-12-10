@@ -90,7 +90,7 @@ export async function loadMasterMap(): Promise<BrainMapData> {
     return { publishers, brands, publications, gurus, orgs, orgBrands };
   });
 
-  const { promos, promoTotal, visibility } = await platformTx(async (tx) => {
+  const { promos, promoTotal } = await platformTx(async (tx) => {
     const where = { ...NOT_DRAFT_PROMO, deletedAt: null, mergedIntoId: null };
     const [promos, promoTotal] = await Promise.all([
       // draft-promos: `where` spreads NOT_DRAFT_PROMO
@@ -98,14 +98,7 @@ export async function loadMasterMap(): Promise<BrainMapData> {
       // draft-promos: `where` spreads NOT_DRAFT_PROMO
       tx.promo.count({ where }),
     ]);
-    // Effective visibility only for the promos on the map (the default is a per-row function).
-    const ids = promos.map((p) => p.id);
-    const visibility = ids.length
-      ? await tx.$queryRaw<{ id: string; vis: string | null }[]>`
-          SELECT id::text AS id, COALESCE(visibility, promo_default_visibility(id)) AS vis
-          FROM promos WHERE id = ANY(${ids}::uuid[]) AND lifecycle <> 'draft'`
-      : [];
-    return { promos, promoTotal, visibility: new Map(visibility.map((v) => [v.id, v.vis])) };
+    return { promos, promoTotal };
   });
   const resultOf = await promoResults(promos);
 
@@ -125,7 +118,6 @@ export async function loadMasterMap(): Promise<BrainMapData> {
 
   const orgIds = registry.orgs.map((o) => o.id);
   const promoRows: PromoRow[] = promos.map((p) => {
-    const vis = visibility.get(p.id);
     return {
       id: p.id,
       title: p.title,
@@ -136,9 +128,9 @@ export async function loadMasterMap(): Promise<BrainMapData> {
       type: p.promoType,
       guruIds: p.guruLinks.map((g) => g.guruId),
       href: `/promo-studio/${p.id}`,
-      // Only market promos reach every organization; an owned "all" promo still depends on sharing settings.
-      sharedWithAll: vis === "all" && p.ownership === "external",
-      platformOnly: vis === "platform",
+      // Every launched promo reaches every organization (Stephen, 2026-12-10); drafts are not read.
+      sharedWithAll: true,
+      platformOnly: false,
     };
   });
   const noteRows: NoteRow[] = notes.map((n) => ({

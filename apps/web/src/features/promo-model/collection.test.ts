@@ -5,15 +5,14 @@ import { platformTx, rawPrisma, tenantDb } from "@pubcommand/db";
 
 /**
  * The complete promo collection: the console sees every organization and brand (and the market library); an
- * organization's "Our promos" covers all its brands; "Shared by other organizations" follows each promo's visibility
- * (visibility.ts; the "sent" rule is gone) and the sharing rules (platform switch, owner opt-out, no external promos)
- * and never carries money; the read-only profile refuses what the list would not show. Creates its own organizations, brands, promos and pulls (no seed data).
+ * organization's "Our promos" covers all its brands and every launched promo of every other organization (Stephen,
+ * 2026-12-10: only drafts are hidden; old staff visibility choices, opt-outs and hidden registry publishers no longer
+ * hide a promo) and never carries money to another organization. Creates its own organizations, brands, promos and pulls (no seed data).
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
 const { listDirectory, NO_FILTERS } = await import("./directory");
 const { loadSharedPromo } = await import("./shared");
-const { PROMO_SHARING_SETTING, readOrgSharing, setOrgSharing, setPlatformSharing } = await import("./sharing");
 const { clearRegistryCache } = await import("./registry-links");
 
 const suffix = randomBytes(4).toString("hex");
@@ -23,7 +22,6 @@ const ids = { plan: "", owner: "", ownerA: "", ownerB: "", viewer: "", viewerBra
 const promo = { sentByPull: "", sentByMonth: "", unsent: "", external: "", optedOut: "", noCopy: "", viewerOwn: "" };
 const code = `CQ${suffix.toUpperCase()}`;
 const MONEY = /revenue|orders|price|sales|amount|money/i;
-let platformBefore: unknown = null;
 /** Extra promos under their own search tag (so the lists above stay exact). */
 const tag2 = `Hid${suffix}`;
 const extra = { hiddenPub: "", hiddenGuru: "", visible: "", drafty: "", testbedOnly: "" };
@@ -42,7 +40,6 @@ const list = (
 
 beforeAll(async () => {
   execSync("pnpm exec prisma migrate deploy --schema prisma/schema", { cwd: new URL("../../../../../packages/db", import.meta.url).pathname, env: process.env, stdio: "ignore" });
-  platformBefore = (await db.platformSetting.findUnique({ where: { key: PROMO_SHARING_SETTING } }))?.value ?? null;
   const plan = await db.plan.create({ data: { key: `col-${suffix}`, name: "Collection test", seatLimit: 5, monthlyPriceCents: 0 } });
   const org = (name: string) => db.organization.create({ data: { name: `${name} ${suffix}`, slug: `col-${name.toLowerCase()}-${suffix}`, planId: plan.id, seatLimit: 5 } });
   const owner = await org("Owner");
@@ -69,7 +66,6 @@ beforeAll(async () => {
       data: { codeKey: `${code}1`, creativeCode: `${code}-1`, bucket: "front_end", pull: 0.5, pullRank: 0.95, lists: 4, firstSale: new Date("2025-05-05"), mailMonth: new Date("2025-05-01"), windowEnd: new Date("2025-06-05"), kind: "current" },
     }),
   );
-  await setPlatformSharing(true, null);
 
   // Registry: a publisher hidden from other organizations (with a publication and a guru only there) and a visible one.
   await platformTx(async (tx) => {
@@ -109,13 +105,14 @@ beforeAll(async () => {
       data: { codeKey: `${code2}1`, creativeCode: `${code2}-1`, bucket: "front_end", pull: 0.5, pullRank: 0.5, lists: 2, firstSale: new Date("2024-05-05"), windowEnd: new Date("2024-06-05"), kind: "current", source: "testbed" },
     }),
   );
-  // Promos with no creative code default to "Organization only": a platform admin shows these to all organizations.
+  // Old staff choices: "All organizations" on these, "Platform admins only" on the unsent one. Neither changes anything now.
   await platformTx((tx) =>
     tx.promo.updateMany({
       where: { id: { in: [promo.sentByMonth, promo.noCopy, promo.optedOut, extra.hiddenPub, extra.hiddenGuru, extra.visible, extra.drafty] } },
       data: { visibility: "all", visibilitySource: "staff" },
     }),
   );
+  await platformTx((tx) => tx.promo.updateMany({ where: { id: promo.unsent }, data: { visibility: "platform", visibilitySource: "staff" } }));
 });
 
 afterAll(async () => {
@@ -126,8 +123,6 @@ afterAll(async () => {
     await tx.ispyPublisher.deleteMany({ where: { id: { in: [reg.hidden, reg.visible] } } });
   });
   clearRegistryCache();
-  if (platformBefore === null) await db.platformSetting.deleteMany({ where: { key: PROMO_SHARING_SETTING } });
-  else await db.platformSetting.update({ where: { key: PROMO_SHARING_SETTING }, data: { value: platformBefore as object } });
   await db.organization.deleteMany({ where: { id: { in: [ids.owner, ids.viewer, ids.optOut] } } });
   await db.plan.deleteMany({ where: { id: ids.plan } });
 });
@@ -157,85 +152,69 @@ describe("the console's complete collection", () => {
 describe("an organization's own promos", () => {
   it("Our promos covers every brand of the organization, with a Brand filter", async () => {
     const result = await list(ids.owner, "ours", { brandId: ids.ownerA });
-    expect(idsOf(result.rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.unsent, promo.noCopy, promo.external].sort());
-    expect(result.options.brands!.map((b) => b.label).sort()).toEqual(["Alpha", "Beta"]);
+    // Every launched promo of other organizations is in the list too (Stephen, 2026-12-10).
+    expect(idsOf(result.rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.unsent, promo.noCopy, promo.external, promo.optedOut, promo.viewerOwn].sort());
+    expect(idsOf((await list(ids.owner, "ours", { filters: { org: "ours" } })).rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.unsent, promo.noCopy, promo.external].sort());
+    // With other organizations in the list, each brand carries its organization's name.
+    expect(result.options.brands!.map((b) => b.label).sort()).toEqual([`Alpha · Owner ${suffix}`, `Beta · Owner ${suffix}`, `Out · OptOut ${suffix}`, `View · Viewer ${suffix}`]);
+    expect((await list(ids.owner, "ours", { filters: { org: "ours" } })).options.brands!.map((b) => b.label).sort()).toEqual(["Alpha", "Beta"]);
     expect(idsOf((await list(ids.owner, "ours", { filters: { brand: ids.ownerB } })).rows)).toEqual([promo.sentByMonth, promo.noCopy].sort());
   });
 
   it("a member limited to one brand sees only that brand", async () => {
-    expect(idsOf((await list(ids.owner, "ours", { brandIds: [ids.ownerB] })).rows)).toEqual([promo.sentByMonth, promo.noCopy].sort());
+    expect(idsOf((await list(ids.owner, "ours", { brandIds: [ids.ownerB], filters: { org: "ours" } })).rows)).toEqual([promo.sentByMonth, promo.noCopy].sort());
   });
 });
 
-describe("one list: own promos and other organizations' shared promos", () => {
-  it("mixes the organization's own promos with promos other organizations share, marked with the owner's name, without money", async () => {
+describe("one list: own promos and every launched promo of other organizations", () => {
+  const others = () => [promo.sentByPull, promo.sentByMonth, promo.unsent, promo.noCopy, promo.optedOut];
+
+  it("mixes the organization's own promos with every other organization's, marked with the owner's name, without money", async () => {
     const result = await list(ids.viewer, "ours");
     expect(result.scope).toBe("ours");
-    // Market promos (captured by staff, shared with all) are in the one list too, marked market.
-    expect(idsOf(result.rows)).toEqual([promo.viewerOwn, promo.sentByPull, promo.sentByMonth, promo.noCopy, promo.external].sort());
+    // Market promos (captured by staff) are in the one list too, marked market. An old opt-out, an old "Platform
+    // admins only" choice and a promo with no creative code no longer hide anything.
+    expect(idsOf(result.rows)).toEqual([promo.viewerOwn, promo.external, ...others()].sort());
     expect(result.rows.find((r) => r.id === promo.viewerOwn)!.scope).toBe("ours");
     expect(result.rows.find((r) => r.id === promo.external)!.scope).toBe("market");
     for (const row of result.rows.filter((r) => r.id !== promo.viewerOwn && r.id !== promo.external)) {
       expect(row.scope).toBe("shared");
-      expect(row.organizationName).toBe(`Owner ${suffix}`);
+      expect(row.organizationName).toMatch(new RegExp(`(Owner|OptOut) ${suffix}`));
       expect(row.brandName).toBeTruthy();
       expect(row.missingLinks).toBeUndefined();
       expect(Object.keys(row).filter((k) => MONEY.test(k))).toEqual([]);
       expect(JSON.stringify(row)).not.toMatch(/"49"|effectiveness/);
     }
-    // The Organization filter: "Ours" first, then each other organization with shared promos.
-    expect(result.options.organizations).toEqual([{ id: "ours", label: "Ours" }, { id: ids.owner, label: `Owner ${suffix}` }]);
+    // The Organization filter: "Ours" first, then each other organization.
+    expect(result.options.organizations![0]).toEqual({ id: "ours", label: "Ours" });
+    expect(result.options.organizations!.slice(1).map((o) => o.id).sort()).toEqual([ids.owner, ids.optOut].sort());
     expect(idsOf((await list(ids.viewer, "ours", { filters: { org: "ours" } })).rows)).toEqual([promo.viewerOwn]);
-    expect(idsOf((await list(ids.viewer, "ours", { filters: { org: "others" } })).rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    expect(idsOf((await list(ids.viewer, "ours", { filters: { org: "others" } })).rows)).toEqual(others().sort());
     expect(idsOf((await list(ids.viewer, "ours", { filters: { org: ids.owner, brand: ids.ownerB } })).rows)).toEqual([promo.sentByMonth, promo.noCopy].sort());
     // The old ?scope=shared link lands on the same list ("others").
-    expect(idsOf((await list(ids.viewer, "shared", { filters: { org: "others" } })).rows)).toEqual([promo.sentByPull, promo.sentByMonth, promo.noCopy].sort());
+    expect(idsOf((await list(ids.viewer, "shared", { filters: { org: "others" } })).rows)).toEqual(others().sort());
     // The owner sees its own promos once, as its own.
     const owner = await list(ids.owner, "ours");
     expect(owner.rows.filter((r) => r.id === promo.sentByPull).map((r) => r.scope)).toEqual(["ours"]);
   });
-
-  it("an organization's opt-out hides its promos; turning it back on shows them", async () => {
-    expect(idsOf((await list(ids.viewer, "ours")).rows)).not.toContain(promo.optedOut);
-    await setOrgSharing(ids.optOut, { shareSentPromos: true, shareSentPromoCopy: true }, null);
-    expect(idsOf((await list(ids.viewer, "ours")).rows)).toContain(promo.optedOut);
-    await setOrgSharing(ids.optOut, { shareSentPromos: false, shareSentPromoCopy: true }, null);
-    expect(await readOrgSharing(ids.optOut)).toEqual({ shareSentPromos: false, shareSentPromoCopy: true });
-    const audits = await tenantDb(ids.optOut).auditLog.findMany({ where: { action: "org_settings.promo_sharing_set" } });
-    expect(audits.length).toBe(2);
-  });
-
-  it("the platform switch off leaves only the organization's own promos and closes the profile", async () => {
-    await setPlatformSharing(false, null);
-    try {
-      const result = await list(ids.viewer, "ours");
-      expect(idsOf(result.rows)).toEqual([promo.viewerOwn]);
-      expect(result.sharing).toBe(false);
-      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, promo.sentByPull)).toBeNull();
-    } finally {
-      await setPlatformSharing(true, null);
-    }
-  });
 });
 
 describe("the read-only profile", () => {
-  it("opens a shared promo with its grades and copy, and refuses organization-only, opted-out, market and own promos", async () => {
+  it("opens every launched promo of another organization with its grades and copy, and refuses market and own promos", async () => {
     const viewer = { organizationId: ids.viewer, console: false };
     const sent = await loadSharedPromo(viewer, promo.sentByPull);
     // The owner organization's name is shown (Stephen: organizations see each other's promos openly).
     expect(sent).toMatchObject({ copyShared: true, owner: { organizationId: ids.owner, organizationName: `Owner ${suffix}`, organizationSlug: "" }, reporting: null, row: { id: promo.sentByPull, tier: "top10" } });
     expect(sent!.view).toMatchObject({ promoId: promo.sentByPull, canScore: false });
-    for (const id of [promo.unsent, promo.optedOut, promo.external, promo.viewerOwn, "not-a-uuid"]) expect(await loadSharedPromo(viewer, id)).toBeNull();
+    for (const id of [promo.unsent, promo.optedOut]) expect(await loadSharedPromo(viewer, id)).toMatchObject({ copyShared: true });
+    for (const id of [promo.external, promo.viewerOwn, "not-a-uuid"]) expect(await loadSharedPromo(viewer, id)).toBeNull();
   });
 
-  it("leaves the copy out when the owner does not share it", async () => {
-    await setOrgSharing(ids.owner, { shareSentPromos: true, shareSentPromoCopy: false }, null);
-    try {
-      const sent = await loadSharedPromo({ organizationId: ids.viewer, console: false }, promo.sentByPull);
-      expect(sent).toMatchObject({ copyShared: false, view: null });
-    } finally {
-      await setOrgSharing(ids.owner, { shareSentPromos: true, shareSentPromoCopy: true }, null);
-    }
+  it("shows the copy even when the owner once turned copy sharing off", async () => {
+    await db.orgSettings.upsert({ where: { organizationId: ids.owner }, create: { organizationId: ids.owner, displayName: "Owner", shareSentPromoCopy: false }, update: { shareSentPromoCopy: false } });
+    const sent = await loadSharedPromo({ organizationId: ids.viewer, console: false }, promo.sentByPull);
+    expect(sent!.copyShared).toBe(true);
+    expect(sent!.view).not.toBeNull();
   });
 
   it("the console opens any promo, with its owner", async () => {
@@ -248,15 +227,14 @@ describe("what another organization never sees", () => {
   const viewer = () => ({ organizationId: ids.viewer, console: false });
   const shared2 = () => listDirectory({ organizationId: ids.viewer, scope: "shared", filters: { ...NO_FILTERS, q: tag2 }, sort: "title", page: 1 });
 
-  it("leaves out promos naming a hidden publisher's publication or guru, in the list and the profile", async () => {
-    const listed = idsOf((await shared2()).rows);
-    expect(listed).toContain(extra.visible);
-    expect(listed).not.toContain(extra.hiddenPub);
-    expect(listed).not.toContain(extra.hiddenGuru);
-    expect(await loadSharedPromo(viewer(), extra.hiddenPub)).toBeNull();
-    expect(await loadSharedPromo(viewer(), extra.hiddenGuru)).toBeNull();
-    // The console still sees them.
-    expect(await loadSharedPromo({ organizationId: ids.viewer, console: true }, extra.hiddenPub)).not.toBeNull();
+  it("lists promos naming a hidden publisher's publication or guru, without the hidden names", async () => {
+    const listed = (await shared2()).rows;
+    expect(idsOf(listed)).toEqual(expect.arrayContaining([extra.visible, extra.hiddenPub, extra.hiddenGuru]));
+    expect(JSON.stringify(listed)).not.toContain(`Hidden letter ${suffix}`);
+    expect(JSON.stringify(listed)).not.toContain(`Hidden guru ${suffix}`);
+    const opened = await loadSharedPromo(viewer(), extra.hiddenPub);
+    expect(opened).not.toBeNull();
+    expect(JSON.stringify(opened!.row)).not.toContain(`Hidden letter ${suffix}`);
   });
 
   it("builds the profile's registry names from the viewer's view of the registry", async () => {
@@ -276,67 +254,15 @@ describe("what another organization never sees", () => {
     expect(staffView!.view!.versions.map((v) => v.id).sort()).toEqual([reg.liveVersion, reg.draftVersion].sort());
   });
 
-  it("the old sent rule is gone: a creative code shares a promo that never mailed; no code and no staff choice keeps it", async () => {
-    // A creative code (only a testbed pull, no mail month): shown to all organizations by default.
+  it("shows a promo that never mailed and has no code", async () => {
     expect(idsOf((await shared2()).rows)).toContain(extra.testbedOnly);
     expect(await loadSharedPromo(viewer(), extra.testbedOnly)).not.toBeNull();
-    // No code, no links, a mail month in the future: the organization's own.
-    expect(await loadSharedPromo(viewer(), promo.unsent)).toBeNull();
-  });
-});
-
-describe("the collection's default visibility", () => {
-  it("is the same as promo_default_visibility() for every rule", async () => {
-    const { readCollection } = await import("./collection");
-    const t = `Def${suffix}`;
-    const made: string[] = [];
-    const regIds: string[] = [];
-    const cases = await platformTx(async (tx) => {
-      const linked = await tx.ispyPublisher.create({ data: { name: `Def linked ${suffix}`, type: "INTERNAL", linkedOrganizationId: ids.owner } });
-      const outside = await tx.ispyPublisher.create({ data: { name: `Def outside ${suffix}`, type: "EXTERNAL" } });
-      const gone = await tx.ispyPublisher.create({ data: { name: `Def gone ${suffix}`, type: "EXTERNAL", deletedAt: new Date() } });
-      regIds.push(linked.id, outside.id, gone.id);
-      const linkedPub = await tx.ispyPublication.create({ data: { publisherId: linked.id, name: `Def linked letter ${suffix}`, code: `DL${suffix.toUpperCase()}` } });
-      const outsidePub = await tx.ispyPublication.create({ data: { publisherId: outside.id, name: `Def outside letter ${suffix}`, code: `DO${suffix.toUpperCase()}` } });
-      const goneParentPub = await tx.ispyPublication.create({ data: { publisherId: gone.id, name: `Def orphan letter ${suffix}`, code: `DG${suffix.toUpperCase()}` } });
-      return [
-        { ownership: "external" },
-        { promoCode: "x" }, // gets a creative code below
-        { publicationRefId: goneParentPub.id }, // its publisher is deleted: fail closed
-        { publisherRefId: gone.id },
-        { source: "intel-video:abc" },
-        { source: "ispy-promo:abc", publicationRefId: linkedPub.id },
-        {},
-        { publicationRefId: linkedPub.id },
-        { publisherRefId: linked.id },
-        { publicationRefId: outsidePub.id },
-        { publisherRefId: outside.id },
-      ] as Record<string, unknown>[];
-    });
-    for (const [i, data] of cases.entries()) made.push(await make(ids.owner, ids.ownerA, { title: `${t} ${i}`, ...data }));
-    await tenantDb(ids.owner).promoCode.create({ data: { organizationId: ids.owner, promoId: made[1]!, kind: "creative", code: `DEF${suffix}`, codeKey: `DEF${suffix.toUpperCase()}` } });
-    try {
-      const rows = (await readCollection({ organizationId: ids.owner })).filter((r) => made.includes(r.id));
-      expect(rows).toHaveLength(made.length);
-      const fromFunction = await platformTx((tx) =>
-        tx.$queryRaw<{ id: string; d: string }[]>`SELECT id::text AS id, promo_default_visibility(id) AS d FROM promos WHERE id = ANY(${made}::uuid[])`,
-      );
-      const expected = new Map(fromFunction.map((r) => [r.id, r.d]));
-      for (const r of rows) expect([made.indexOf(r.id), r.defaultVisibility]).toEqual([made.indexOf(r.id), expected.get(r.id)]);
-      // Every rule's outcome is covered.
-      expect(new Set(rows.map((r) => r.defaultVisibility))).toEqual(new Set(["all", "organization"]));
-    } finally {
-      await platformTx(async (tx) => {
-        await tx.promo.deleteMany({ where: { id: { in: made } } });
-        await tx.ispyPublication.deleteMany({ where: { publisherId: { in: regIds } } });
-        await tx.ispyPublisher.deleteMany({ where: { id: { in: regIds } } });
-      });
-    }
+    expect(await loadSharedPromo(viewer(), promo.unsent)).not.toBeNull();
   });
 });
 
 describe("promos of an organization's own publication kept elsewhere", () => {
-  it("are listed for that organization (even organization-only), open read-only with their copy, and carry the publication's brand", async () => {
+  it("are listed for every organization whatever their old visibility, open read-only with their copy, and carry the publication's brand", async () => {
     const t = `Lnk${suffix}`;
     // A publisher linked to the viewer organization, with a brand and a publication of that brand.
     const reg = await platformTx(async (tx) => {
@@ -353,16 +279,18 @@ describe("promos of an organization's own publication kept elsewhere", () => {
     const theirs = await make(ids.owner, ids.ownerA, { title: `${t} their own`, publicationRefId: reg.publication });
     try {
       const result = await list(ids.viewer, "ours", { filters: { q: t } });
-      expect(idsOf(result.rows)).toEqual([kept]);
-      const row = result.rows[0]!;
+      expect(idsOf(result.rows)).toEqual([kept, hidden, theirs].sort());
+      const row = result.rows.find((r) => r.id === kept)!;
       expect(row.scope).toBe("shared");
       expect(row.brandName).toBe(`Lnk brand ${suffix}`);
       const opened = await loadSharedPromo({ organizationId: ids.viewer, console: false }, kept);
       expect(opened?.copyShared).toBe(true);
-      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, hidden)).toBeNull();
-      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, theirs)).toBeNull();
-      // A third organization does not see it: it is not shared with everyone.
-      expect(idsOf((await list(ids.optOut, "ours", { filters: { q: t } })).rows)).toEqual([]);
+      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, hidden)).not.toBeNull();
+      expect(await loadSharedPromo({ organizationId: ids.viewer, console: false }, theirs)).not.toBeNull();
+      // A third organization sees them too: the staff captures as market promos, the owner's own as shared.
+      const third = await list(ids.optOut, "ours", { filters: { q: t } });
+      expect(idsOf(third.rows)).toEqual([kept, hidden, theirs].sort());
+      expect(third.rows.find((r) => r.id === theirs)!.scope).toBe("shared");
     } finally {
       await platformTx(async (tx) => {
         await tx.promo.deleteMany({ where: { id: { in: [kept, hidden, theirs] } } });

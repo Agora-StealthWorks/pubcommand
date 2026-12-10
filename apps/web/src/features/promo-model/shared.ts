@@ -2,20 +2,16 @@
  * One promo of another organization, read-only: the profile behind "Shared by other organizations" and the console's
  * complete collection (docs/PROMO-MODEL.md, "Who sees a promo").
  *
- * - An organization reads it only when its visibility is "All organizations" (visibility.ts) and the sharing rules
- *   hold (sharing.ts): platform switch on, the owner shares its promos, not external (market promos have their own
- *   page), and its publisher is not hidden from the viewer. The copy (versions, breakdown, copy factors) only when the
- *   owner also shares the copy.
- * - The console (platform staff) reads any live promo of any organization, whatever its visibility.
+ * - Every launched promo is shown to every organization, with its copy and analysis (Stephen, 2026-12-10); only drafts
+ *   are hidden. Market promos (staff captures) have their own page.
+ * - The console (platform staff) reads any live promo of any organization.
  * Never returns money: the row is the directory's row (tier, grades, mail date), Reporting's results come without orders
  * or revenue, and the record view has scoring off. The owner organization's name is shown.
  * Another organization never sees draft versions (nor a draft's factors or prediction), nor registry records hidden from it.
  */
 import { NOT_DRAFT_PROMO, platformTx } from "@pubcommand/db";
-import { hiddenFromViewer } from "./collection";
 import { directoryRowOf, type DirectoryRow } from "./directory";
 import { loadPromoRegistryFor, loadRegistryIndex, orgRegistry } from "./registry-links";
-import { readPlatformSharing } from "./sharing";
 import { loadPromoModelView } from "./view";
 import { loadPromoReporting, type PromoReportingResult } from "./reporting-results";
 import type { PromoModelView } from "./view-types";
@@ -88,16 +84,12 @@ export async function loadSharedPromo(viewer: { organizationId: string; console:
   const found = await directoryRowOf(promoId, index, viewer.console ? null : viewer.organizationId);
   if (!found) return null;
   const { row, source } = found;
-  // With sharing off, an organization still reads promos of its own publications kept elsewhere. A market promo
-  // (captured by staff) opens on the market page instead, unless it is of the viewer's own publication.
-  if (!viewer.console && !source.linkedToViewer && (source.ownership === "external" || !(await readPlatformSharing()))) return null;
-  // Never shared when it names a publisher, publication or guru hidden from the viewer.
-  if (!viewer.console && hiddenFromViewer(source, full, index)) return null;
-  // Its copy too when the promo is of the viewer's own publication.
-  const copyShared = viewer.console || source.sharesCopy || source.linkedToViewer;
-  const view = !copyShared
-    ? null
-    : viewer.console
+  // A market promo (captured by staff) opens on the market page instead, unless it is of the viewer's own publication.
+  if (!viewer.console && !source.linkedToViewer && source.ownership === "external") return null;
+  // Every launched promo is shared with its copy and analysis (Stephen, 2026-12-10). Registry records hidden from the
+  // viewer are still left out of the names it is shown (index), but no longer hide the promo.
+  const copyShared = true;
+  const view = viewer.console
       ? await loadPromoModelView(source.organizationId, source.brandId, promoId, versionId).then((v) => (v ? { ...v, canScore: false } : null))
       : await viewForOrganization(source.organizationId, source.brandId, promoId, viewer.organizationId, versionId);
   return {

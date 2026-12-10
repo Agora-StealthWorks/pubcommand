@@ -5,11 +5,9 @@
  * small indexes, so a collection of thousands of promos costs one promo query, one pull query and, only for codes that
  * still have no mail date, one Reporting query. Never returns money.
  *
- * Platform read (platformTx) with explicit filters: deleted and merged promos are never read; every organization read
- * follows each promo's visibility (visibility.ts: the stored staff choice, else promo_default_visibility() in SQL):
- * "platform" promos are never read for an organization (not even the owner), "organization" promos only by the owner,
- * and shared and market rows only when "all" (shared rows also follow sharing.ts: platform switch, owner opt-out, not
- * external).
+ * Platform read (platformTx) with explicit filters: deleted, merged and draft promos are never read. Every launched promo
+ * is shown to every organization (Stephen, 2026-12-10): there is no per-promo visibility, sharing switch or opt-out any
+ * more. Money is never returned to anyone but the owner.
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
 import { CONSOLE_ORG_SLUG } from "@/lib/console-workspace";
@@ -21,7 +19,7 @@ import { bucketOf, productOf } from "./pipeline";
 import { loadReportingMailDates, loadReportingFirstSales } from "./reporting-results";
 import { publicationLabel, type RegistryIndex } from "./registry-core";
 import type { PromoBand } from "./view-types";
-import { isVisibility, type PromoVisibility, type VisibilityState } from "./visibility";
+import type { VisibilityState } from "./visibility-core";
 
 /** At most this many promos are read per view (well above the whole platform today). */
 export const MAX_COLLECTION = 10_000;
@@ -81,15 +79,8 @@ export type CollectionQuery = {
   marketOnly?: boolean;
   /** Other organizations' shared promos (visibility "all"), for this viewer organization. */
   sharedFor?: string | null;
-  /**
-   * An organization (not the console) is reading: "platform" promos are left out of its own promos, and the market
-   * library shows only "all" promos. Implied by sharedFor.
-   */
-  orgView?: boolean;
   /** One promo only. */
   promoId?: string | null;
-  /** Compute the default visibility for these rows too (an organization's own promos, to mark the ones only it sees). */
-  withDefault?: boolean;
 };
 
 /** Live, unmerged promos for the query (platform read with explicit filters), newest first. */
@@ -99,12 +90,6 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
   const market = q.marketOnly === true;
   const sharedFor = q.sharedFor ?? null;
   const promoId = q.promoId ?? null;
-  const orgView = q.orgView === true || sharedFor !== null;
-  // The computed default is needed only where it decides something: the console (the Visibility column), another
-  // organization's shared promos and the market library, and then only for promos with no staff choice. An
-  // organization's own promos never need it: the default is never "platform", so the stored column decides
-  // (OWNER_VISIBLE), and the function is not run once per promo of the platform on every directory view.
-  const needDefault = !orgView || sharedFor !== null || market || q.withDefault === true;
   // One read of the whole collection: more time than the 5-second default on a busy server.
   return platformTx((tx) =>
     tx.$queryRaw<CollectionRow[]>`
@@ -118,7 +103,7 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
         pr.band AS "band", pr.percentile AS "percentile", pr.parts->>'context' AS "context",
         vis.v AS "visibility", p.visibility AS "staffVisibility", vis.d AS "defaultVisibility", p.visibility_source AS "visibilitySource",
         (p.publisher_ref_id IS NULL OR NOT EXISTS (SELECT 1 FROM promo_gurus lg WHERE lg.promo_id = p.id AND lg.role = 'guru')) AS "missingLinks",
-        COALESCE(s.share_sent_promos, true) AS "shares", COALESCE(s.share_sent_promo_copy, true) AS "sharesCopy",
+        true AS "shares", true AS "sharesCopy",
         COALESCE(p.ownership = 'external' AND ${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END), false) AS "linkedToViewer"
       FROM promos p
       JOIN organizations o ON o.id = p.organization_id AND o.deleted_at IS NULL
@@ -129,78 +114,33 @@ export async function readCollection(q: CollectionQuery): Promise<CollectionRow[
       -- Another organization never sees a prediction of a draft version.
       LEFT JOIN promo_predictions pr ON pr.id = p.current_prediction_id
         AND (${sharedFor}::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM promo_versions dv WHERE dv.id = pr.version_id AND dv.status = 'draft'))
-      LEFT JOIN org_settings s ON s.organization_id = p.organization_id
       LEFT JOIN ispy_publications rpub ON rpub.id = p.publication_ref_id AND rpub.deleted_at IS NULL
       LEFT JOIN ispy_publishers rpp ON rpp.id = rpub.publisher_id AND rpp.deleted_at IS NULL
       LEFT JOIN ispy_publishers rpr ON rpr.id = p.publisher_ref_id AND rpr.deleted_at IS NULL
-      -- The visibility in effect: the staff choice, else the default (computed now, so it follows links and codes).
-      -- The default is promo_default_visibility() written out over the joins above (the function, called once per
-      -- row, made the Promo Directory time out once there were thousands of promos). Its rules, in order, must stay
-      -- the same as the function's: collection.test.ts compares the two. c.code is the promo's first creative code.
-      -- Computed only when needed (see needDefault). An own-promo read with no staff choice counts as "organization".
-      CROSS JOIN LATERAL (
-        SELECT CASE WHEN ${needDefault}::boolean AND (p.visibility IS NULL OR NOT ${orgView}::boolean) THEN
-          CASE
-            WHEN p.ownership = 'external' THEN 'all'
-            WHEN c.code IS NOT NULL THEN 'all'
-            WHEN (p.publication_ref_id IS NOT NULL AND (rpub.id IS NULL OR rpp.id IS NULL))
-              OR (p.publication_ref_id IS NULL AND p.publisher_ref_id IS NOT NULL AND rpr.id IS NULL) THEN 'organization'
-            WHEN p.source LIKE 'intel-video:%' OR p.source LIKE 'intel-email:%' OR p.source LIKE 'ispy-%' THEN 'all'
-            WHEN p.publication_ref_id IS NULL AND p.publisher_ref_id IS NULL THEN 'organization'
-            WHEN (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END) IS NOT NULL
-              THEN 'organization'
-            ELSE 'all'
-          END
-        END AS d
-      ) dv
-      CROSS JOIN LATERAL (SELECT COALESCE(p.visibility, dv.d, 'organization') AS v, COALESCE(dv.d, p.visibility, 'organization') AS d) vis
+      -- Every launched promo is shown to every organization (Stephen, 2026-12-10): only drafts (left out below) are
+      -- hidden. A stored staff choice (promos.visibility) is kept but no longer applied.
+      CROSS JOIN LATERAL (SELECT 'all'::text AS v, 'all'::text AS d) vis
       WHERE p.deleted_at IS NULL AND p.merged_into_id IS NULL AND p.lifecycle <> 'draft'
         AND (${promoId}::uuid IS NULL OR p.id = ${promoId}::uuid)
         AND (${orgId}::uuid IS NULL OR p.organization_id = ${orgId}::uuid)
         AND (${brandIds}::uuid[] IS NULL OR p.brand_id = ANY(${brandIds}::uuid[]))
         AND (${market}::boolean = false OR p.ownership = 'external')
-        -- An organization never sees "platform" promos (its own included); market rows only when "all".
-        AND (${orgView}::boolean = false OR (vis.v <> 'platform' AND (${market}::boolean = false OR vis.v = 'all')))
-        AND (${sharedFor}::uuid IS NULL OR (
-          p.organization_id <> ${sharedFor}::uuid
-          AND (
-            -- Another organization's promo, or one PubCommand staff captured (ownership external), shared with all.
-            ((p.visibility IS NULL OR p.visibility = 'all') AND vis.v = 'all' AND (p.ownership = 'external' OR COALESCE(s.share_sent_promos, true)))
-            -- A promo of this organization's own publication (else publisher) captured by PubCommand staff (ownership
-            -- external): the organization always sees it, unless a platform admin made it "Platform admins only".
-            -- Another organization's own promo never qualifies: that organization's sharing settings decide it.
-            OR (p.ownership = 'external' AND vis.v <> 'platform' AND ${sharedFor}::uuid = (CASE WHEN p.publication_ref_id IS NOT NULL THEN COALESCE(rpub.linked_organization_id, rpp.linked_organization_id) ELSE rpr.linked_organization_id END))
-          )
-        ))
+        -- Read for another organization: every launched promo of every other organization, staff captures included.
+        AND (${sharedFor}::uuid IS NULL OR p.organization_id <> ${sharedFor}::uuid)
       ORDER BY p.created_at DESC, p.id
       LIMIT ${MAX_COLLECTION}`,
     { timeout: 20_000 },
   );
 }
 
-const asVisibility = (v: string | null): PromoVisibility => (isVisibility(v) ? v : "organization");
-
-/** The row's visibility state (the console's dropdown). */
-export function visibilityOf(r: Pick<CollectionRow, "visibility" | "staffVisibility" | "defaultVisibility"> & { visibilitySource?: string | null }): VisibilityState {
-  // A draft promo (left out of the collection, but reported right should one ever reach here): own organization only.
-  if (r.visibilitySource === "draft") return { value: "organization", source: "draft", defaultValue: asVisibility(r.defaultVisibility) };
-  const staff = r.visibilitySource !== "default" && isVisibility(r.staffVisibility);
-  return { value: staff ? asVisibility(r.staffVisibility) : asVisibility(r.defaultVisibility), source: staff ? "staff" : "default", defaultValue: asVisibility(r.defaultVisibility) };
+/** The row's visibility: every launched promo is shown to all organizations; a draft only to its organization. */
+export function visibilityOf(r: { visibilitySource?: string | null }): VisibilityState {
+  if (r.visibilitySource === "draft") return { value: "organization", source: "draft", defaultValue: "organization" };
+  return { value: "all", source: "default", defaultValue: "all" };
 }
 
 const testbed = (MAIL_MONTHS as { months: Record<string, string> }).months;
 const bandOf = (b: string): PromoBand => (b === "low" || b === "high" ? b : "middle");
-
-/**
- * True when the row names a registry record the viewer may not see: its publisher, its publication (a publication of a
- * hidden publisher) or one of its gurus (a guru only of hidden publishers). `full` is the whole registry, `viewer` the
- * registry as the viewing organization sees it (orgRegistry). Such rows are never shared with that organization.
- */
-export function hiddenFromViewer(r: Pick<CollectionRow, "publisherId" | "publicationId" | "guruIds">, full: RegistryIndex, viewer: RegistryIndex): boolean {
-  if (r.publisherId && full.publisherById.has(r.publisherId) && !viewer.publisherById.has(r.publisherId)) return true;
-  if (r.publicationId && full.publicationById.has(r.publicationId) && !viewer.publicationById.has(r.publicationId)) return true;
-  return r.guruIds.some((id) => full.guruById.has(id) && !viewer.guruById.has(id));
-}
 
 /** The creative code key of a row: its promo_codes creative row, else the first code in promos.promo_code. */
 export function codeKeyOf(r: Pick<CollectionRow, "codeKey" | "promoCode">): string | null {

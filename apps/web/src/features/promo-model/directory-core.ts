@@ -6,8 +6,8 @@
 import type { PromoBand, PromoBucket } from "./view-types";
 
 /**
- * As a page scope: ours: an organization's directory, its own promos (every brand it may see) AND every promo other
- * organizations share with all organizations (visibility.ts, sharing.ts) in one list; market: the market library
+ * As a page scope: ours: an organization's directory, its own promos (every brand it may see) AND every launched
+ * promo of every other organization (visibility.ts) in one list; market: the market library
  * (external promos); all: the console's complete collection (every live promo of every organization and brand, the
  * market library included). As a row's scope: ours (the viewer's own), shared (another organization's, opened
  * read-only at /promo-studio/shared/<id>), market. "shared" is no longer a page scope: `?scope=shared` opens the one
@@ -135,8 +135,6 @@ export type DirectoryRow = {
   id: string;
   /** No tier yet but sales in Reporting: the day the tier is due (first sale + 30 days), ISO. */
   tierDue?: string | null;
-  /** The viewer's own promo that no other organization can see (organization view only; the console sees every promo). */
-  orgOnly?: boolean;
   scope: DirectoryScope;
   title: string;
   gurus: string[];
@@ -176,7 +174,7 @@ export type DirectoryRow = {
   hasCopy?: boolean;
   /** No registry publisher or no guru yet (own and console rows only). */
   missingLinks?: boolean;
-  /** Who sees the promo (the console only: the Visibility dropdown). */
+  /** Who sees the promo (the console only; every launched promo is "all"). */
   visibility?: { value: "organization" | "all" | "platform"; source: "default" | "staff" | "draft"; defaultValue: "organization" | "all" | "platform" };
 };
 

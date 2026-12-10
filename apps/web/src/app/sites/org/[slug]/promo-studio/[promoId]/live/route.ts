@@ -17,7 +17,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const scope = await promoScope(ctx, promoId);
   if (!scope) return Response.json({ error: "Not found" }, { status: 404 });
   const promo = await tenantDb(scope.organizationId).promo.findFirst({
-    // "Platform admins only" promos are hidden from their organization (the console reads them).
     where: { ...NOT_DRAFT_PROMO, id: promoId, brandId: scope.brandId, deletedAt: null, ...(scope.console ? {} : await ownerWhere(scope.organizationId)) },
     select: { analysisStatus: true, analysisError: true, analysisLive: true, analysisStartedAt: true, updatedAt: true },
   });

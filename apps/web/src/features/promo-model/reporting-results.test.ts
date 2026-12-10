@@ -17,7 +17,6 @@ const { loadPromoModelView } = await import("./view");
 const { loadSharedPromo } = await import("./shared");
 const { listDirectory, NO_FILTERS } = await import("./directory");
 const { orgReportsThroughReporting, suggestCreativeCodes } = await import("./reporting-results");
-const { setPlatformSharing } = await import("./sharing");
 const { clearRegistryCache } = await import("./registry-links");
 
 const suffix = randomBytes(4).toString("hex");
@@ -84,7 +83,6 @@ beforeAll(async () => {
       data: { organizationId: owner.id, brandId: ownerBrand.id, codeKey: code.toUpperCase().replace(/[^A-Z0-9]/g, ""), promoCode: code, promoId, orders: 999, revenue: 123456, percentile, tier, computedTier: tier, cohort: "Front-end VSL", metric: "orders", tierScheme: "five" },
     });
   }
-  await setPlatformSharing(true, null);
 });
 
 afterAll(async () => {

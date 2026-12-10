@@ -5,10 +5,10 @@ import { rawPrisma, tenantDb } from "@pubcommand/db";
 import type { AgentContext } from "../agents/context";
 
 /**
- * "Platform admins only" is hidden from the owning organization on every path (visibility.ts#ownerWhere): the file
- * download route, the live-analysis route, brandPromoData (lessons, gallery, training) and the
- * organization agents' promo_results IRIS rows. Platform agents still read it. Own organization, brand and promo
- * (no seed data).
+ * An old stored "Platform admins only" choice no longer hides a launched promo from its organization (Stephen,
+ * 2026-12-10: only drafts are hidden): the file download route, the live-analysis route, brandPromoData (lessons,
+ * gallery, training) and the organization agents' promo_results IRIS rows all still read it. Own organization,
+ * brand and promo (no seed data).
  */
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@127.0.0.1:5432/pubcommand";
 
@@ -27,7 +27,6 @@ const fileRoute = await import("../../app/sites/org/[slug]/promo-studio/[promoId
 const liveRoute = await import("../../app/sites/org/[slug]/promo-studio/[promoId]/live/route");
 const { brandPromoData } = await import("../promos/insights");
 const { INSIGHT_TOOLS } = await import("../agents/insight-tools");
-const { setPromoVisibility } = await import("./visibility");
 
 const db = rawPrisma();
 
@@ -65,25 +64,20 @@ const irisIds = async (scope: "organization" | "platform") => {
   return ((out.data as { iris_results: { promo_id: string | null }[] }).iris_results ?? []).map((r) => r.promo_id);
 };
 
-describe("\"Platform admins only\" on the owner's other paths", () => {
-  it("is visible to the owner until set, then hidden from routes, brand data and organization agents", async () => {
-    expect((await getFile()).status).toBe(200);
-    expect((await getLive()).status).toBe(200);
-    expect((await brandPromoData(ids.org, ids.brand)).promos.map((p) => p.id)).toContain(ids.promo);
-    expect(await irisIds("organization")).toContain(ids.promo);
+const setStored = (visibility: string | null) =>
+  rawPrisma().promo.update({ where: { id: ids.promo }, data: visibility ? { visibility, visibilitySource: "staff" } : { visibility: null, visibilitySource: "default" } });
 
-    await setPromoVisibility(ids.promo, "platform", null);
+describe("an old \"Platform admins only\" choice on the owner's paths", () => {
+  it("no longer hides the promo from routes, brand data or organization agents", async () => {
+    await setStored("platform");
     try {
-      expect((await getFile()).status).toBe(404);
-      expect((await getLive()).status).toBe(404);
-      expect((await brandPromoData(ids.org, ids.brand)).promos.map((p) => p.id)).not.toContain(ids.promo);
-      expect(await irisIds("organization")).not.toContain(ids.promo);
-      // Platform agents still read it.
+      expect((await getFile()).status).toBe(200);
+      expect((await getLive()).status).toBe(200);
+      expect((await brandPromoData(ids.org, ids.brand)).promos.map((p) => p.id)).toContain(ids.promo);
+      expect(await irisIds("organization")).toContain(ids.promo);
       expect(await irisIds("platform")).toContain(ids.promo);
     } finally {
-      await setPromoVisibility(ids.promo, null, null);
+      await setStored(null);
     }
-    expect((await getFile()).status).toBe(200);
   });
 });
-

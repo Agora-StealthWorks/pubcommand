@@ -41,7 +41,7 @@ describe("wiki publication promos", () => {
     // Another brand of the same organization: not shown on this brand's wiki.
     const otherBrand = await db.brand.create({ data: { organizationId: org.id, name: "Wiki other", slug: `wk-ob-${suffix}`, niche: "finance" } });
     ids.otherBrand = (await t.promo.create({ data: { organizationId: org.id, brandId: otherBrand.id, title: `Other brand ${S}`, publicationRefId: ids.ispyPub } })).id;
-    // Captured by staff in another organization (as a console capture is): still this publication's promo; never "Platform admins only".
+    // Captured by staff in another organization (as a console capture is): still this publication's promo; an old "Platform admins only" choice no longer hides it.
     const elsewhere = await db.organization.create({ data: { name: `Wiki elsewhere ${suffix}`, slug: `wk-else-${suffix}`, planId: plan.id, seatLimit: 5 } });
     const elsewhereBrand = await db.brand.create({ data: { organizationId: elsewhere.id, name: "Else", slug: `wk-else-${suffix}`, niche: "finance" } });
     ids.elsewhereOrg = elsewhere.id;
@@ -61,7 +61,7 @@ describe("wiki publication promos", () => {
 
   it("shows linked promos by id and unlinked promos by product text", async () => {
     const data = await wikiPublication(ids.org, ids.brand, CODE, { calendar: false, promos: true });
-    expect(new Set(data?.promos.map((p) => p.id))).toEqual(new Set([ids.linked, ids.legacy, ids.elsewhere]));
+    expect(new Set(data?.promos.map((p) => p.id))).toEqual(new Set([ids.linked, ids.legacy, ids.elsewhere, ids.platformOnly]));
     // Its own promo opens the record; one kept elsewhere opens read-only.
     expect(data?.promos.find((p) => p.id === ids.linked)?.href).toBe(`/promo-studio/${ids.linked}`);
     expect(data?.promos.find((p) => p.id === ids.elsewhere)?.href).toBe(`/promo-studio/shared/${ids.elsewhere}`);

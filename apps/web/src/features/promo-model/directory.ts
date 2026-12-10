@@ -3,8 +3,8 @@
  * organizations' shared promos (Shared by other organizations), the market library (Market) or, in the console, the
  * complete collection. Server-only, read-only.
  *
- * listDirectory reads through collection.ts (platformTx with explicit filters: organization, brands, market, the
- * sharing rules). brandDirectoryRows / enrichRows (AI agents, Publications) read one brand. Never returns money
+ * listDirectory reads through collection.ts (platformTx with explicit filters: organization, brands, market; drafts
+ * left out). brandDirectoryRows / enrichRows (AI agents, Publications) read one brand. Never returns money
  * (revenue, orders, price): each row carries the real-results tier and the prediction band only.
  */
 import MAIL_MONTHS from "../../../../../modules/promo-studio/model/artifacts/mail-months.json";
@@ -14,9 +14,8 @@ import {
   filterRows, mailDateOf, optionsOf, pageRows, sortRows, tierOfRank,
   type DirectoryFilters, type DirectoryRow, type DirectoryScope, type DirectorySort,
 } from "./directory-core";
-import { hiddenFromViewer, loadRowFacts, readCollection, toDirectoryRows, type CollectionRow, visibilityOf } from "./collection";
+import { loadRowFacts, readCollection, toDirectoryRows, type CollectionRow } from "./collection";
 import { currentPullMap, PULL_SELECT, pullFor, type PullRow } from "./directory-pulls";
-import { readPlatformSharing } from "./sharing";
 import { OWNER_VISIBLE } from "./visibility";
 import { bucketOf, productOf } from "./pipeline";
 import { loadReportingMailDates } from "./reporting-results";
@@ -40,8 +39,6 @@ export type DirectoryResult = {
   pages: number;
   /** The scope actually shown (the console shows "all" for "ours"). */
   scope?: DirectoryScope;
-  /** The platform sharing switch (shared scope only; false: the scope is empty). */
-  sharing?: boolean;
   /**
    * Filter options, from every row of the scope; `registry`: the cascaded registry pickers (publisher, publication, guru);
    * `organizations` / `brands`: owner pickers (the console; brands for the organization's own promos).
@@ -122,8 +119,7 @@ export async function enrichRows(base: readonly BaseRow[]): Promise<DirectoryRow
 
 /**
  * This brand's promos (not deleted, not merged), enriched: the same rows the Directory's Ours tab lists (AI agents use
- * it). `platform`: a platform caller (the console's agents) also reads "Platform admins only" promos; an organization
- * never does, its own included.
+ * it). `platform`: a platform caller (the console's agents).
  */
 export async function brandDirectoryRows(organizationId: string, brandId: string, options: { platform?: boolean } = {}): Promise<DirectoryRow[]> {
   return enrichRows(await ourRows(organizationId, brandId, options.platform === true));
@@ -170,8 +166,7 @@ export type DirectoryOption = { id: string; label: string };
 /**
  * One page of the directory for the scope, after search, filters and sort.
  * - ours (an organization's directory): its own promos (every brand, or only `brandIds` for a member limited to one
- *   brand) AND every promo other organizations share with all organizations (visibility "all", the platform sharing
- *   switch on, the owner not opted out; visibility.ts, sharing.ts) in one list. Shared rows carry the owner
+ *   brand) AND every launched promo of every other organization (visibility.ts: only drafts are hidden) in one list. Shared rows carry the owner
  *   organization's name and open read-only. The Organization filter narrows it: "ours", "others" or one organization.
  * - market: external promos (the market library);
  * - all (the console, `console: true`): every live promo of every organization and brand, the market library included.
@@ -192,7 +187,6 @@ export async function listDirectory(input: {
   page: number;
 }): Promise<DirectoryResult> {
   const scope: DirectoryScope = input.console ? (input.scope === "market" ? "market" : "all") : input.scope === "market" ? "market" : "ours";
-  const sharing = scope === "ours" ? await readPlatformSharing() : true;
   const fullIndex = await loadRegistryIndex();
   // What the viewer may see of the registry: the console sees everything; an organization never sees another
   // organization's hidden publishers (and a shared promo published under one is left out).
@@ -202,15 +196,11 @@ export async function listDirectory(input: {
       organizationId: scope === "ours" ? input.organizationId : null,
       brandIds: scope === "ours" ? (input.brandIds ?? null) : null,
       marketOnly: scope === "market",
-      orgView: !input.console,
-      // An organization's own promos need their visibility in effect, to mark the ones only it can see.
-      withDefault: !input.console && scope === "ours",
     }),
     scope === "ours" ? readCollection({ organizationId: null, sharedFor: input.organizationId }) : Promise.resolve([] as CollectionRow[]),
   ]);
-  // Other organizations' promos when sharing is on; promos of this organization's own publications kept elsewhere
-  // (captured in the console) always.
-  const rows: CollectionRow[] = [...mine, ...shared.filter((r) => (sharing || r.linkedToViewer) && !hiddenFromViewer(r, fullIndex, index))];
+  // Every launched promo of every organization (Stephen, 2026-12-10): only drafts are hidden.
+  const rows: CollectionRow[] = [...mine, ...shared];
   const own = (r: CollectionRow) => r.organizationId === input.organizationId;
 
   const facts = await loadRowFacts(rows);
@@ -224,18 +214,6 @@ export async function listDirectory(input: {
     showLinks: (r) => input.console === true || own(r),
     withVisibility: input.console === true,
   });
-  // Mark the organization's own promos that no other organization sees: sharing needs "All organizations", and for a
-  // promo of ours also the platform sharing switch and this organization's own sharing (market promos only "all").
-  if (!input.console && scope === "ours") {
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    for (const row of all) {
-      const r = byId.get(row.id);
-      if (!r || !own(r)) continue;
-      const everyone = visibilityOf(r).value === "all";
-      row.orgOnly = !(everyone && (r.ownership === "external" || (sharing && r.shares)));
-    }
-  }
-
   // Registry filters cascade (a publication sets its publisher); options are the registry records on this scope's promos.
   const within = {
     publisherIds: new Set(all.map((r) => r.publisherId).filter((x): x is string => Boolean(x))),
@@ -267,7 +245,6 @@ export async function listDirectory(input: {
     page,
     pages,
     scope,
-    sharing,
     options: { publishers: optionsOf(all, (r) => r.publisher), publications: optionsOf(all, (r) => r.publication), registry, organizations, brands, types: pickerTypes(await loadPublicationTypes(), input.filters.type).map((t) => ({ id: t.key, label: t.label })) },
   };
 }
@@ -283,9 +260,8 @@ function ownerOptions(rows: readonly CollectionRow[], kind: "org" | "brand", wit
 }
 
 /**
- * One promo's directory row (the shared profile, the copy-needed banner). `sharedFor`: only when that organization may
- * read it under the sharing rules (visibility "all", shared, another organization's); null reads any live promo (the
- * console, with its visibility).
+ * One promo's directory row (the shared profile, the copy-needed banner). `sharedFor`: only another organization's
+ * launched promo, for that organization; null reads any live promo (the console).
  */
 export async function directoryRowOf(promoId: string, index: RegistryIndex, sharedFor: string | null = null): Promise<{ row: DirectoryRow; source: CollectionRow } | null> {
   const [source] = await readCollection({ organizationId: null, promoId, sharedFor });

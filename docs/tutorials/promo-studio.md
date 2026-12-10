@@ -32,7 +32,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 1. In the left menu, click **Promos** → **Promo Directory**.
    *You'll see:* **Promo Directory** at the top and a filter bar right above the table.
 2. In the filter bar, pick one of the two tabs:
-   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), every promo of **your own publications** that the PubCommand team captured for you (for example a VidRipper capture made in the admin console), the promos other organizations on PubCommand share with everyone, **and** the market promos (below), all in one list. Other organizations' promos have a small **eye** icon next to the title and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
+   - **Promos**: every promo of your organization, from all its brands (for example both Monument Traders Alliance and The Oxford Club), every promo of **your own publications** that the PubCommand team captured for you (for example a VidRipper capture made in the admin console), every launched promo of the other organizations on PubCommand, **and** the market promos (below), all in one list. Other organizations' promos have a small **eye** icon next to the title and open read-only (see below). If you can only work in one brand, you only see that brand of your own promos.
    - **Market**: only the market promos: promos the PubCommand team captured (for example with VidRipper in the admin console), read-only.
    To see only your own promos, click **Ours only** (click it again to see everything).
 3. Type in the search box to find a title, publisher, guru or code.
@@ -43,7 +43,7 @@ The **Promo Directory** is the first page you see when you open **Promos**. It i
 
 What the columns mean:
 - **Promo**: the title, with **Brand:** and the brand's name underneath, then the guru(s). **Copy needed** in orange means the promo has results but no copy yet.
-- A small **lock** next to a title means only your organization can see that promo; no other organization can. A small **eye** in the same place means it is another organization's promo: you can look at it but not change it. Hover over the icon to see what it means.
+- A small **eye** next to a title means it is another organization's promo: you can look at it but not change it. Hover over it to see what it means.
 - **Publisher**, **Pub** (the publication code, like TPU) and **Creative code**. Publisher, publication and gurus come from the **Publications** list that PubCommand admins keep. Grey, slanted text means the promo is not linked to that list yet.
 - **Publication type**: the type of the promo's publication, like **Front-end**, **Back-end** or **Pro**. It comes from the promo's publication. Hover over it to see where it came from. (What the analysis calls the offer, like "Mega-Bundle VSL", is not the type: you see it on the promo's page as **Format**.)
 - **Mail date**: the month it first mailed, like "Mar 2025", from **Reporting** (the earliest mail date of the promo's creative code). Only the first mail date shows here; the promo's page says if it was mailed again. A grey, slanted date means Reporting has no mail date yet: **planned** is the planned mail month someone typed in, **approx.** is an older rough date.
@@ -181,8 +181,9 @@ On **Breakdown**, click **Edit**, correct the fields and click **Save breakdown*
 
 ## See other organizations' promos
 
-Other organizations on PubCommand share some of their promos with everyone, so you can learn from them. You only see
-promos shown to all organizations, and never their revenue, orders or any other money.
+Every promo another organization on PubCommand has launched is in your Promo Directory, so you can learn from it. You
+see its copy, analysis and grades, but never its revenue, orders or any other money. Promos they have not launched yet
+are not shown. In the same way, every promo your organization launches is visible to them.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. They are already in the list, marked with a small **eye** icon next to the title. Click **Ours only** to hide them.
@@ -190,16 +191,13 @@ promos shown to all organizations, and never their revenue, orders or any other 
 4. Click a promo to open its read-only page. The top shows the organization's name and **read-only** (or **Captured by the PubCommand team · read-only** for a promo our team captured, for example with VidRipper).
    *You'll see:* an **At a glance** box with the publisher, publication, guru, creative code, type, **Mail date**, the real
    **Result** (grade and tier) and the **Predicted** grade, and, when the promo has sales in Reporting, a **Real-world
-   results** box with its grade, percentile, lists, mail dates and first and last sale (never orders or revenue). If the other organization shares its copy, the page also shows
-   the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**, and **Watch the video** for a promo captured from a video. If not, it says so.
+   results** box with its grade, percentile, lists, mail dates and first and last sale (never orders or revenue). The page also shows
+   the headline, the **Breakdown**, **Copy factors** and **Versions & drafts**, and **Watch the video** for a promo captured from a video.
 
 Good to know:
 - They are in the same list as your own promos. Click **Ours only** to hide them.
-- Which promos show here: by default, promos with a creative code, promos captured from public mail (VidRipper videos, Intel emails and iSpy promos sent to Promo Analyzer) and promos of publishers that are not on PubCommand. Another promo of a PubCommand organization's publication without a creative code stays with its organization. PubCommand's platform admins can change this for any promo.
-
+- Which promos show here: every launched promo of every organization, plus promos captured from public mail (VidRipper videos, Intel emails and iSpy promos sent to Promo Analyzer). Only promos not launched yet stay with their own organization.
 - You can't edit, add drafts to or score another organization's promo.
-- If you never see other organizations' promos, PubCommand has sharing turned off for now.
-- Your organization admin decides whether your own promos are shared at all: **Settings → General → Promo sharing**.
 
 ## See a promo's real results (from Reporting)
 
@@ -239,7 +237,7 @@ belongs to another organization, the pair goes to the PubCommand team to check i
 "Market promos" are promos the PubCommand team captured itself (for example with VidRipper in the admin console),
 rather than promos made inside an organization. Every organization can read them, like a shared swipe file, and they
 are in the normal **Promos** list too. You can't change them. A captured promo of one of **your** publications is
-yours: it is in your **Promos** list and your wiki even when it is not shared with everyone.
+yours: it is in your **Promos** list and your wiki.
 
 1. In the left menu, click **Promos** → **Promo Directory**.
 2. In the filter bar, click **Market**. (Click **Our promos** to go back to your own promos.)

@@ -190,14 +190,14 @@ async function legacyFields(organizationId: string, ids: string[]) {
 }
 
 /** Imported IRIS results (Promo Analyzer → Results), minus rows linked to merged promos. Shown as before. */
-async function irisResults(organizationId: string, brandId: string, type: string | undefined, platform: boolean) {
+async function irisResults(organizationId: string, brandId: string, type: string | undefined) {
   const db = tenantDb(organizationId);
   const [rows, merged, hidden] = await Promise.all([
     listPerformance(organizationId, brandId),
     // draft-promos: an exclusion list (merged promos); drafts are excluded by the next query
     db.promo.findMany({ where: { brandId, NOT: { mergedIntoId: null } }, select: { id: true } }),
-    // Rows of draft promos are never shown; an organization agent never sees rows of "Platform admins only" promos.
-    db.promo.findMany({ where: { brandId, OR: [{ lifecycle: "draft" }, ...(platform ? [] : [{ visibility: "platform" }])] }, select: { id: true } }),
+    // draft-promos: an exclusion list (draft promos); rows of drafts are never shown, every launched promo is.
+    db.promo.findMany({ where: { brandId, lifecycle: "draft" }, select: { id: true } }),
   ]);
   const mergedIds = new Set([...merged, ...hidden].map((m) => m.id));
   return rows.filter((r) => (!type || (r.sheetType ?? "").toLowerCase().includes(type)) && !(r.promoId && mergedIds.has(r.promoId)));
@@ -340,7 +340,7 @@ const PROMO_TOOLS: Tool[] = [
         out.note = "Same-list results: pull rank is how the promo sold against other promos mailed to the same lists (0-100 within its bucket).";
       }
       if (source !== "pull") {
-        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase(), ctx.scope === "platform");
+        const rows = await irisResults(t.organizationId, t.brandId, str(args, "type", 60)?.trim().toLowerCase());
         const digests = await latestResults(t.organizationId, [...new Set(rows.flatMap((r) => (r.promoId ? [r.promoId] : [])))]);
         out.iris_matching = rows.length;
         out.iris_results = rows.slice(0, n).map((r) => ({

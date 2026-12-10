@@ -110,8 +110,8 @@ Settings → Calendar, the Drafts card and Go Live). Registry and brand changes 
    Reporting's code links (`promosForCreativeCodes`) never resolve to a draft.
    `apps/web/src/features/promos/draft-filter.test.ts` reads the source and fails when a promo read's `where`, a
    child-table read's `promo: { … }` filter, or a `FROM/JOIN promos` in a raw query (each occurrence) has neither.
-   A draft's visibility is fixed: `readPromoVisibility` reports source `draft`, and `setPromoVisibility` refuses it
-   with a message (the console's Visibility setting shows it read-only).
+   A draft is the only hidden promo: `readPromoVisibility` reports it as source `draft` (every launched promo is
+   shown to every organization).
    Dedupe never touches a draft promo: `planDedupe` leaves drafts out, and a fold refuses a draft on either side. A
    live promo with a project may be planned and may win a fold (its project stays with it), but it is never folded
    away or moved: the plan skips such lines and `foldPromo` / `applyDedupe` refuse them. Dedupe never repoints
@@ -255,10 +255,9 @@ Seeded: Front-end (graded front-end), Back-end (back-end), Pro (its own group), 
   `promos.promo_code`) never gets a second one.
 - Another organization's promo is never copied to show it: other organizations' rows in the Promo Directory and the console's complete
   Promo Directory read the owner's one record (`docs/PROMO-MODEL.md`).
-- **Who sees a promo** is a field of the promo itself, not a copy: `promos.visibility` (organization | all | platform)
-  with `visibility_source` (default | staff). The default is never stored: it is computed at read time from the
-  promo's own links and creative code and the registry publisher's organization link (SQL
-  `promo_default_visibility`), so it can never go stale (`docs/PROMO-MODEL.md`, "Who sees a promo").
+- **Who sees a promo** follows the promo's own lifecycle, not a copy: every launched promo is shown to every
+  organization, a draft (`lifecycle = 'draft'`) only to its own (`docs/PROMO-MODEL.md`, "Who sees a promo").
+  `promos.visibility` / `visibility_source` are kept in the database but no longer applied.
 
 Code: `apps/web/src/features/promo-model/registry-core.ts` (matching, cascading options, type order) and
 `registry-links.ts` (database side, the job). Tables: `promo_gurus` (organization table, tenant row-level security) and

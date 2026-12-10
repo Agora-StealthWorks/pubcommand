@@ -6,7 +6,7 @@ import { promoScope } from "../promos/record-scope";
  * Page and route gate: the org, the Promo Analyzer entitlement, promo.read and a brand. With `promoId`, the context is
  * the promo's: on an organization site its own; in the admin console the promo's owning organization and brand (any
  * organization's promo, promos/record-scope.ts), so `ctx.resolved.id` and `ctx.brand` are the owner's. `console` is
- * then true (the owner's "Platform admins only" rule does not apply).
+ * then true.
  */
 export async function packagerAccess(slug: string, promoId?: string) {
   const ctx = await getOrgContext(slug);

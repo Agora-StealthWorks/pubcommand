@@ -41,7 +41,6 @@ async function findPromo(ctx: AgentContext, args: Record<string, unknown>, promo
     org = { id: ctx.organization.id, name: ctx.organization.name };
   }
   const db = tenantDb(org.id);
-  // An organization agent never reads a "Platform admins only" promo, its own included.
   const promo = await db.promo.findFirst({ where: { ...NOT_DRAFT_PROMO, id: promoId, deletedAt: null, ...(ctx.scope === "platform" ? {} : { AND: [OWNER_VISIBLE] }) }, select: { id: true, brandId: true } });
   if (!promo) throw new ToolError(`No promo with that id in ${org.name}. Use promo_search.`);
   const wantedBrand = str(args, "brand", 100)?.trim().toLowerCase();
